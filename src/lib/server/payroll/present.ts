@@ -267,7 +267,7 @@ function presentPaySettings(projection: EarningsProjection): PayrollView['paySet
 	);
 	const intro =
 		projection.rateOrigin === 'notion'
-			? 'Read from the private Carrier Pay Rates database. This page does not create a database.'
+			? 'Read from the private Carrier Pay Rates database. The form adds a new effective date and leaves older rows in place.'
 			: projection.rateOrigin === 'fixture'
 				? 'Synthetic fixture rates.'
 				: projection.rateOrigin === 'history'

@@ -1,16 +1,211 @@
-import { error } from '@sveltejs/kit';
-import { payrollRequestFromPlatform } from '$lib/server/env';
+import { dev } from '$app/environment';
+import { fail, redirect, type Actions, type RequestEvent } from '@sveltejs/kit';
+import { payrollRequestFromPlatform, readServerEnv } from '$lib/server/env';
+import {
+	csrfAccepted,
+	issueSignedToken,
+	PAYROLL_COOKIE_PATH,
+	PAYROLL_CSRF_COOKIE,
+	PAYROLL_NOTICE_COOKIE,
+	PAYROLL_SESSION_COOKIE,
+	PAYROLL_SESSION_SECONDS,
+	passphraseMatches,
+	payrollCookieOptions,
+	payrollLoginDecision,
+	resolvePayrollGate,
+	signedTokenValid
+} from '$lib/server/payroll/access';
 import { loadPayroll } from '$lib/server/payroll/load';
+import { appendPayRate } from '$lib/server/payroll/rate-write';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ platform, request, setHeaders }) => {
-	setHeaders({
-		'cache-control': 'private, no-store',
-		'x-robots-tag': 'noindex'
+export const prerender = false;
+
+const PRIVATE_HEADERS = {
+	'cache-control': 'private, no-store',
+	'cdn-cache-control': 'no-store',
+	vary: 'cookie',
+	'x-robots-tag': 'noindex'
+};
+
+type GateForm = {
+	loginError: string;
+	rateError: string;
+};
+
+function nowSeconds(): number {
+	return Math.floor(Date.now() / 1000);
+}
+
+function clientAddress(event: RequestEvent): string | null {
+	try {
+		return event.getClientAddress();
+	} catch {
+		return null;
+	}
+}
+
+function textField(form: FormData, name: string, max: number): string | null {
+	const value = form.get(name);
+	if (typeof value !== 'string' || value.length > max) return null;
+	return value;
+}
+
+function secrets(event: RequestEvent) {
+	return {
+		accessKey: readServerEnv(event.platform, 'PAYROLL_ACCESS_KEY'),
+		sessionSecret: readServerEnv(event.platform, 'PAYROLL_SESSION_SECRET')
+	};
+}
+
+async function csrfToken(
+	event: RequestEvent,
+	sessionSecret: string | undefined
+): Promise<string | null> {
+	if (!sessionSecret) return null;
+	const now = nowSeconds();
+	const current = event.cookies.get(PAYROLL_CSRF_COOKIE);
+	if (await signedTokenValid(sessionSecret, current, now, PAYROLL_SESSION_SECONDS)) {
+		return current ?? null;
+	}
+	const next = await issueSignedToken(sessionSecret, now, PAYROLL_SESSION_SECONDS);
+	event.cookies.set(PAYROLL_CSRF_COOKIE, next, payrollCookieOptions(PAYROLL_SESSION_SECONDS));
+	return next;
+}
+
+function rejected(status: number, patch: Partial<GateForm>) {
+	return fail(status, {
+		loginError: patch.loginError ?? '',
+		rateError: patch.rateError ?? ''
 	});
-	const payroll = await loadPayroll(
-		payrollRequestFromPlatform(platform, request.headers.get('authorization'))
-	);
-	if (payroll.status === 'hidden') error(404, 'Not found');
-	return { payroll };
+}
+
+export const load: PageServerLoad = async (event) => {
+	event.setHeaders(PRIVATE_HEADERS);
+	const { accessKey, sessionSecret } = secrets(event);
+	const gate = await resolvePayrollGate({
+		accessKey,
+		sessionSecret,
+		sessionCookie: event.cookies.get(PAYROLL_SESSION_COOKIE),
+		nowSeconds: nowSeconds()
+	});
+	const csrf = await csrfToken(event, sessionSecret);
+	const notice =
+		event.cookies.get(PAYROLL_NOTICE_COOKIE) === 'rate-added'
+			? 'The new rate is on file. Older rows were not changed.'
+			: null;
+	if (notice) event.cookies.delete(PAYROLL_NOTICE_COOKIE, { path: PAYROLL_COOKIE_PATH });
+	if (gate !== 'open') {
+		return { gate, csrf, payroll: null, canWriteRates: false, notice: null };
+	}
+	const request = payrollRequestFromPlatform(event.platform);
+	const payroll = await loadPayroll({ ...request, devMode: dev, authorized: true });
+	return {
+		gate,
+		csrf,
+		payroll,
+		canWriteRates: Boolean(request.apiKey && request.payRatesDatabaseId),
+		notice
+	};
+};
+
+export const actions: Actions = {
+	login: async (event) => {
+		const { accessKey, sessionSecret } = secrets(event);
+		if (!accessKey || !sessionSecret) {
+			return rejected(503, { loginError: 'Payroll access is not configured.' });
+		}
+		const decision = await payrollLoginDecision({
+			devMode: dev,
+			clientAddress: clientAddress(event),
+			limiter: event.platform?.env?.PAYROLL_RATE_LIMITER ?? null
+		});
+		if (decision === 'unavailable') return rejected(503, { loginError: 'Sign-in is unavailable.' });
+		if (decision === 'limited') {
+			return rejected(429, { loginError: 'Too many attempts. Wait and try again.' });
+		}
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { loginError: 'The form expired. Reload and try again.' });
+		const password = textField(form, 'password', 200);
+		if (!password || !(await passphraseMatches(accessKey, password))) {
+			return rejected(400, { loginError: 'That passphrase was not accepted.' });
+		}
+		event.cookies.set(
+			PAYROLL_SESSION_COOKIE,
+			await issueSignedToken(sessionSecret, nowSeconds(), PAYROLL_SESSION_SECONDS),
+			payrollCookieOptions(PAYROLL_SESSION_SECONDS)
+		);
+		event.setHeaders(PRIVATE_HEADERS);
+		redirect(303, '/payroll');
+	},
+	logout: async (event) => {
+		const { sessionSecret } = secrets(event);
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { loginError: 'The form expired. Reload and try again.' });
+		event.cookies.delete(PAYROLL_SESSION_COOKIE, { path: PAYROLL_COOKIE_PATH });
+		event.cookies.delete(PAYROLL_CSRF_COOKIE, { path: PAYROLL_COOKIE_PATH });
+		event.setHeaders(PRIVATE_HEADERS);
+		redirect(303, '/payroll');
+	},
+	addRate: async (event) => {
+		const { accessKey, sessionSecret } = secrets(event);
+		const gate = await resolvePayrollGate({
+			accessKey,
+			sessionSecret,
+			sessionCookie: event.cookies.get(PAYROLL_SESSION_COOKIE),
+			nowSeconds: nowSeconds()
+		});
+		if (gate !== 'open') {
+			event.setHeaders(PRIVATE_HEADERS);
+			redirect(303, '/payroll');
+		}
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { rateError: 'The form expired. Reload and try again.' });
+		const request = payrollRequestFromPlatform(event.platform);
+		if (!request.apiKey || !request.payRatesDatabaseId) {
+			return rejected(503, {
+				rateError: 'The pay-rate database is not configured. No row was added.'
+			});
+		}
+		const notes = textField(form, 'notes', 400);
+		if (notes === null) {
+			return rejected(400, { rateError: 'Notes need 400 characters or fewer on one line.' });
+		}
+		const saved = await appendPayRate({
+			fetcher: (url, init) => fetch(url, { ...init, redirect: 'manual' }),
+			apiKey: request.apiKey,
+			databaseId: request.payRatesDatabaseId,
+			fields: {
+				name: textField(form, 'name', 80) ?? '',
+				effective: textField(form, 'effective', 10) ?? '',
+				payStep: textField(form, 'payStep', 4) ?? '',
+				hourly: textField(form, 'hourly', 16) ?? '',
+				annual: textField(form, 'annual', 16) ?? '',
+				night: textField(form, 'night', 16) ?? '',
+				notes
+			}
+		});
+		if (!saved.ok) return rejected(400, { rateError: saved.error });
+		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'rate-added', payrollCookieOptions(60));
+		event.setHeaders(PRIVATE_HEADERS);
+		redirect(303, '/payroll');
+	}
 };

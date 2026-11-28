@@ -4,6 +4,12 @@ NOTION_BLOG_DB_ID=
 NOTION_CARRIER_JOURNAL_DB_ID=
 NOTION_CARRIER_PAY_RATES_DB_ID=
 JOURNAL_SOURCE=
+# Required together before /payroll opens. Do not commit real values.
+# PAYROLL_SESSION_SECRET is a random signing key, not the passphrase.
+PAYROLL_ACCESS_KEY=
+PAYROLL_SESSION_SECRET=
+# Development only. Production reads KV key carrier-payroll-history-2026.
+# PAYROLL_HISTORY_FILE=.payroll/carrier-payroll-history-2026.json
 PUBLIC_TURNSTILE_SITE_KEY=
 TURNSTILE_SECRET_KEY=
 CONTACT_FROM_EMAIL=

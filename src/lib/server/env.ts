@@ -26,6 +26,7 @@ const ISOLATED_SERVICE_KEYS = new Set([
 	'LAMBDA_CHAT',
 	'PAYROLL_RATE_TABLE',
 	'PAYROLL_ACCESS_KEY',
+	'PAYROLL_SESSION_SECRET',
 	'PAYROLL_HISTORY',
 	'PAYROLL_HISTORY_FILE'
 ]);
@@ -75,17 +76,14 @@ export function journalRequestFromPlatform(platform: App.Platform | undefined) {
 	};
 }
 
-export function payrollRequestFromPlatform(
-	platform: App.Platform | undefined,
-	authorization: string | null
-) {
+export function payrollRequestFromPlatform(platform: App.Platform | undefined) {
+	const historyKv = platform?.env?.PAYROLL_HISTORY_KV;
 	return {
 		...journalRequestFromPlatform(platform),
 		rateTable: readServerEnv(platform, 'PAYROLL_RATE_TABLE'),
 		payRatesDatabaseId: readServerEnv(platform, 'NOTION_CARRIER_PAY_RATES_DB_ID'),
 		history: readServerEnv(platform, 'PAYROLL_HISTORY'),
 		historyFile: readServerEnv(platform, 'PAYROLL_HISTORY_FILE'),
-		accessKey: readServerEnv(platform, 'PAYROLL_ACCESS_KEY'),
-		authorization
+		historyStore: historyKv ? { get: (key: string) => historyKv.get(key) } : undefined
 	};
 }

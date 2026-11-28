@@ -117,48 +117,49 @@ export function projectEarnings(
 	const clockByStart = new Map(weeks.map((week) => [week.weekStart, week]));
 	const reported = official ? officialWeeks(official) : [];
 	const reportedByStart = new Map(reported.map((week) => [week.weekStart, week]));
-	const included = weeks.filter(
-		(week) => includedWeek(week) && !reportedByStart.has(week.weekStart)
-	);
+	const included = weeks
+		.filter(includedWeek)
+		.filter((week) => !reportedByStart.has(week.weekStart));
 	const history: WeekPoint[] = [];
 	let gross = 0;
 	let units = 0;
 	let verifiedGrossCents = 0;
 	let estimatedGrossCents = 0;
 
-	const merged = [
-		...reported.map((week) => ({
-			weekStart: week.weekStart,
-			weekEnd: week.weekEnd,
-			...reportedRow(week, clockByStart.get(week.weekStart))
-		})),
-		...included.map((week) => ({
-			weekStart: week.weekStart,
-			weekEnd: week.weekEnd,
-			grossCents: week.grossCents,
-			paidUnits: week.paidUnits,
-			source: week.source
-		}))
+	type MergedWeek = Omit<WeekPoint, 'projectedAnnualCents' | 'averageWeeklyCents'>;
+	const merged: MergedWeek[] = [
+		...reported.map((week): MergedWeek => {
+			const row = reportedRow(week, clockByStart.get(week.weekStart));
+			return {
+				weekStart: week.weekStart,
+				weekEnd: week.weekEnd,
+				grossCents: row.grossCents,
+				paidUnits: row.paidUnits,
+				source: 'verified',
+				...(row.reconciliation ? { reconciliation: row.reconciliation } : {})
+			};
+		}),
+		...included.map(
+			(week): MergedWeek => ({
+				weekStart: week.weekStart,
+				weekEnd: week.weekEnd,
+				grossCents: week.grossCents,
+				paidUnits: week.paidUnits,
+				source: week.source
+			})
+		)
 	].sort((left, right) => left.weekStart.localeCompare(right.weekStart));
 
 	for (const week of merged) {
 		gross += week.grossCents;
 		units += week.paidUnits;
-		const source = 'source' in week ? week.source : 'verified';
-		if (source === 'verified') verifiedGrossCents += week.grossCents;
+		if (week.source === 'verified') verifiedGrossCents += week.grossCents;
 		else estimatedGrossCents += week.grossCents;
 		const count = history.length + 1;
 		history.push({
-			weekStart: week.weekStart,
-			weekEnd: week.weekEnd,
-			grossCents: week.grossCents,
-			paidUnits: week.paidUnits,
-			source,
+			...week,
 			projectedAnnualCents: roundDiv(gross * 52, count),
-			averageWeeklyCents: roundDiv(gross, count),
-			...('reconciliation' in week && week.reconciliation
-				? { reconciliation: week.reconciliation }
-				: {})
+			averageWeeklyCents: roundDiv(gross, count)
 		});
 	}
 

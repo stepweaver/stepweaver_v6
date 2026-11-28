@@ -18,6 +18,10 @@ const isolated = {
 	NOTION_BLOG_DB_ID: '',
 	NOTION_CARRIER_JOURNAL_DB_ID: '',
 	NOTION_CARRIER_PAY_RATES_DB_ID: '',
+	PAYROLL_ACCESS_KEY: 'e2e-payroll-passphrase',
+	PAYROLL_SESSION_SECRET: 'e2e-payroll-session-secret-32bytes',
+	PAYROLL_HISTORY: '',
+	PAYROLL_HISTORY_FILE: '',
 	CONTACT_FROM_EMAIL: '',
 	CONTACT_TO_EMAIL: ''
 };

@@ -1,10 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { JOURNAL_PROPERTY_NAMES } from '$lib/server/journal/normalize';
 import type { NotionFetcher } from '$lib/server/writing/notion';
 import { unitsFromMinutes } from './clock';
 import { fixturePayrollRecords, PAYROLL_FIXTURE_TODAY } from './fixture';
-import { loadPayroll } from './load';
+import { loadPayroll, PAYROLL_HISTORY_KV_KEY } from './load';
 import { amazonDeliveryForNewEntry } from './amazon';
 import { PAYROLL_PROPERTY_NAMES, parsePayrollPages } from './notion';
 import { CARRIER_PAY_RULES, parseRateTable, premiumCents, roundDiv } from './parameters';
@@ -23,11 +25,11 @@ const SCHEDULE = { rules: CARRIER_PAY_RULES, rates: RATES };
 
 function worked(
 	date: string,
-	start: string,
-	end: string,
+	start: string | null,
+	end: string | null,
 	lunchMinutes: number | null = 0,
 	lunchStart: string | null = null
-): TimelineRecord {
+): Extract<TimelineRecord, { kind: 'shift' }> {
 	return { kind: 'shift', date, start, end, lunchMinutes, lunchStart };
 }
 
@@ -385,6 +387,7 @@ describe('notion payroll reader', () => {
 			fetcher,
 			devMode: true,
 			allowFixture: false,
+			authorized: true,
 			today: '2026-11-28',
 			rateTable: JSON.stringify(RATES)
 		});
@@ -398,17 +401,82 @@ describe('notion payroll reader', () => {
 		expect(query).not.toContain('private-note');
 	});
 
-	it('hides the page in production unless the access key matches', async () => {
-		const hidden = await loadPayroll({ devMode: false, source: 'fixture', allowFixture: true });
+	it('stays hidden until the session gate has opened it', async () => {
+		const hidden = await loadPayroll({
+			devMode: true,
+			source: 'fixture',
+			allowFixture: true
+		});
 		expect(hidden.status).toBe('hidden');
 		const open = await loadPayroll({
 			devMode: false,
 			source: 'fixture',
 			allowFixture: true,
-			accessKey: 'desk-key',
-			authorization: 'Bearer desk-key'
+			authorized: true
 		});
 		expect(open.status).toBe('ok');
+	});
+
+	it('reads official history from the private store and ignores a production file path', async () => {
+		let reads = 0;
+		const page = await loadPayroll({
+			devMode: false,
+			authorized: true,
+			historyFile: '.payroll/carrier-payroll-history-2026.json',
+			today: '2026-10-31',
+			historyStore: {
+				async get(key) {
+					reads += 1;
+					expect(key).toBe(PAYROLL_HISTORY_KV_KEY);
+					return sampleHistory();
+				}
+			}
+		});
+		expect(reads).toBe(1);
+		expect(page.status).toBe('ok');
+		if (page.status !== 'ok') return;
+		expect(page.view.official?.gross).toBe('$495.00');
+	});
+
+	it('prefers the local history file in development', async () => {
+		const directory = mkdtempSync(join(tmpdir(), 'payroll-history-'));
+		const file = join(directory, 'history.json');
+		writeFileSync(file, sampleHistory());
+		try {
+			let reads = 0;
+			const page = await loadPayroll({
+				devMode: true,
+				authorized: true,
+				historyFile: file,
+				today: '2026-10-31',
+				historyStore: {
+					async get() {
+						reads += 1;
+						return null;
+					}
+				}
+			});
+			expect(reads).toBe(0);
+			expect(page.status).toBe('ok');
+			if (page.status !== 'ok') return;
+			expect(page.view.official?.gross).toBe('$495.00');
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it('fails closed in production when history is only a local file', async () => {
+		const page = await loadPayroll({
+			devMode: false,
+			authorized: true,
+			historyFile: '.payroll/carrier-payroll-history-2026.json',
+			apiKey: 'secret',
+			databaseId: 'db',
+			fetcher: async () => {
+				throw new Error('notion should not be called');
+			}
+		});
+		expect(page.status).toBe('unavailable');
 	});
 
 	it('rejects a malformed rate table instead of inventing a wage', () => {
@@ -432,10 +500,61 @@ describe('notion payroll reader', () => {
 		expect(page.includes('$lib/server/payroll')).toBe(false);
 		expect(page.includes('Hours Worked')).toBe(false);
 		expect(page.includes('Pay settings')).toBe(true);
+		expect(page.includes('autocomplete="current-password"')).toBe(true);
+		expect(page.includes('?/login')).toBe(true);
+		expect(page.includes('method="POST"')).toBe(true);
 		expect(page.includes('Amazon delivery')).toBe(true);
 		expect(page.includes('426bc620')).toBe(false);
+		const route = readFileSync(
+			new URL('../../../routes/(marketing)/payroll/+page.server.ts', import.meta.url),
+			'utf8'
+		);
+		expect(route.includes('authorization')).toBe(false);
+		expect(route.indexOf("gate !== 'open'")).toBeLessThan(route.indexOf('await loadPayroll'));
 	});
 });
+
+function sampleHistory(): string {
+	return JSON.stringify({
+		version: 1,
+		classification: 'ptf-city-carrier',
+		step: 'B',
+		extendedOvertimeValidated: false,
+		rates: [
+			{
+				effective: '2026-01-01',
+				hourlyCents: 3_000,
+				annualSalaryCents: 3_000 * 2_080,
+				nightDifferentialCents: 100
+			}
+		],
+		statements: [
+			{
+				payPeriod: 1,
+				year: 2026,
+				payDate: '2026-10-23',
+				periodStart: '2026-10-03',
+				periodEnd: '2026-10-16',
+				grossCents: 49_500,
+				netCents: 40_000,
+				yearToDateGrossCents: 49_500,
+				yearToDateNetCents: 40_000,
+				weeks: [
+					{ index: 1, lines: [{ code: '052', units: 800, cents: 24_000 }] },
+					{
+						index: 2,
+						lines: [
+							{ code: '052', units: 800, cents: 24_000 },
+							{ code: '076', units: 800, cents: 0 },
+							{ code: '072', units: 200, cents: 1_500 },
+							{ code: 'FLSA', units: null, cents: 0 }
+						]
+					}
+				]
+			}
+		]
+	});
+}
 
 const PTF_SCHEDULE = {
 	rules: CARRIER_PAY_RULES,
@@ -712,6 +831,7 @@ describe('Amazon delivery and PTF holiday pay', () => {
 			fetcher,
 			devMode: true,
 			allowFixture: false,
+			authorized: true,
 			today: '2026-10-17',
 			rateTable: JSON.stringify([
 				{ effective: '2026-01-01', hourlyCents: 9_999, nightDifferentialCents: 1 }

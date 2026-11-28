@@ -1,8 +1,8 @@
 <script lang="ts">
-	let { data } = $props();
-	const payroll = $derived(data.payroll);
+	let { data, form } = $props();
+	const payroll = $derived(data.gate === 'open' ? data.payroll : null);
 	const view = $derived(
-		payroll.status === 'ok' || payroll.status === 'empty' ? payroll.view : null
+		payroll && (payroll.status === 'ok' || payroll.status === 'empty') ? payroll.view : null
 	);
 
 	const weeklyPeak = $derived(
@@ -28,341 +28,471 @@
 </script>
 
 <div class="payroll">
-	<header class="intro">
-		<p class="kicker">// CARRIER PAYROLL</p>
-		<h1>Annual gross projection</h1>
-		<p class="lede">
-			Finished Saturday–Friday weeks. An official statement replaces the estimate for the weeks it
-			covers. Later weeks come from clock rings. It is not a guaranteed annual salary. The open week
-			stays outside the average.
-		</p>
-	</header>
+	{#if payroll}
+		<header class="intro">
+			<form method="POST" action="?/logout" class="logout">
+				<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+				<button type="submit">Log out</button>
+			</form>
+			<p class="kicker">// CARRIER PAYROLL</p>
+			<h1>Annual gross projection</h1>
+			<p class="lede">
+				Finished Saturday–Friday weeks. An official statement replaces the estimate for the weeks it
+				covers. Later weeks come from clock rings. It is not a guaranteed annual salary. The open
+				week stays outside the average.
+			</p>
+		</header>
 
-	{#if payroll.status === 'unconfigured'}
-		<p class="notice" role="status">
-			The payroll source is not configured. Hours are not treated as zero.
-		</p>
-	{:else if payroll.status === 'unavailable'}
-		<p class="notice" role="status">The payroll record is temporarily unavailable.</p>
-	{:else if view}
-		{#if view.annual === null}
+		{#if payroll.status === 'unconfigured'}
 			<p class="notice" role="status">
-				No finished service week is documented yet. The current week is not annualized on its own.
+				The payroll source is not configured. Hours are not treated as zero.
 			</p>
-		{:else}
-			<p class="total">
-				<span class="total-value">{view.annual}</span>
-				<span class="total-unit">projected annual gross</span>
-			</p>
-			<p class="estimate">Estimate. Not a guaranteed salary. {view.composition}</p>
-		{/if}
-		{#if view.reconciliationNote}
-			<p class="estimate">{view.reconciliationNote}</p>
-		{/if}
-		{#if view.ruleNote}
-			<p class="meta">{view.ruleNote}</p>
-		{/if}
-		{#if view.official}
-			<section class="panel" aria-labelledby="official-statements">
-				<h2 id="official-statements">Official statements</h2>
-				<p class="span">
-					Reported earnings for the imported pay periods. Sunday and night hours sit inside the
-					working time and are not added again. Non-scheduled cross-foot hours are omitted.
+		{:else if payroll.status === 'unavailable'}
+			<p class="notice" role="status">The payroll record is temporarily unavailable.</p>
+		{:else if view}
+			{#if view.annual === null}
+				<p class="notice" role="status">
+					No finished service week is documented yet. The current week is not annualized on its own.
 				</p>
+			{:else}
+				<p class="total">
+					<span class="total-value">{view.annual}</span>
+					<span class="total-unit">projected annual gross</span>
+				</p>
+				<p class="estimate">Estimate. Not a guaranteed salary. {view.composition}</p>
+			{/if}
+			{#if view.reconciliationNote}
+				<p class="estimate">{view.reconciliationNote}</p>
+			{/if}
+			{#if view.ruleNote}
+				<p class="meta">{view.ruleNote}</p>
+			{/if}
+			{#if view.official}
+				<section class="panel" aria-labelledby="official-statements">
+					<h2 id="official-statements">Official statements</h2>
+					<p class="span">
+						Reported earnings for the imported pay periods. Sunday and night hours sit inside the
+						working time and are not added again. Non-scheduled cross-foot hours are omitted.
+					</p>
+					<dl class="stats">
+						<div>
+							<dt>Gross</dt>
+							<dd>{view.official.gross}</dd>
+						</div>
+						<div>
+							<dt>Net</dt>
+							<dd>{view.official.net}</dd>
+						</div>
+						<div>
+							<dt>Working hours</dt>
+							<dd>{view.official.workingHours}</dd>
+						</div>
+						<div>
+							<dt>Straight time</dt>
+							<dd>{view.official.straightHours}</dd>
+						</div>
+						<div>
+							<dt>Overtime</dt>
+							<dd>{view.official.overtimeHours}</dd>
+						</div>
+						<div>
+							<dt>Penalty</dt>
+							<dd>{view.official.penaltyHours}</dd>
+						</div>
+						<div>
+							<dt>Sunday premium</dt>
+							<dd>{view.official.sundayHours}</dd>
+						</div>
+						<div>
+							<dt>Night differential</dt>
+							<dd>{view.official.nightHours}</dd>
+						</div>
+						<div>
+							<dt>FLSA</dt>
+							<dd>{view.official.flsa}</dd>
+						</div>
+						<div>
+							<dt>All-history annualized gross</dt>
+							<dd>{view.official.annualized ?? 'Needs a week'}</dd>
+						</div>
+						<div>
+							<dt>Last eight weeks, annualized</dt>
+							<dd>{view.official.rolling ?? 'Needs eight weeks'}</dd>
+						</div>
+					</dl>
+				</section>
+			{/if}
+
+			<dl class="stats">
+				<div>
+					<dt>Average weekly gross</dt>
+					<dd>{view.weeklyAverage ?? 'Needs a finished week'}</dd>
+				</div>
+				<div>
+					<dt>Average monthly gross</dt>
+					<dd>{view.monthlyAverage ?? 'Needs a finished week'}</dd>
+				</div>
+				<div>
+					<dt>Cumulative gross</dt>
+					<dd>
+						{view.cumulative ?? 'Needs a finished week'}
+						<span class="meta">Verified {view.verifiedGross}. Estimated {view.estimatedGross}.</span
+						>
+					</dd>
+				</div>
+				<div>
+					<dt>Average weekly hours</dt>
+					<dd>{view.weeklyHours ?? 'Needs a finished week'}</dd>
+				</div>
+				<div>
+					<dt>Rolling eight-week annual</dt>
+					<dd>
+						{view.rollingAnnual ?? 'Not enough weeks'}
+						<span class="meta">{view.rollingNote}</span>
+					</dd>
+				</div>
+				<div>
+					<dt>Calendar-year forecast</dt>
+					<dd>
+						{view.yearForecast ?? 'Needs a finished week'}
+						<span class="meta"
+							>Year to date plus the rest of the year. The open week is not added twice.</span
+						>
+					</dd>
+				</div>
+				<div>
+					<dt>Finished weeks</dt>
+					<dd>{view.completedWeeks}</dd>
+				</div>
+				<div>
+					<dt>Change since previous week</dt>
+					<dd>
+						{#if view.change === null || view.direction === null}
+							Needs two finished weeks
+						{:else}
+							<span class={view.direction}
+								>{view.direction === 'up' ? 'Up' : view.direction === 'down' ? 'Down' : 'Flat'}
+								{view.change}</span
+							>
+						{/if}
+					</dd>
+				</div>
+			</dl>
+
+			{#if view.currentWeek}
+				<section class="panel" aria-labelledby="current-week">
+					<h2 id="current-week">This service week</h2>
+					<p class="span">{view.currentWeek.label}</p>
+					<dl class="stats">
+						<div>
+							<dt>Accumulating gross</dt>
+							<dd>{view.currentWeek.gross ?? 'Incomplete'}</dd>
+						</div>
+						<div>
+							<dt>Known paid hours</dt>
+							<dd>{view.currentWeek.hours ?? 'Incomplete'}</dd>
+						</div>
+					</dl>
+					<p class="meta">{view.currentWeek.note}</p>
+					{#if view.currentWeek.categories.length > 0}
+						<ul class="categories">
+							{#each view.currentWeek.categories as category (category.label)}
+								<li>{category.label} {category.hours}</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
+			{/if}
+
+			{#if view.excludedNote}
+				<p class="notice" role="status">{view.excludedNote}</p>
+			{/if}
+			{#if view.rateNote}
+				<p class="notice" role="status">{view.rateNote}</p>
+			{/if}
+
+			<section class="panel" aria-labelledby="pay-settings">
+				<h2 id="pay-settings">Pay settings</h2>
+				<p class="span">{view.paySettings.intro}</p>
+				{#if view.paySettings.rates.length === 0}
+					<p class="meta">No rate row is on file.</p>
+				{:else}
+					{#each view.paySettings.rates as rate (rate.effective + rate.name)}
+						<h3>{rate.name}</h3>
+						<dl class="stats">
+							<div>
+								<dt>Effective date</dt>
+								<dd>{rate.effective}</dd>
+							</div>
+							<div>
+								<dt>Pay step</dt>
+								<dd>{rate.payStep || 'Not recorded'}</dd>
+							</div>
+							<div>
+								<dt>{rate.baseHourly ? 'PTF hourly rate' : 'Hourly rate'}</dt>
+								<dd>{rate.hourly}</dd>
+							</div>
+							{#if rate.baseHourly}
+								<div>
+									<dt>Base hourly rate</dt>
+									<dd>{rate.baseHourly}</dd>
+								</div>
+							{/if}
+							<div>
+								<dt>Night differential</dt>
+								<dd>{rate.night}</dd>
+							</div>
+							{#if rate.annual}
+								<div>
+									<dt>Equivalent full-time annual</dt>
+									<dd>{rate.annual}</dd>
+								</div>
+							{/if}
+						</dl>
+						{#if rate.baseline}
+							<p class="meta">
+								This effective date is the first recorded pay-period start, not a verified
+								personnel-action date.
+							</p>
+						{/if}
+						{#if rate.notes}
+							<p class="meta">{rate.notes}</p>
+						{/if}
+					{/each}
+				{/if}
+				{#if view.paySettings.rule}
+					<p class="meta">{view.paySettings.rule}</p>
+				{/if}
+				{#if data.notice}
+					<p class="form-status-ok" role="status">{data.notice}</p>
+				{/if}
+				{#if data.canWriteRates}
+					<form method="POST" action="?/addRate" class="rate-form" autocomplete="off">
+						<h3>Add a rate</h3>
+						<p class="meta">
+							Adds one effective date. Older rows stay as they are. A day uses the latest row on or
+							before that day.
+						</p>
+						<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+						<div class="rate-grid">
+							<div class="field">
+								<label for="rate-name">Name</label>
+								<input id="rate-name" name="name" type="text" maxlength="80" required />
+							</div>
+							<div class="field">
+								<label for="rate-effective">Effective date</label>
+								<input id="rate-effective" name="effective" type="date" required />
+							</div>
+							<div class="field">
+								<label for="rate-step">Pay step</label>
+								<input
+									id="rate-step"
+									name="payStep"
+									type="text"
+									maxlength="2"
+									autocapitalize="characters"
+									required
+								/>
+							</div>
+							<div class="field">
+								<label for="rate-hourly">PTF hourly rate</label>
+								<input
+									id="rate-hourly"
+									name="hourly"
+									type="text"
+									inputmode="decimal"
+									autocomplete="off"
+									required
+								/>
+							</div>
+							<div class="field">
+								<label for="rate-annual">Equivalent full-time annual</label>
+								<input
+									id="rate-annual"
+									name="annual"
+									type="text"
+									inputmode="decimal"
+									autocomplete="off"
+									required
+								/>
+							</div>
+							<div class="field">
+								<label for="rate-night">Night differential</label>
+								<input
+									id="rate-night"
+									name="night"
+									type="text"
+									inputmode="decimal"
+									autocomplete="off"
+									required
+								/>
+							</div>
+						</div>
+						<div class="field">
+							<label for="rate-notes">Notes</label>
+							<input id="rate-notes" name="notes" type="text" maxlength="400" autocomplete="off" />
+						</div>
+						{#if form?.rateError}
+							<p class="form-status-error" role="alert">{form.rateError}</p>
+						{/if}
+						<button type="submit">Add rate</button>
+					</form>
+				{:else}
+					<p class="meta">
+						New rates are written to the Carrier Pay Rates database. That database is not configured
+						on this server, so this page cannot add one.
+					</p>
+				{/if}
+			</section>
+
+			<section class="panel" aria-labelledby="amazon-delivery">
+				<h2 id="amazon-delivery">Amazon delivery</h2>
+				<p class="span">{view.amazon.note}</p>
 				<dl class="stats">
 					<div>
-						<dt>Gross</dt>
-						<dd>{view.official.gross}</dd>
+						<dt>Assignments</dt>
+						<dd>{view.amazon.assignments}</dd>
 					</div>
 					<div>
-						<dt>Net</dt>
-						<dd>{view.official.net}</dd>
+						<dt>Total hours</dt>
+						<dd>{view.amazon.hours ?? 'Incomplete'}</dd>
 					</div>
 					<div>
-						<dt>Working hours</dt>
-						<dd>{view.official.workingHours}</dd>
+						<dt>Average shift</dt>
+						<dd>{view.amazon.average ?? 'Incomplete'}</dd>
 					</div>
 					<div>
-						<dt>Straight time</dt>
-						<dd>{view.official.straightHours}</dd>
-					</div>
-					<div>
-						<dt>Overtime</dt>
-						<dd>{view.official.overtimeHours}</dd>
-					</div>
-					<div>
-						<dt>Penalty</dt>
-						<dd>{view.official.penaltyHours}</dd>
-					</div>
-					<div>
-						<dt>Sunday premium</dt>
-						<dd>{view.official.sundayHours}</dd>
-					</div>
-					<div>
-						<dt>Night differential</dt>
-						<dd>{view.official.nightHours}</dd>
-					</div>
-					<div>
-						<dt>FLSA</dt>
-						<dd>{view.official.flsa}</dd>
-					</div>
-					<div>
-						<dt>All-history annualized gross</dt>
-						<dd>{view.official.annualized ?? 'Needs a week'}</dd>
-					</div>
-					<div>
-						<dt>Last eight weeks, annualized</dt>
-						<dd>{view.official.rolling ?? 'Needs eight weeks'}</dd>
+						<dt>Estimated gross</dt>
+						<dd>{view.amazon.gross ?? 'Incomplete'}</dd>
 					</div>
 				</dl>
 			</section>
-		{/if}
 
-		<dl class="stats">
-			<div>
-				<dt>Average weekly gross</dt>
-				<dd>{view.weeklyAverage ?? 'Needs a finished week'}</dd>
-			</div>
-			<div>
-				<dt>Average monthly gross</dt>
-				<dd>{view.monthlyAverage ?? 'Needs a finished week'}</dd>
-			</div>
-			<div>
-				<dt>Cumulative gross</dt>
-				<dd>
-					{view.cumulative ?? 'Needs a finished week'}
-					<span class="meta">Verified {view.verifiedGross}. Estimated {view.estimatedGross}.</span>
-				</dd>
-			</div>
-			<div>
-				<dt>Average weekly hours</dt>
-				<dd>{view.weeklyHours ?? 'Needs a finished week'}</dd>
-			</div>
-			<div>
-				<dt>Rolling eight-week annual</dt>
-				<dd>
-					{view.rollingAnnual ?? 'Not enough weeks'}
-					<span class="meta">{view.rollingNote}</span>
-				</dd>
-			</div>
-			<div>
-				<dt>Calendar-year forecast</dt>
-				<dd>
-					{view.yearForecast ?? 'Needs a finished week'}
-					<span class="meta"
-						>Year to date plus the rest of the year. The open week is not added twice.</span
-					>
-				</dd>
-			</div>
-			<div>
-				<dt>Finished weeks</dt>
-				<dd>{view.completedWeeks}</dd>
-			</div>
-			<div>
-				<dt>Change since previous week</dt>
-				<dd>
-					{#if view.change === null || view.direction === null}
-						Needs two finished weeks
-					{:else}
-						<span class={view.direction}
-							>{view.direction === 'up' ? 'Up' : view.direction === 'down' ? 'Down' : 'Flat'}
-							{view.change}</span
+			<section class="panel" aria-labelledby="weekly-chart">
+				<h2 id="weekly-chart">Weekly gross</h2>
+				<p class="span">Bars are each finished week. The line is the cumulative weekly average.</p>
+				{#if view.weeklyChart.length === 0}
+					<p class="meta">No finished week to chart.</p>
+				{:else}
+					<div class="chart-scroll">
+						<svg viewBox="0 0 {weeklyWidth} 148" role="img" aria-hidden="true" class="chart">
+							{#each view.weeklyChart as point, index (point.id)}
+								{@const height = bar(point.grossCents, weeklyPeak)}
+								<rect x={index * 36 + 8} y={128 - height} width="20" {height} fill="var(--neon)" />
+								<text x={index * 36 + 18} y="144" text-anchor="middle">{point.label}</text>
+							{/each}
+							<polyline
+								fill="none"
+								stroke="var(--text)"
+								stroke-width="1.5"
+								points={view.weeklyChart
+									.map(
+										(point, index) => `${index * 36 + 18},${lineY(point.averageCents, weeklyPeak)}`
+									)
+									.join(' ')}
+							/>
+						</svg>
+					</div>
+					<table>
+						<caption>Finished weeks. Days without an entry are omitted, not stored as zero.</caption
 						>
-					{/if}
-				</dd>
-			</div>
-		</dl>
+						<thead>
+							<tr>
+								<th scope="col">Week ending</th>
+								<th scope="col">Gross</th>
+								<th scope="col">Cumulative average</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each view.weeklyChart as point (point.id)}
+								<tr>
+									<td>{point.label}</td>
+									<td>{point.gross}</td>
+									<td>{point.average}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				{/if}
+			</section>
 
-		{#if view.currentWeek}
-			<section class="panel" aria-labelledby="current-week">
-				<h2 id="current-week">This service week</h2>
-				<p class="span">{view.currentWeek.label}</p>
-				<dl class="stats">
-					<div>
-						<dt>Accumulating gross</dt>
-						<dd>{view.currentWeek.gross ?? 'Incomplete'}</dd>
+			<section class="panel" aria-labelledby="annual-chart">
+				<h2 id="annual-chart">Projected annual gross</h2>
+				<p class="span">The projection after each finished week.</p>
+				{#if view.annualChart.length === 0}
+					<p class="meta">No finished week to chart.</p>
+				{:else}
+					<div class="chart-scroll">
+						<svg viewBox="0 0 {annualWidth} 148" role="img" aria-hidden="true" class="chart">
+							{#each view.annualChart as point, index (point.id)}
+								{@const height = bar(point.cents, annualPeak)}
+								<rect x={index * 36 + 8} y={128 - height} width="20" {height} fill="var(--neon)" />
+								<text x={index * 36 + 18} y="144" text-anchor="middle">{point.label}</text>
+							{/each}
+						</svg>
 					</div>
-					<div>
-						<dt>Known paid hours</dt>
-						<dd>{view.currentWeek.hours ?? 'Incomplete'}</dd>
-					</div>
-				</dl>
-				<p class="meta">{view.currentWeek.note}</p>
-				{#if view.currentWeek.categories.length > 0}
-					<ul class="categories">
-						{#each view.currentWeek.categories as category (category.label)}
-							<li>{category.label} {category.hours}</li>
-						{/each}
-					</ul>
+					<table>
+						<caption>Annual projection after each finished week.</caption>
+						<thead>
+							<tr>
+								<th scope="col">Week ending</th>
+								<th scope="col">Projected annual gross</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each view.annualChart as point (point.id)}
+								<tr>
+									<td>{point.label}</td>
+									<td>{point.amount}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
 				{/if}
 			</section>
 		{/if}
-
-		{#if view.excludedNote}
-			<p class="notice" role="status">{view.excludedNote}</p>
-		{/if}
-		{#if view.rateNote}
-			<p class="notice" role="status">{view.rateNote}</p>
-		{/if}
-
-		<section class="panel" aria-labelledby="pay-settings">
-			<h2 id="pay-settings">Pay settings</h2>
-			<p class="span">{view.paySettings.intro}</p>
-			{#if view.paySettings.rates.length === 0}
-				<p class="meta">No rate row is on file.</p>
+	{:else}
+		<header class="intro">
+			<p class="kicker">// λ SECURE ACCESS</p>
+			<h1>Carrier payroll</h1>
+			{#if data.gate === 'closed'}
+				<p class="notice" role="status">Payroll access is not configured.</p>
 			{:else}
-				{#each view.paySettings.rates as rate (rate.effective + rate.name)}
-					<h3>{rate.name}</h3>
-					<dl class="stats">
-						<div>
-							<dt>Effective date</dt>
-							<dd>{rate.effective}</dd>
-						</div>
-						<div>
-							<dt>Pay step</dt>
-							<dd>{rate.payStep || 'Not recorded'}</dd>
-						</div>
-						<div>
-							<dt>{rate.baseHourly ? 'PTF hourly rate' : 'Hourly rate'}</dt>
-							<dd>{rate.hourly}</dd>
-						</div>
-						{#if rate.baseHourly}
-							<div>
-								<dt>Base hourly rate</dt>
-								<dd>{rate.baseHourly}</dd>
-							</div>
-						{/if}
-						<div>
-							<dt>Night differential</dt>
-							<dd>{rate.night}</dd>
-						</div>
-						{#if rate.annual}
-							<div>
-								<dt>Equivalent full-time annual</dt>
-								<dd>{rate.annual}</dd>
-							</div>
-						{/if}
-					</dl>
-					{#if rate.baseline}
-						<p class="meta">
-							This effective date is the first recorded pay-period start, not a verified
-							personnel-action date.
-						</p>
-					{/if}
-					{#if rate.notes}
-						<p class="meta">{rate.notes}</p>
-					{/if}
-				{/each}
-			{/if}
-			{#if view.paySettings.rule}
-				<p class="meta">{view.paySettings.rule}</p>
-			{/if}
-		</section>
-
-		<section class="panel" aria-labelledby="amazon-delivery">
-			<h2 id="amazon-delivery">Amazon delivery</h2>
-			<p class="span">{view.amazon.note}</p>
-			<dl class="stats">
-				<div>
-					<dt>Assignments</dt>
-					<dd>{view.amazon.assignments}</dd>
-				</div>
-				<div>
-					<dt>Total hours</dt>
-					<dd>{view.amazon.hours ?? 'Incomplete'}</dd>
-				</div>
-				<div>
-					<dt>Average shift</dt>
-					<dd>{view.amazon.average ?? 'Incomplete'}</dd>
-				</div>
-				<div>
-					<dt>Estimated gross</dt>
-					<dd>{view.amazon.gross ?? 'Incomplete'}</dd>
-				</div>
-			</dl>
-		</section>
-
-		<section class="panel" aria-labelledby="weekly-chart">
-			<h2 id="weekly-chart">Weekly gross</h2>
-			<p class="span">Bars are each finished week. The line is the cumulative weekly average.</p>
-			{#if view.weeklyChart.length === 0}
-				<p class="meta">No finished week to chart.</p>
-			{:else}
-				<div class="chart-scroll">
-					<svg viewBox="0 0 {weeklyWidth} 148" role="img" aria-hidden="true" class="chart">
-						{#each view.weeklyChart as point, index (point.id)}
-							{@const height = bar(point.grossCents, weeklyPeak)}
-							<rect x={index * 36 + 8} y={128 - height} width="20" {height} fill="var(--neon)" />
-							<text x={index * 36 + 18} y="144" text-anchor="middle">{point.label}</text>
-						{/each}
-						<polyline
-							fill="none"
-							stroke="var(--text)"
-							stroke-width="1.5"
-							points={view.weeklyChart
-								.map(
-									(point, index) => `${index * 36 + 18},${lineY(point.averageCents, weeklyPeak)}`
-								)
-								.join(' ')}
+				<p class="lede">Private. The passphrase stays on this form and out of the address bar.</p>
+				<form method="POST" action="?/login" autocomplete="on">
+					<div class="field">
+						<label for="payroll-username">Username</label>
+						<input
+							id="payroll-username"
+							name="username"
+							type="text"
+							autocomplete="username"
+							value="payroll"
+							spellcheck="false"
+							autocapitalize="off"
 						/>
-					</svg>
-				</div>
-				<table>
-					<caption>Finished weeks. Days without an entry are omitted, not stored as zero.</caption>
-					<thead>
-						<tr>
-							<th scope="col">Week ending</th>
-							<th scope="col">Gross</th>
-							<th scope="col">Cumulative average</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each view.weeklyChart as point (point.id)}
-							<tr>
-								<td>{point.label}</td>
-								<td>{point.gross}</td>
-								<td>{point.average}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
+					</div>
+					<div class="field">
+						<label for="payroll-passphrase">Passphrase</label>
+						<input
+							id="payroll-passphrase"
+							name="password"
+							type="password"
+							autocomplete="current-password"
+							required
+							spellcheck="false"
+							autocapitalize="off"
+							autocorrect="off"
+						/>
+					</div>
+					<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+					{#if form?.loginError}
+						<p class="form-status-error" role="alert">{form.loginError}</p>
+					{/if}
+					<button type="submit">Enter</button>
+				</form>
 			{/if}
-		</section>
-
-		<section class="panel" aria-labelledby="annual-chart">
-			<h2 id="annual-chart">Projected annual gross</h2>
-			<p class="span">The projection after each finished week.</p>
-			{#if view.annualChart.length === 0}
-				<p class="meta">No finished week to chart.</p>
-			{:else}
-				<div class="chart-scroll">
-					<svg viewBox="0 0 {annualWidth} 148" role="img" aria-hidden="true" class="chart">
-						{#each view.annualChart as point, index (point.id)}
-							{@const height = bar(point.cents, annualPeak)}
-							<rect x={index * 36 + 8} y={128 - height} width="20" {height} fill="var(--neon)" />
-							<text x={index * 36 + 18} y="144" text-anchor="middle">{point.label}</text>
-						{/each}
-					</svg>
-				</div>
-				<table>
-					<caption>Annual projection after each finished week.</caption>
-					<thead>
-						<tr>
-							<th scope="col">Week ending</th>
-							<th scope="col">Projected annual gross</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each view.annualChart as point (point.id)}
-							<tr>
-								<td>{point.label}</td>
-								<td>{point.amount}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			{/if}
-		</section>
+		</header>
 	{/if}
 </div>
 
@@ -549,5 +679,82 @@
 		border-bottom: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
 		padding: 0.4rem 0.5rem 0.4rem 0;
 		text-align: left;
+	}
+
+	form {
+		margin-top: var(--space-lg);
+	}
+
+	.logout {
+		margin-top: 0;
+		margin-bottom: var(--space-md);
+	}
+
+	.field label {
+		display: block;
+		margin-bottom: 0.5rem;
+		color: var(--text-label);
+		font-family: var(--font-family-ocr);
+		font-size: var(--font-size-xs);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	.field + .field,
+	.rate-grid {
+		margin-top: var(--space-md);
+	}
+
+	.field input {
+		box-sizing: border-box;
+		width: 100%;
+		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
+		border-radius: 0;
+		background: var(--panel);
+		padding: 0.5rem 0.75rem;
+		color: var(--text);
+		font-family: var(--font-family-ibm);
+		font-size: var(--font-size-sm);
+	}
+
+	.field input:focus {
+		border-color: var(--neon);
+		outline: none;
+	}
+
+	.rate-grid {
+		display: grid;
+		gap: var(--space-md);
+	}
+
+	@media (min-width: 40rem) {
+		.rate-grid {
+			grid-template-columns: 1fr 1fr;
+		}
+	}
+
+	button {
+		margin-top: var(--space-md);
+		border: 1px solid var(--neon);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.5rem 1rem;
+		color: var(--text);
+		font-family: var(--font-family-ocr);
+		font-size: var(--font-size-xs);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	.form-status-error {
+		margin-top: var(--space-md);
+		color: var(--danger);
+		font-size: var(--font-size-sm);
+	}
+
+	.form-status-ok {
+		margin-top: var(--space-md);
+		color: var(--neon);
+		font-size: var(--font-size-sm);
 	}
 </style>

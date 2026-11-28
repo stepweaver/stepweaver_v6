@@ -9,7 +9,6 @@ import {
 	type NotionFetcher
 } from '$lib/server/writing/notion';
 import { within } from '$lib/server/writing/cache';
-import { payrollAccessGranted } from './access';
 import { fixturePayrollRecords, FIXTURE_PAY_SCHEDULE, PAYROLL_FIXTURE_TODAY } from './fixture';
 import { parseOfficialPayroll, type OfficialPayroll } from './history';
 import { PAYROLL_PROPERTY_NAMES, parsePayrollPages } from './notion';
@@ -39,12 +38,19 @@ export type PayrollRequest = {
 	rateTable?: string;
 	history?: string;
 	historyFile?: string;
-	accessKey?: string;
-	authorization?: string | null;
+	historyStore?: { get(key: string): Promise<string | null> };
+	/**
+	 * Set only by the payroll route after the session gate opens.
+	 * Development mode does not imply this.
+	 */
+	authorized?: boolean;
 	devMode?: boolean;
 	allowFixture?: boolean;
 	today?: string;
 };
+
+/** KV key for the private earnings history. It is not a Worker variable. */
+export const PAYROLL_HISTORY_KV_KEY = 'carrier-payroll-history-2026';
 
 const ALL_ROWS = {
 	or: [
@@ -72,23 +78,41 @@ function logFailure(error: unknown): void {
 	console.error('payroll');
 }
 
-function loadHistory(request: PayrollRequest): {
+function parsedHistory(raw: string): { history: OfficialPayroll | null; failed: boolean } {
+	const history = parseOfficialPayroll(raw);
+	return history ? { history, failed: false } : { history: null, failed: true };
+}
+
+/**
+ * Development reads a local file when one is configured.
+ * Production reads the private KV key. A filesystem path is not a Worker source.
+ */
+async function loadHistory(request: PayrollRequest): Promise<{
 	history: OfficialPayroll | null;
 	failed: boolean;
-} {
+}> {
 	const inline = request.history?.trim();
-	if (inline) {
-		const history = parseOfficialPayroll(inline);
-		return history ? { history, failed: false } : { history: null, failed: true };
-	}
+	if (inline) return parsedHistory(inline);
+	const devMode = request.devMode ?? dev;
 	const file = request.historyFile?.trim();
-	if (!file) return { history: null, failed: false };
-	try {
-		const history = parseOfficialPayroll(readFileSync(resolve(file), 'utf8'));
-		return history ? { history, failed: false } : { history: null, failed: true };
-	} catch {
-		return { history: null, failed: true };
+	if (devMode && file) {
+		try {
+			return parsedHistory(readFileSync(resolve(file), 'utf8'));
+		} catch {
+			return { history: null, failed: true };
+		}
 	}
+	if (request.historyStore) {
+		try {
+			const stored = await request.historyStore.get(PAYROLL_HISTORY_KV_KEY);
+			if (stored === null) return { history: null, failed: false };
+			return parsedHistory(stored);
+		} catch {
+			return { history: null, failed: true };
+		}
+	}
+	if (!devMode && file) return { history: null, failed: true };
+	return { history: null, failed: false };
 }
 
 function historySchedule(history: OfficialPayroll): PayrollSchedule {
@@ -108,12 +132,7 @@ function notionSchedule(pages: readonly unknown[]): PayrollSchedule | null {
 }
 
 export async function loadPayroll(request: PayrollRequest = {}): Promise<PayrollPage> {
-	const allowed = payrollAccessGranted({
-		devMode: request.devMode ?? dev,
-		accessKey: request.accessKey,
-		authorization: request.authorization ?? null
-	});
-	if (!allowed) return { status: 'hidden' };
+	if (request.authorized !== true) return { status: 'hidden' };
 
 	const source = request.source?.trim().toLowerCase();
 	const allowFixture = request.allowFixture ?? dev;
@@ -128,7 +147,7 @@ export async function loadPayroll(request: PayrollRequest = {}): Promise<Payroll
 		return { status: 'ok', view: presentProjection(projection) };
 	}
 
-	const loaded = loadHistory(request);
+	const loaded = await loadHistory(request);
 	if (loaded.failed) return { status: 'unavailable' };
 	const apiKey = request.apiKey?.trim();
 	const databaseId = request.databaseId?.trim();

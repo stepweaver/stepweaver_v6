@@ -53,7 +53,7 @@ GitHub Actions uses `pnpm exec playwright install --with-deps chromium` so the U
 | `OPENAI_MODEL`                   | Optional. Default `gpt-4o-mini`. This budget patch does not change it                                                                  |
 | `LAMBDA_CHAT`                    | Unset means on. The exact value `off` skips reservations and provider calls. See the switch procedure below                            |
 
-Production secrets (`NOTION_API_KEY`, `NOTION_BLOG_DB_ID`, `NOTION_CARRIER_JOURNAL_DB_ID`, `NOTION_CARRIER_PAY_RATES_DB_ID`, `PAYROLL_ACCESS_KEY`, `PAYROLL_RATE_TABLE`, `TURNSTILE_SECRET_KEY`, `OPENWEATHER_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`) belong in `wrangler secret put`, not in Git. The Turnstile site key is public. Sender and recipient addresses are Worker vars, not secrets.
+Production secrets (`NOTION_API_KEY`, `NOTION_BLOG_DB_ID`, `NOTION_CARRIER_JOURNAL_DB_ID`, `NOTION_CARRIER_PAY_RATES_DB_ID`, `PAYROLL_ACCESS_KEY`, `PAYROLL_SESSION_SECRET`, `PAYROLL_RATE_TABLE`, `TURNSTILE_SECRET_KEY`, `OPENWEATHER_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`) belong in `wrangler secret put`, not in Git. Do not put the earnings history in a secret. A Worker variable is limited to 5 KB, and the private 2026 history file is larger. The Turnstile site key is public. Sender and recipient addresses are Worker vars, not secrets.
 
 ## Worker bindings
 
@@ -66,14 +66,16 @@ Production secrets (`NOTION_API_KEY`, `NOTION_BLOG_DB_ID`, `NOTION_CARRIER_JOURN
 | `CONTACT_RATE_LIMITER` | ratelimit      | 5 requests / 60 seconds, namespace `1001`                                      |
 | `CHAT_RATE_LIMITER`    | ratelimit      | 20 / 60 seconds, namespace `1002`                                              |
 | `WEATHER_RATE_LIMITER` | ratelimit      | 30 / 60 seconds, namespace `1003`                                              |
+| `PAYROLL_RATE_LIMITER` | ratelimit      | 5 / 60 seconds for `/payroll` sign-in, namespace `1004`. Missing binding: 503  |
 | `WRITING_CACHE`        | KV             | Public writing catalog, article blocks, and the public mileage snapshot        |
+| `PAYROLL_HISTORY_KV`   | KV             | Private earnings history at `carrier-payroll-history-2026`. Not a public cache |
 | `LAMBDA_DAILY_BUDGET`  | Durable Object | One `LambdaDailyBudget` object named `lambda-provider-attempts` per deployment |
 
-`src/app.d.ts` adds `WRITING_CACHE`, `CHAT_RATE_LIMITER`, `WEATHER_RATE_LIMITER`, and `LAMBDA_DAILY_BUDGET` onto the platform env. `src/worker-configuration.d.ts` is generated and can lag `wrangler.jsonc`. Regenerate with `pnpm cf-typegen` after binding changes, and keep `.svelte-kit/cloudflare` out of the way if the generator starts importing the built worker.
+`src/app.d.ts` adds `WRITING_CACHE`, `PAYROLL_HISTORY_KV`, `CHAT_RATE_LIMITER`, `WEATHER_RATE_LIMITER`, `PAYROLL_RATE_LIMITER`, and `LAMBDA_DAILY_BUDGET` onto the platform env. `src/worker-configuration.d.ts` is generated and can lag `wrangler.jsonc`. Regenerate with `pnpm cf-typegen` after binding changes, and keep `.svelte-kit/cloudflare` out of the way if the generator starts importing the built worker.
 
 The SvelteKit adapter writes `.svelte-kit/cloudflare/_worker.js` with a default export only. The production build appends `export { LambdaDailyBudget }` onto that same entry so Wrangler can bind the class. The migration tag is `v1-lambda-daily-budget` with `new_sqlite_classes`: `LambdaDailyBudget`. Leave that tag in `wrangler.jsonc` after the first deploy. Do not combine it with a Durable Object `exports` entry.
 
-Cloudflare rate-limit bindings are approximate and counted per location. A missing binding, or a binding that throws, fails closed in production (HTTP 503). Development falls back to an in-memory window for contact, chat, and weather.
+Cloudflare rate-limit bindings are approximate and counted per location. A missing binding, or a binding that throws, fails closed in production (HTTP 503). Development falls back to an in-memory window for contact, chat, weather, and payroll sign-in.
 
 ## Email
 
@@ -162,9 +164,22 @@ The server reads `Date`, `Miles Walked`, `Publish Public`, and `Weight Lbs`. A N
 
 The mileage cache key is `journal:v1:{databaseId}:public-mileage`. It is fresh for five minutes. A failed refresh does not serve an older snapshot. Mileage totals are calculated on read and are not stored. The snapshot stores the derived weight change and does not store individual weights. A snapshot from before that field existed is not reused.
 
-`/payroll` reads `Date`, `Start Time`, `End Time`, `Lunch Minutes`, `Lunch Start`, and `Amazon Delivery` from that same database. It does not write rows and it does not use the mileage cache. `Amazon Delivery` records the type of work. It does not decide Sunday premium. A missing checkbox stays off, including on older Sundays. Enter clock times as `HH:mm`. Enter `0` lunch minutes only when there was no unpaid meal. Leave lunch minutes blank when the meal is unknown. `Lunch Start` can stay blank when the meal cannot change night or Sunday premium; otherwise the day is flagged and that service week is left out of the annual average.
+`/payroll` reads `Date`, `Start Time`, `End Time`, `Lunch Minutes`, `Lunch Start`, and `Amazon Delivery` from that same database. It does not write journal rows and it does not use the mileage cache. `Amazon Delivery` records the type of work. It does not decide Sunday premium. A missing checkbox stays off, including on older Sundays. Enter clock times as `HH:mm`. Enter `0` lunch minutes only when there was no unpaid meal. Leave lunch minutes blank when the meal is unknown. `Lunch Start` can stay blank when the meal cannot change night or Sunday premium; otherwise the day is flagged and that service week is left out of the annual average.
 
-Rates come from the existing Carrier Pay Rates database named by `NOTION_CARRIER_PAY_RATES_DB_ID`. Do not create a replacement. Share that database with the same integration. The server reads `Name`, `Effective Date`, `Pay Step`, `PTF Hourly Rate`, `Equivalent FTR Annual Salary`, `Night Differential Rate`, and `Notes`. Amounts are decimal dollars. The initial row is the historical baseline for the pay periods named in its notes. Its effective date is the first recorded pay-period start, not a verified personnel-action date. Straight time uses the PTF hourly rate. Overtime and Sunday premium divide the equivalent full-time annual salary by 2,080 inside each line total, so that hourly premium rate is not rounded first and the holiday portion inside the PTF rate is not paid on those hours. `PAYROLL_HISTORY_FILE`, or the `PAYROLL_HISTORY` secret, holds official earnings statements. A statement week replaces the clock-ring estimate for that week and is not added again. Do not commit the history file. December 25 adds half the straight-time rate for up to 8.00 hours. Other holidays do not add holiday-worked pay. `PAYROLL_RATE_TABLE` is used only when the pay-rate database id is unset. Set `PAYROLL_ACCESS_KEY` in production and send `Authorization: Bearer <key>`. The page is an estimate, not a guaranteed salary.
+Rates come from the existing Carrier Pay Rates database named by `NOTION_CARRIER_PAY_RATES_DB_ID`. Do not create a replacement. Share that database with the same integration. The server reads `Name`, `Effective Date`, `Pay Step`, `PTF Hourly Rate`, `Equivalent FTR Annual Salary`, `Night Differential Rate`, and `Notes`. Amounts are decimal dollars. The initial row is the historical baseline for the pay periods named in its notes. Its effective date is the first recorded pay-period start, not a verified personnel-action date. Straight time uses the PTF hourly rate. Overtime and Sunday premium divide the equivalent full-time annual salary by 2,080 inside each line total, so that hourly premium rate is not rounded first and the holiday portion inside the PTF rate is not paid on those hours. Development reads official earnings statements from `PAYROLL_HISTORY_FILE`. Production reads the same JSON from `PAYROLL_HISTORY_KV` key `carrier-payroll-history-2026`. A statement week replaces the clock-ring estimate for that week and is not added again. Do not commit the history file. The private 2026 file was 21,318 bytes on 2026-11-28, above the 5 KB Worker variable limit, so do not store it in `PAYROLL_HISTORY`. Import it without putting the JSON on the command line:
+
+```sh
+pnpm exec wrangler kv key put --binding PAYROLL_HISTORY_KV --remote carrier-payroll-history-2026 --path .payroll/carrier-payroll-history-2026.json
+```
+
+Repeat that command after a new statement is added to the local file. The namespace id in `wrangler.jsonc` is `7e562320a11646ce9e213c3add8e26f5`. Create a replacement with `pnpm exec wrangler kv namespace create PAYROLL_HISTORY_KV` and put the printed id on the `PAYROLL_HISTORY_KV` binding before importing.
+
+December 25 adds half the straight-time rate for up to 8.00 hours. Other holidays do not add holiday-worked pay. `PAYROLL_RATE_TABLE` is used only when the pay-rate database id is unset. The signed-in form can add a Carrier Pay Rates row. It creates a page and does not change older rows. `/payroll` asks for a passphrase in the browser. The form posts it, and the server compares it with `PAYROLL_ACCESS_KEY`. A valid passphrase sets an `HttpOnly`, `Secure`, `SameSite=Strict` cookie signed with `PAYROLL_SESSION_SECRET`. The cookie lasts 8 hours and is limited to `/payroll`. Log out clears it. Sign-in is limited to 5 attempts per 60 seconds. A missing limiter in production returns 503 and does not check the passphrase. The username field exists so a password manager can save the login. It is not a credential. Development mode does not skip this gate. If either secret is missing, the page stays closed and returns no payroll data. Responses use `private, no-store`. The page is an estimate, not a guaranteed salary. Set the secrets with:
+
+```sh
+pnpm exec wrangler secret put PAYROLL_ACCESS_KEY
+pnpm exec wrangler secret put PAYROLL_SESSION_SECRET
+```
 
 ## Cache freshness
 
@@ -204,6 +219,7 @@ Only public writing data is cached. Contact responses, chat responses, credentia
 | Contact          | 5 / 60s, then 429. Missing binding: 503                                        | In-memory 5 / 60s                            |
 | Chat             | 20 / 60s, then 429 with `retry-after: 60`. Missing binding: 503                | In-memory 20 / 60s                           |
 | Weather          | 30 / 60s, then 429. Missing binding: 503                                       | In-memory 30 / 60s                           |
+| Payroll sign-in  | 5 / 60s, then 429. Missing binding: 503 and the passphrase is not checked      | In-memory 5 / 60s                            |
 | λlambda attempts | 200 / UTC day, shared. Missing, slow, or failed counter: 503 and no model call | Same fail-closed behavior. No memory counter |
 
 Contact is limited before the body is parsed. Chat and weather are limited before their upstream calls. The key is `event.getClientAddress()`.
