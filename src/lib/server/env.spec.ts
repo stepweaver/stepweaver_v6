@@ -40,28 +40,38 @@ describe('server env isolation', () => {
 	it('lets the browser suite hide the journal database and choose the fixture source', () => {
 		const previous = {
 			database: process.env.NOTION_CARRIER_JOURNAL_DB_ID,
+			rates: process.env.NOTION_CARRIER_PAY_RATES_DB_ID,
 			source: process.env.JOURNAL_SOURCE,
 			key: process.env.NOTION_API_KEY
 		};
 		const journalPlatform = {
 			env: {
 				NOTION_CARRIER_JOURNAL_DB_ID: 'platform-journal',
+				NOTION_CARRIER_PAY_RATES_DB_ID: 'platform-rates',
 				JOURNAL_SOURCE: 'notion',
 				NOTION_API_KEY: 'platform-key'
 			}
 		} as unknown as App.Platform;
 		process.env.NOTION_CARRIER_JOURNAL_DB_ID = '';
+		process.env.NOTION_CARRIER_PAY_RATES_DB_ID = '';
 		process.env.JOURNAL_SOURCE = 'fixture';
 		process.env.NOTION_API_KEY = '';
 		expect(
 			readServerEnv(journalPlatform, 'NOTION_CARRIER_JOURNAL_DB_ID', { isolated: true })
+		).toBeUndefined();
+		expect(
+			readServerEnv(journalPlatform, 'NOTION_CARRIER_PAY_RATES_DB_ID', { isolated: true })
 		).toBeUndefined();
 		expect(readServerEnv(journalPlatform, 'JOURNAL_SOURCE', { isolated: true })).toBe('fixture');
 		expect(readServerEnv(journalPlatform, 'NOTION_API_KEY', { isolated: true })).toBeUndefined();
 		expect(
 			readServerEnv(journalPlatform, 'NOTION_CARRIER_JOURNAL_DB_ID', { isolated: false })
 		).toBe('platform-journal');
+		expect(
+			readServerEnv(journalPlatform, 'NOTION_CARRIER_PAY_RATES_DB_ID', { isolated: false })
+		).toBe('platform-rates');
 		restore('NOTION_CARRIER_JOURNAL_DB_ID', previous.database);
+		restore('NOTION_CARRIER_PAY_RATES_DB_ID', previous.rates);
 		restore('JOURNAL_SOURCE', previous.source);
 		restore('NOTION_API_KEY', previous.key);
 	});

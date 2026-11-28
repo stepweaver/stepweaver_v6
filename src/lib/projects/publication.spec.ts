@@ -52,6 +52,7 @@ describe('project publication', () => {
 		expect(publicSitemapPaths()).not.toContain('/field-journal/log');
 		expect(publicSitemapPaths()).not.toContain('/lab');
 		expect(publicSitemapPaths()).not.toContain('/play');
+		expect(publicSitemapPaths()).not.toContain('/payroll');
 		expect(blob.includes('github.com/stepweaver')).toBe(true);
 		expect(blob.includes('github.com/stephen')).toBe(false);
 		for (const slug of privateProjectSlugs()) {

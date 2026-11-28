@@ -245,6 +245,13 @@ describe('page metadata', () => {
 		expect(down.description).toBe(FIELD_JOURNAL_DESCRIPTION);
 	});
 
+	it('keeps the payroll page out of the index', () => {
+		const payroll = resolvePageMetadata({ pathname: '/payroll', status: 200, data: {} });
+		expect(payroll.robots).toBe('noindex');
+		expect(payroll.title).toBe('Carrier payroll | λstepweaver');
+		expect(payroll.description).toContain('Not a guaranteed annual salary');
+	});
+
 	it('describes an approved case study without trusting a remote image', () => {
 		const meta = resolvePageMetadata({
 			pathname: '/work/parcel-sweep',

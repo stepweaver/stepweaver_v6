@@ -1,0 +1,872 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { JOURNAL_PROPERTY_NAMES } from '$lib/server/journal/normalize';
+import type { NotionFetcher } from '$lib/server/writing/notion';
+import { unitsFromMinutes } from './clock';
+import { fixturePayrollRecords, PAYROLL_FIXTURE_TODAY } from './fixture';
+import { loadPayroll } from './load';
+import { amazonDeliveryForNewEntry } from './amazon';
+import { PAYROLL_PROPERTY_NAMES, parsePayrollPages } from './notion';
+import { CARRIER_PAY_RULES, parseRateTable, premiumCents, roundDiv } from './parameters';
+import { parseOfficialPayroll, summarizeOfficial } from './history';
+import { dollarsToCents, parsePayRatePages } from './rates';
+import { settleTimeline, type TimelineRecord } from './earnings';
+import { presentProjection } from './present';
+import { projectEarnings } from './project';
+import { measureShift } from './shift';
+
+const RATES = [
+	{ effective: '2026-01-01', hourlyCents: 3_000, nightDifferentialCents: 100 },
+	{ effective: '2026-11-01', hourlyCents: 3_150, nightDifferentialCents: 130 }
+];
+const SCHEDULE = { rules: CARRIER_PAY_RULES, rates: RATES };
+
+function worked(
+	date: string,
+	start: string,
+	end: string,
+	lunchMinutes: number | null = 0,
+	lunchStart: string | null = null
+): TimelineRecord {
+	return { kind: 'shift', date, start, end, lunchMinutes, lunchStart };
+}
+
+describe('clock rings', () => {
+	it('converts minutes to USPS hundredths', () => {
+		expect(unitsFromMinutes(1)).toBe(2);
+		expect(unitsFromMinutes(5)).toBe(8);
+		expect(unitsFromMinutes(15)).toBe(25);
+		expect(unitsFromMinutes(30)).toBe(50);
+		expect(unitsFromMinutes(50)).toBe(83);
+		expect(unitsFromMinutes(59)).toBe(98);
+	});
+
+	it('rounds a half cent up', () => {
+		expect(roundDiv(1, 2)).toBe(1);
+		expect(roundDiv(1, 3)).toBe(0);
+		expect(roundDiv(2, 3)).toBe(1);
+	});
+});
+
+describe('shift premiums', () => {
+	const rule = CARRIER_PAY_RULES[1];
+
+	it('pays an early start for the exact night overlap', () => {
+		const measured = measureShift(
+			{ date: '2026-10-06', start: '05:00', end: '14:00', lunchMinutes: 30, lunchStart: '11:00' },
+			rule
+		);
+		expect(measured.status).toBe('complete');
+		expect(measured.nightUnits).toBe(100);
+		expect(measured.paidUnits).toBe(850);
+	});
+
+	it('drops night differential inside the 0.08-hour fringe', () => {
+		const early = measureShift(
+			{ date: '2026-10-06', start: '05:55', end: '14:00', lunchMinutes: 0, lunchStart: null },
+			rule
+		);
+		const earlier = measureShift(
+			{ date: '2026-10-06', start: '05:54', end: '14:00', lunchMinutes: 0, lunchStart: null },
+			rule
+		);
+		const late = measureShift(
+			{ date: '2026-10-06', start: '08:00', end: '18:05', lunchMinutes: 0, lunchStart: null },
+			rule
+		);
+		const later = measureShift(
+			{ date: '2026-10-06', start: '08:00', end: '18:06', lunchMinutes: 0, lunchStart: null },
+			rule
+		);
+		expect(early.nightUnits).toBe(0);
+		expect(earlier.nightUnits).toBe(10);
+		expect(late.nightUnits).toBe(0);
+		expect(later.nightUnits).toBe(10);
+	});
+
+	it('counts a late finish and a no-lunch tour', () => {
+		const late = measureShift(
+			{ date: '2026-10-07', start: '09:00', end: '19:30', lunchMinutes: 30, lunchStart: '12:00' },
+			rule
+		);
+		const noLunch = measureShift(
+			{ date: '2026-10-07', start: '08:00', end: '16:30', lunchMinutes: 0, lunchStart: null },
+			rule
+		);
+		expect(late.nightUnits).toBe(150);
+		expect(late.paidUnits).toBe(1_000);
+		expect(noLunch.nightUnits).toBe(0);
+		expect(noLunch.paidUnits).toBe(850);
+	});
+
+	it('keeps a night tour exact when the meal can only sit inside it', () => {
+		const measured = measureShift(
+			{ date: '2026-10-07', start: '19:00', end: '03:00', lunchMinutes: 30, lunchStart: null },
+			rule
+		);
+		expect(measured.status).toBe('complete');
+		expect(measured.paidUnits).toBe(750);
+		expect(measured.nightUnits).toBe(750);
+	});
+
+	it('changes night differential when lunch is late', () => {
+		const late = measureShift(
+			{ date: '2026-10-08', start: '14:00', end: '22:30', lunchMinutes: 30, lunchStart: '18:30' },
+			rule
+		);
+		const early = measureShift(
+			{ date: '2026-10-08', start: '14:00', end: '22:30', lunchMinutes: 30, lunchStart: '14:30' },
+			rule
+		);
+		expect(late.nightUnits).toBe(400);
+		expect(early.nightUnits).toBe(450);
+	});
+
+	it('flags an unknown lunch that could change night differential', () => {
+		const measured = measureShift(
+			{ date: '2026-10-08', start: '14:00', end: '22:30', lunchMinutes: 30, lunchStart: null },
+			rule
+		);
+		expect(measured.status).toBe('incomplete');
+		expect(measured.reasons).toContain('lunch-timing-unknown');
+		expect(measured.paidUnits).toBe(800);
+		expect(measured.nightUnits).toBeNull();
+	});
+
+	it('does not need a lunch start when the tour stays in the daytime', () => {
+		const measured = measureShift(
+			{ date: '2026-10-07', start: '08:00', end: '16:30', lunchMinutes: 30, lunchStart: null },
+			rule
+		);
+		expect(measured.status).toBe('complete');
+		expect(measured.nightUnits).toBe(0);
+		expect(measured.paidUnits).toBe(800);
+	});
+
+	it('crosses midnight without dropping the night hours', () => {
+		const measured = measureShift(
+			{ date: '2026-10-07', start: '22:00', end: '06:30', lunchMinutes: 0, lunchStart: null },
+			rule
+		);
+		expect(measured.status).toBe('complete');
+		expect(measured.paidUnits).toBe(850);
+		expect(measured.nightUnits).toBe(800);
+	});
+
+	it('does not invent a missing ring or a missing meal', () => {
+		expect(
+			measureShift(
+				{ date: '2026-10-07', start: '08:00', end: null, lunchMinutes: 0, lunchStart: null },
+				rule
+			).reasons
+		).toContain('missing-end');
+		expect(
+			measureShift(
+				{ date: '2026-10-07', start: null, end: '16:00', lunchMinutes: 0, lunchStart: null },
+				rule
+			).reasons
+		).toContain('missing-start');
+		const missingLunch = measureShift(
+			{ date: '2026-10-07', start: '08:00', end: '16:30', lunchMinutes: null, lunchStart: null },
+			rule
+		);
+		expect(missingLunch.reasons).toContain('missing-lunch');
+		expect(missingLunch.paidUnits).toBeNull();
+	});
+});
+
+describe('weekly premiums and projection', () => {
+	it('splits a tour across straight time, overtime, penalty, and the 12-hour rate', () => {
+		const projection = projectEarnings(
+			[worked('2026-10-08', '07:00', '20:00')],
+			'2026-10-17',
+			SCHEDULE
+		);
+		const week = projection.history[0];
+		expect(week?.grossCents).toBe(52_700);
+		expect(projection.currentWeek).toBeNull();
+	});
+
+	it('moves weekly hours over 56 onto penalty without paying the same hour twice', () => {
+		const records = [
+			'2026-10-03',
+			'2026-10-04',
+			'2026-10-05',
+			'2026-10-06',
+			'2026-10-07',
+			'2026-10-08',
+			'2026-10-09'
+		].map((date, index) => worked(date, '08:00', index === 6 ? '17:00' : '16:00'));
+		const projection = projectEarnings(records, '2026-10-17', SCHEDULE);
+		expect(projection.history[0]?.grossCents).toBe(204_000);
+		expect(projection.cumulativeGrossCents).toBe(204_000);
+	});
+
+	it('withholds penalty overtime in December and keeps the rate past 12 hours', () => {
+		const flat = {
+			rules: CARRIER_PAY_RULES,
+			rates: [{ effective: '2020-01-01', hourlyCents: 3_000, nightDifferentialCents: 100 }]
+		};
+		const december = projectEarnings([worked('2026-12-02', '08:00', '21:00')], '2026-12-12', flat);
+		const before = projectEarnings([worked('2025-06-03', '08:00', '21:00')], '2025-06-14', flat);
+		expect(december.history[0]?.grossCents).toBe(49_800);
+		expect(before.history[0]?.grossCents).toBe(51_300);
+	});
+
+	it('uses the rate in effect on the service day', () => {
+		const projection = projectEarnings(
+			[worked('2026-10-30', '08:00', '16:00'), worked('2026-11-02', '08:00', '16:00')],
+			'2026-11-07',
+			SCHEDULE
+		);
+		expect(projection.cumulativeGrossCents).toBe(49_200);
+		expect(projection.projectedAnnualGrossCents).toBe(roundDiv(49_200 * 52, 2));
+	});
+
+	it('prefers reconciled earnings and labels clock-ring weeks as estimates', () => {
+		const projection = projectEarnings(
+			[{ ...worked('2026-10-07', '08:00', '16:00'), reconciledCents: 20_000 }],
+			'2026-10-17',
+			SCHEDULE
+		);
+		expect(projection.history[0]?.grossCents).toBe(20_000);
+		expect(projection.history[0]?.source).toBe('verified');
+		expect(projection.verifiedGrossCents).toBe(20_000);
+		expect(projection.estimatedGrossCents).toBe(0);
+	});
+
+	it('annualizes finished weeks and keeps the open week out of the average', () => {
+		const projection = projectEarnings(
+			[
+				worked('2026-11-02', '08:00', '16:00'),
+				...Array.from({ length: 7 }, (_, offset) => ({
+					kind: 'non-working' as const,
+					date: `2026-11-${String(7 + offset).padStart(2, '0')}`
+				})),
+				worked('2026-11-28', '08:00', '20:00')
+			],
+			'2026-11-28',
+			SCHEDULE
+		);
+		expect(projection.completedWeeks).toBe(2);
+		expect(projection.cumulativeGrossCents).toBe(25_200);
+		expect(projection.averageWeeklyGrossCents).toBe(12_600);
+		expect(projection.projectedAnnualGrossCents).toBe(12_600 * 52);
+		expect(projection.averageMonthlyGrossCents).toBe(roundDiv(12_600 * 52, 12));
+		expect(projection.projectionChangeCents).toBe(12_600 * 52 - 25_200 * 52);
+		expect(projection.currentWeek?.grossCents).toBe(47_510);
+		expect(projection.calendarYearForecastCents).not.toBe(
+			(projection.cumulativeGrossCents ?? 0) + (projection.currentWeek?.grossCents ?? 0)
+		);
+		const presented = presentProjection(projection);
+		expect(presented.direction).toBe('down');
+		expect(presented.annual).toBe('$6,552.00');
+		expect(presented.composition).toContain('clock rings');
+	});
+
+	it('leaves a gap, a missing ring, and an unresolved lunch out of the average', () => {
+		const projection = projectEarnings(
+			[
+				worked('2026-10-05', '08:00', '16:00'),
+				worked('2026-10-19', '08:00', '16:00'),
+				worked('2026-10-26', '08:00', null),
+				worked('2026-11-02', '14:00', '22:30', 30, null)
+			],
+			'2026-11-14',
+			SCHEDULE
+		);
+		expect(projection.completedWeeks).toBe(2);
+		expect(projection.excludedWeeks.map((week) => week.weekStart)).toEqual([
+			'2026-10-24',
+			'2026-10-31'
+		]);
+		expect(projection.cumulativeGrossCents).toBe(48_000);
+	});
+
+	it('includes paid leave and a confirmed week off', () => {
+		const records: TimelineRecord[] = [
+			{ kind: 'paid-leave', date: '2026-10-05', paidUnits: 800 },
+			worked('2026-10-06', '08:00', '16:00')
+		];
+		for (let offset = 0; offset < 7; offset += 1) {
+			const day = 10 + offset;
+			records.push({ kind: 'non-working', date: `2026-10-${day}` });
+		}
+		const projection = projectEarnings(records, '2026-10-24', SCHEDULE);
+		expect(projection.completedWeeks).toBe(2);
+		expect(projection.cumulativeGrossCents).toBe(48_000);
+		expect(projection.averageWeeklyUnits).toBe(800);
+	});
+
+	it('withholds the rolling annual figure until eight finished weeks exist', () => {
+		const records: TimelineRecord[] = [];
+		for (let week = 0; week < 8; week += 1) {
+			const day = 3 + week * 7;
+			const date = new Date(Date.UTC(2026, 9, day));
+			const iso = date.toISOString().slice(0, 10);
+			records.push(worked(iso, '08:00', '16:00'));
+		}
+		const short = projectEarnings(records.slice(0, 7), '2026-12-05', SCHEDULE);
+		const full = projectEarnings(records, '2026-12-05', SCHEDULE);
+		expect(short.rollingEightWeekAnnualCents).toBeNull();
+		expect(full.completedWeeks).toBe(8);
+		expect(full.rollingEightWeekAnnualCents).toBe(full.projectedAnnualGrossCents);
+	});
+
+	it('does not double-count the open week in the calendar-year forecast', () => {
+		const projection = projectEarnings(
+			[worked('2026-11-02', '08:00', '16:00'), worked('2026-11-28', '08:00', '20:00')],
+			'2026-11-28',
+			SCHEDULE
+		);
+		expect(projection.calendarYearForecastCents).toBe(25_200 + roundDiv(25_200 * 34, 7));
+		expect(projection.currentWeek?.paidUnits).toBe(1_200);
+	});
+});
+
+describe('notion payroll reader', () => {
+	it('asks only for the clock columns and ignores legacy hour fields', () => {
+		expect([...PAYROLL_PROPERTY_NAMES]).toEqual([
+			'Date',
+			'Start Time',
+			'End Time',
+			'Lunch Minutes',
+			'Lunch Start',
+			'Amazon Delivery'
+		]);
+		expect(JOURNAL_PROPERTY_NAMES).not.toContain('Start Time');
+		expect(JOURNAL_PROPERTY_NAMES).not.toContain('Hours Worked');
+		expect(JOURNAL_PROPERTY_NAMES).not.toContain('Amazon Delivery');
+		expect(JOURNAL_PROPERTY_NAMES).not.toContain('PTF Hourly Rate');
+		const parsed = parsePayrollPages([
+			{
+				properties: {
+					Date: { date: { start: '2026-10-07' } },
+					'Start Time': { rich_text: [{ plain_text: '08:00' }] },
+					'End Time': { rich_text: [{ plain_text: '16:00' }] },
+					'Lunch Minutes': { number: 0 },
+					'Lunch Start': { rich_text: [] },
+					'Hours Worked': { number: 1 },
+					'Night Hours': { number: 5 }
+				}
+			}
+		]);
+		const projection = projectEarnings(parsed.records, '2026-10-17', SCHEDULE);
+		expect(projection.history[0]?.paidUnits).toBe(800);
+		expect(projection.history[0]?.grossCents).toBe(24_000);
+	});
+
+	it('keeps the payroll query off the public property list', async () => {
+		const calls: string[] = [];
+		const fetcher: NotionFetcher = async (url) => {
+			calls.push(url);
+			if (url.includes('/query')) {
+				return Response.json({ results: [], has_more: false, next_cursor: null });
+			}
+			return Response.json({
+				data_sources: [{ id: 'source-1' }],
+				properties: {
+					Date: { id: 'date-id', type: 'date' },
+					'Start Time': { id: 'start-id', type: 'rich_text' },
+					'End Time': { id: 'end-id', type: 'rich_text' },
+					'Lunch Minutes': { id: 'lunch-id', type: 'number' },
+					'Lunch Start': { id: 'lunch-start-id', type: 'rich_text' },
+					'Amazon Delivery': { id: 'amazon-id', type: 'checkbox' },
+					'Hours Worked': { id: 'legacy-hours', type: 'number' },
+					'Night Hours': { id: 'legacy-night', type: 'number' },
+					'Private Note': { id: 'private-note', type: 'rich_text' }
+				}
+			});
+		};
+		const page = await loadPayroll({
+			source: 'notion',
+			apiKey: 'secret',
+			databaseId: 'db',
+			fetcher,
+			devMode: true,
+			allowFixture: false,
+			today: '2026-11-28',
+			rateTable: JSON.stringify(RATES)
+		});
+		expect(page.status).toBe('empty');
+		const query = calls.find((url) => url.includes('/query'));
+		expect(query).toContain('filter_properties=start-id');
+		expect(query).toContain('filter_properties=lunch-start-id');
+		expect(query).toContain('filter_properties=amazon-id');
+		expect(query).not.toContain('legacy-hours');
+		expect(query).not.toContain('legacy-night');
+		expect(query).not.toContain('private-note');
+	});
+
+	it('hides the page in production unless the access key matches', async () => {
+		const hidden = await loadPayroll({ devMode: false, source: 'fixture', allowFixture: true });
+		expect(hidden.status).toBe('hidden');
+		const open = await loadPayroll({
+			devMode: false,
+			source: 'fixture',
+			allowFixture: true,
+			accessKey: 'desk-key',
+			authorization: 'Bearer desk-key'
+		});
+		expect(open.status).toBe('ok');
+	});
+
+	it('rejects a malformed rate table instead of inventing a wage', () => {
+		expect(parseRateTable('[{"hourlyCents":1}]')).toBeNull();
+		expect(parseRateTable(undefined)).toEqual([]);
+	});
+
+	it('builds a fixture projection with a separate open week', () => {
+		const projection = projectEarnings(fixturePayrollRecords(), PAYROLL_FIXTURE_TODAY, SCHEDULE);
+		expect(projection.completedWeeks).toBeGreaterThanOrEqual(8);
+		expect(projection.currentWeek?.weekStart).toBe(PAYROLL_FIXTURE_TODAY);
+		expect(projection.excludedWeeks.length).toBeGreaterThan(0);
+		expect(projection.rollingEightWeekAnnualCents).not.toBeNull();
+	});
+
+	it('keeps the payroll engine off the browser page', () => {
+		const page = readFileSync(
+			new URL('../../../routes/(marketing)/payroll/+page.svelte', import.meta.url),
+			'utf8'
+		);
+		expect(page.includes('$lib/server/payroll')).toBe(false);
+		expect(page.includes('Hours Worked')).toBe(false);
+		expect(page.includes('Pay settings')).toBe(true);
+		expect(page.includes('Amazon delivery')).toBe(true);
+		expect(page.includes('426bc620')).toBe(false);
+	});
+});
+
+const PTF_SCHEDULE = {
+	rules: CARRIER_PAY_RULES,
+	rates: [
+		{
+			effective: '2026-01-01',
+			hourlyCents: 2_088,
+			baseHourlyCents: 2_000,
+			nightDifferentialCents: 100,
+			annualSalaryCents: 4_160_000,
+			name: 'Step B baseline',
+			payStep: 'B',
+			notes:
+				'Historical baseline. Date is the first covered pay-period start, not a verified personnel-action effective date.',
+			payPeriodBaseline: true
+		}
+	],
+	origin: 'notion' as const
+};
+
+function ring(date: string, start: string, end: string, amazon: boolean): TimelineRecord {
+	return { kind: 'shift', date, start, end, lunchMinutes: 0, lunchStart: null, amazon };
+}
+
+describe('Amazon delivery and PTF holiday pay', () => {
+	it('defaults a new Sunday entry to Amazon and keeps an explicit override', () => {
+		expect(amazonDeliveryForNewEntry('2026-10-04', undefined)).toBe(true);
+		expect(amazonDeliveryForNewEntry('2026-10-04', false)).toBe(false);
+		expect(amazonDeliveryForNewEntry('2026-10-07', undefined)).toBe(false);
+		expect(amazonDeliveryForNewEntry('2026-10-07', true)).toBe(true);
+		expect(amazonDeliveryForNewEntry('2026-11-26', undefined)).toBe(false);
+		expect(amazonDeliveryForNewEntry('2026-12-25', undefined)).toBe(false);
+	});
+
+	it('does not treat a stored Sunday as Amazon unless the checkbox is on', () => {
+		const sunday = parsePayrollPages([
+			{
+				properties: {
+					Date: { date: { start: '2026-10-04' } },
+					'Start Time': { rich_text: [{ plain_text: '08:00' }] },
+					'End Time': { rich_text: [{ plain_text: '16:00' }] },
+					'Lunch Minutes': { number: 0 },
+					'Lunch Start': { rich_text: [] }
+				}
+			}
+		]);
+		const cleared = parsePayrollPages([
+			{
+				properties: {
+					Date: { date: { start: '2026-10-04' } },
+					'Start Time': { rich_text: [{ plain_text: '08:00' }] },
+					'End Time': { rich_text: [{ plain_text: '16:00' }] },
+					'Lunch Minutes': { number: 0 },
+					'Amazon Delivery': { checkbox: false }
+				}
+			}
+		]);
+		expect(sunday.records[0]).toMatchObject({ amazon: false });
+		expect(cleared.records[0]).toMatchObject({ amazon: false });
+	});
+
+	it('pays Sunday premium for Amazon and non-Amazon Sundays, and not for a weekday Amazon assignment', () => {
+		const sundayAmazon = projectEarnings(
+			[ring('2026-10-04', '08:00', '16:00', true)],
+			'2026-10-17',
+			PTF_SCHEDULE
+		);
+		const weekdayAmazon = projectEarnings(
+			[ring('2026-10-07', '08:00', '16:00', true)],
+			'2026-10-17',
+			PTF_SCHEDULE
+		);
+		const plainSunday = projectEarnings(
+			[ring('2026-10-04', '08:00', '16:00', false)],
+			'2026-10-17',
+			PTF_SCHEDULE
+		);
+		expect(sundayAmazon.history[0]?.grossCents).toBe(20_704);
+		expect(plainSunday.history[0]?.grossCents).toBe(20_704);
+		expect(weekdayAmazon.history[0]?.grossCents).toBe(16_704);
+		expect(sundayAmazon.amazon).toMatchObject({
+			assignments: 1,
+			paidUnits: 800,
+			grossCents: 20_704
+		});
+		expect(weekdayAmazon.amazon).toMatchObject({
+			assignments: 1,
+			paidUnits: 800,
+			grossCents: 16_704
+		});
+		expect(plainSunday.amazon.assignments).toBe(0);
+		expect(plainSunday.amazon.grossCents).toBe(0);
+		const sundayWeek = settleTimeline(
+			[ring('2026-10-04', '08:00', '16:00', true)],
+			'2026-10-17',
+			PTF_SCHEDULE
+		);
+		const weekdayWeek = settleTimeline(
+			[ring('2026-10-07', '08:00', '16:00', true)],
+			'2026-10-17',
+			PTF_SCHEDULE
+		);
+		expect(sundayWeek[0]?.categories.sunday).toBe(800);
+		expect(weekdayWeek[0]?.categories.sunday).toBe(0);
+		expect(weekdayWeek[0]?.categories.christmas).toBe(0);
+	});
+
+	it('counts holiday Amazon work without adding holiday-worked pay, except December 25', () => {
+		const thanksgiving = projectEarnings(
+			[ring('2026-11-26', '08:00', '16:00', true)],
+			'2026-12-05',
+			PTF_SCHEDULE
+		);
+		const christmas = projectEarnings(
+			[ring('2026-12-25', '08:00', '16:00', true)],
+			'2027-01-02',
+			PTF_SCHEDULE
+		);
+		expect(thanksgiving.history[0]?.grossCents).toBe(16_704);
+		expect(thanksgiving.amazon).toMatchObject({
+			assignments: 1,
+			paidUnits: 800,
+			grossCents: 16_704
+		});
+		expect(christmas.history[0]?.grossCents).toBe(25_056);
+		expect(christmas.amazon.grossCents).toBe(25_056);
+		const christmasWeek = settleTimeline(
+			[ring('2026-12-25', '08:00', '16:00', true)],
+			'2027-01-02',
+			PTF_SCHEDULE
+		);
+		expect(christmasWeek[0]?.categories.christmas).toBe(800);
+		expect(christmasWeek[0]?.categories.sunday).toBe(0);
+	});
+
+	it('uses the base hourly rate for overtime and leaves the holiday portion out', () => {
+		const projection = projectEarnings(
+			[ring('2026-10-07', '08:00', '18:00', false)],
+			'2026-10-17',
+			PTF_SCHEDULE
+		);
+		expect(projection.history[0]?.grossCents).toBe(22_704);
+	});
+
+	it('reads dollar amounts from the pay-rate database and keeps the baseline label', () => {
+		expect(dollarsToCents(20.88)).toBe(2_088);
+		expect(dollarsToCents(1.06)).toBe(106);
+		expect(dollarsToCents(1.065)).toBe(107);
+		const parsed = parsePayRatePages([
+			{
+				properties: {
+					Name: { title: [{ plain_text: 'Step B baseline' }] },
+					'Effective Date': { date: { start: '2026-05-16' } },
+					'Pay Step': { rich_text: [{ plain_text: 'B' }] },
+					'PTF Hourly Rate': { number: 20.88 },
+					'Equivalent FTR Annual Salary': { number: 41600 },
+					'Night Differential Rate': { number: 1 },
+					Notes: {
+						rich_text: [
+							{
+								plain_text:
+									'Date is the first covered pay-period start, not a verified personnel-action effective date.'
+							}
+						]
+					}
+				}
+			}
+		]);
+		expect(parsed?.[0]).toMatchObject({
+			effective: '2026-05-16',
+			hourlyCents: 2_088,
+			baseHourlyCents: 2_000,
+			nightDifferentialCents: 100,
+			annualSalaryCents: 4_160_000,
+			payStep: 'B',
+			payPeriodBaseline: true
+		});
+		expect(parsePayRatePages([])).toEqual([]);
+		expect(
+			parsePayRatePages([
+				{
+					properties: {
+						Name: { title: [{ plain_text: 'Missing annual' }] },
+						'Effective Date': { date: { start: '2026-05-16' } },
+						'Pay Step': { rich_text: [{ plain_text: 'B' }] },
+						'PTF Hourly Rate': { number: 20.88 },
+						'Equivalent FTR Annual Salary': { number: null },
+						'Night Differential Rate': { number: 1 },
+						Notes: { rich_text: [] }
+					}
+				}
+			])
+		).toBeNull();
+	});
+
+	it('prices the log from the pay-rate database and does not fall back to the JSON table', async () => {
+		const fetcher: NotionFetcher = async (url, init) => {
+			const rates = url.includes('rates-db') || url.includes('rates-source');
+			if (!url.includes('/query')) {
+				return Response.json({
+					data_sources: [{ id: rates ? 'rates-source' : 'journal-source' }],
+					properties: rates
+						? {
+								Name: { id: 'name-id', type: 'title' },
+								'Effective Date': { id: 'effective-id', type: 'date' },
+								'Pay Step': { id: 'step-id', type: 'rich_text' },
+								'PTF Hourly Rate': { id: 'ptf-id', type: 'number' },
+								'Equivalent FTR Annual Salary': { id: 'annual-id', type: 'number' },
+								'Night Differential Rate': { id: 'night-id', type: 'number' },
+								Notes: { id: 'notes-id', type: 'rich_text' }
+							}
+						: {
+								Date: { id: 'date-id', type: 'date' },
+								'Start Time': { id: 'start-id', type: 'rich_text' },
+								'End Time': { id: 'end-id', type: 'rich_text' },
+								'Lunch Minutes': { id: 'lunch-id', type: 'number' },
+								'Lunch Start': { id: 'lunch-start-id', type: 'rich_text' },
+								'Amazon Delivery': { id: 'amazon-id', type: 'checkbox' }
+							}
+				});
+			}
+			const body = JSON.parse(String(init?.body ?? '{}')) as {
+				filter?: { or?: { property?: string }[] };
+			};
+			if (rates) {
+				expect(body.filter?.or?.[0]?.property).toBe('Effective Date');
+				return Response.json({
+					results: [
+						{
+							properties: {
+								Name: { title: [{ plain_text: 'Step B baseline' }] },
+								'Effective Date': { date: { start: '2026-05-16' } },
+								'Pay Step': { rich_text: [{ plain_text: 'B' }] },
+								'PTF Hourly Rate': { number: 20.88 },
+								'Equivalent FTR Annual Salary': { number: 41600 },
+								'Night Differential Rate': { number: 1 },
+								Notes: {
+									rich_text: [
+										{
+											plain_text:
+												'Date is the first covered pay-period start, not a verified personnel-action effective date.'
+										}
+									]
+								}
+							}
+						}
+					],
+					has_more: false,
+					next_cursor: null
+				});
+			}
+			expect(body.filter?.or?.[0]?.property).toBe('Date');
+			return Response.json({
+				results: [
+					{
+						properties: {
+							Date: { date: { start: '2026-10-07' } },
+							'Start Time': { rich_text: [{ plain_text: '08:00' }] },
+							'End Time': { rich_text: [{ plain_text: '16:00' }] },
+							'Lunch Minutes': { number: 0 },
+							'Lunch Start': { rich_text: [] },
+							'Amazon Delivery': { checkbox: true }
+						}
+					}
+				],
+				has_more: false,
+				next_cursor: null
+			});
+		};
+		const page = await loadPayroll({
+			apiKey: 'secret',
+			databaseId: 'journal-db',
+			payRatesDatabaseId: 'rates-db',
+			fetcher,
+			devMode: true,
+			allowFixture: false,
+			today: '2026-10-17',
+			rateTable: JSON.stringify([
+				{ effective: '2026-01-01', hourlyCents: 9_999, nightDifferentialCents: 1 }
+			])
+		});
+		expect(page.status).toBe('ok');
+		if (page.status !== 'ok') return;
+		expect(page.view.cumulative).toBe('$167.04');
+		expect(page.view.paySettings.intro).toContain('Carrier Pay Rates');
+		expect(page.view.paySettings.rates[0]?.baseline).toBe(true);
+		expect(page.view.paySettings.rates[0]?.effective).toBe('2026-05-16');
+		expect(page.view.amazon.assignments).toBe(1);
+		expect(page.view.amazon.hours).toBe('8.00');
+		expect(page.view.amazon.gross).toBe('$167.04');
+		expect(JSON.stringify(page.view)).not.toContain('9999');
+	});
+});
+
+describe('official statements and unrounded premiums', () => {
+	it('rounds a premium line from the unrounded annual salary', () => {
+		const fraction = { numerator: 3, denominator: 2 };
+		expect(premiumCents(1033, 4_000_000, fraction)).toBe(29_798);
+		expect(roundDiv(1033 * 1_923 * 3, 200)).not.toBe(29_798);
+	});
+
+	it('pays overtime from the annual salary when the posted rate includes holiday pay', () => {
+		const projection = projectEarnings([worked('2026-10-08', '08:00', '17:00')], '2026-10-17', {
+			rules: CARRIER_PAY_RULES,
+			rates: [
+				{
+					effective: '2026-01-01',
+					hourlyCents: 2_000,
+					annualSalaryCents: 4_000_000,
+					nightDifferentialCents: 0
+				}
+			]
+		});
+		expect(projection.history[0]?.grossCents).toBe(18_885);
+	});
+
+	it('counts paid leave in order so a later leave day does not move earlier work into overtime', () => {
+		const records: TimelineRecord[] = [
+			worked('2026-10-10', '08:00', '16:00'),
+			worked('2026-10-12', '08:00', '16:00'),
+			worked('2026-10-13', '08:00', '16:00'),
+			worked('2026-10-14', '08:00', '16:00'),
+			worked('2026-10-15', '08:00', '16:00'),
+			{ kind: 'paid-leave', date: '2026-10-16', paidUnits: 800 }
+		];
+		const projection = projectEarnings(records, '2026-10-24', SCHEDULE);
+		expect(projection.history[0]?.grossCents).toBe(144_000);
+	});
+
+	it('keeps Sunday premium inside working hours and out of the working-hour total', () => {
+		const [week] = settleTimeline([worked('2026-10-04', '08:00', '16:00')], '2026-10-17', SCHEDULE);
+		expect(week?.categories.straight).toBe(800);
+		expect(week?.categories.sunday).toBe(800);
+		expect(week?.paidUnits).toBe(800);
+		expect(week?.grossCents).toBe(30_000);
+	});
+
+	it('uses a statement week once when clock rings cover the same week', () => {
+		const history = parseOfficialPayroll(
+			JSON.stringify({
+				version: 1,
+				classification: 'ptf-city-carrier',
+				step: 'B',
+				extendedOvertimeValidated: false,
+				rates: [
+					{
+						effective: '2026-01-01',
+						hourlyCents: 3_000,
+						annualSalaryCents: 3_000 * 2_080,
+						nightDifferentialCents: 100
+					}
+				],
+				statements: [
+					{
+						payPeriod: 1,
+						year: 2026,
+						payDate: '2026-10-23',
+						periodStart: '2026-10-03',
+						periodEnd: '2026-10-16',
+						grossCents: 49_500,
+						netCents: 40_000,
+						yearToDateGrossCents: 49_500,
+						yearToDateNetCents: 40_000,
+						weeks: [
+							{ index: 1, lines: [{ code: '052', units: 800, cents: 24_000 }] },
+							{
+								index: 2,
+								lines: [
+									{ code: '052', units: 800, cents: 24_000 },
+									{ code: '076', units: 800, cents: 0 },
+									{ code: '072', units: 200, cents: 1_500 },
+									{ code: 'FLSA', units: null, cents: 0 }
+								]
+							}
+						]
+					}
+				]
+			})
+		);
+		expect(history).not.toBeNull();
+		if (!history) return;
+		const summary = summarizeOfficial(history);
+		expect(summary.workingUnits).toBe(1_600);
+		expect(summary.sundayUnits).toBe(200);
+		expect(summary.crossFootUnits).toBe(800);
+		expect(summary.grossCents).toBe(49_500);
+		expect(summary.workingUnits).toBe(
+			summary.straightUnits + summary.overtimeUnits + summary.penaltyUnits
+		);
+		const projection = projectEarnings(
+			[worked('2026-10-03', '08:00', '16:00'), worked('2026-10-17', '08:00', '16:00')],
+			'2026-10-31',
+			{ rules: CARRIER_PAY_RULES, rates: history.rates },
+			history
+		);
+		expect(projection.completedWeeks).toBe(3);
+		expect(projection.cumulativeGrossCents).toBe(73_500);
+		expect(projection.overlapWeeks).toBe(1);
+		expect(projection.hourlyMismatches).toBe(0);
+		expect(projection.history[0]?.reconciliation?.hourlyDeltaCents).toBe(0);
+	});
+
+	it.skipIf(!process.env.PAYROLL_HISTORY_AUDIT_FILE)(
+		'checks a private history file only when the audit path is supplied',
+		() => {
+			const file = process.env.PAYROLL_HISTORY_AUDIT_FILE ?? '';
+			const history = parseOfficialPayroll(readFileSync(file, 'utf8'));
+			expect(history).not.toBeNull();
+			if (!history) return;
+			expect(history.extendedOvertimeValidated).toBe(false);
+			const summary = summarizeOfficial(history);
+			expect(summary.workingUnits).toBe(
+				summary.straightUnits + summary.overtimeUnits + summary.penaltyUnits
+			);
+			const checks: [string, number][] = [
+				['PAYROLL_HISTORY_AUDIT_GROSS', summary.grossCents],
+				['PAYROLL_HISTORY_AUDIT_NET', summary.netCents],
+				['PAYROLL_HISTORY_AUDIT_HOURS', summary.workingUnits],
+				['PAYROLL_HISTORY_AUDIT_STRAIGHT', summary.straightUnits],
+				['PAYROLL_HISTORY_AUDIT_OVERTIME', summary.overtimeUnits],
+				['PAYROLL_HISTORY_AUDIT_PENALTY', summary.penaltyUnits],
+				['PAYROLL_HISTORY_AUDIT_SUNDAY', summary.sundayUnits],
+				['PAYROLL_HISTORY_AUDIT_NIGHT', summary.nightUnits],
+				['PAYROLL_HISTORY_AUDIT_FLSA', summary.flsaCents],
+				['PAYROLL_HISTORY_AUDIT_ANNUAL', summary.annualizedGrossCents ?? -1],
+				['PAYROLL_HISTORY_AUDIT_ROLLING', summary.rollingEightWeekAnnualCents ?? -1]
+			];
+			for (const [key, actual] of checks) {
+				const expected = process.env[key];
+				if (expected) expect(String(actual)).toBe(expected);
+			}
+		}
+	);
+});

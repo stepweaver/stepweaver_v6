@@ -10,6 +10,7 @@ const ISOLATED_SERVICE_KEYS = new Set([
 	'NOTION_API_KEY',
 	'NOTION_BLOG_DB_ID',
 	'NOTION_CARRIER_JOURNAL_DB_ID',
+	'NOTION_CARRIER_PAY_RATES_DB_ID',
 	'WRITING_SOURCE',
 	'JOURNAL_SOURCE',
 	'TURNSTILE_SECRET_KEY',
@@ -22,7 +23,11 @@ const ISOLATED_SERVICE_KEYS = new Set([
 	'OPENAI_API_KEY',
 	'GROQ_MODEL',
 	'OPENAI_MODEL',
-	'LAMBDA_CHAT'
+	'LAMBDA_CHAT',
+	'PAYROLL_RATE_TABLE',
+	'PAYROLL_ACCESS_KEY',
+	'PAYROLL_HISTORY',
+	'PAYROLL_HISTORY_FILE'
 ]);
 
 export function serviceIsolationEnabled(devMode = dev): boolean {
@@ -67,5 +72,20 @@ export function journalRequestFromPlatform(platform: App.Platform | undefined) {
 		waitUntil: platform?.ctx
 			? (promise: Promise<unknown>) => platform.ctx.waitUntil(promise)
 			: undefined
+	};
+}
+
+export function payrollRequestFromPlatform(
+	platform: App.Platform | undefined,
+	authorization: string | null
+) {
+	return {
+		...journalRequestFromPlatform(platform),
+		rateTable: readServerEnv(platform, 'PAYROLL_RATE_TABLE'),
+		payRatesDatabaseId: readServerEnv(platform, 'NOTION_CARRIER_PAY_RATES_DB_ID'),
+		history: readServerEnv(platform, 'PAYROLL_HISTORY'),
+		historyFile: readServerEnv(platform, 'PAYROLL_HISTORY_FILE'),
+		accessKey: readServerEnv(platform, 'PAYROLL_ACCESS_KEY'),
+		authorization
 	};
 }

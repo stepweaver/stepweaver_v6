@@ -31,28 +31,29 @@ GitHub Actions uses `pnpm exec playwright install --with-deps chromium` so the U
 
 ## Environment variables
 
-| Name                           | Purpose                                                                                                                                |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `NOTION_API_KEY`               | Notion integration token. Server only. Writing and Field Journal share it                                                              |
-| `NOTION_BLOG_DB_ID`            | Writing database id                                                                                                                    |
-| `NOTION_CARRIER_JOURNAL_DB_ID` | Existing Field Journal database id. Do not create a replacement                                                                        |
-| `WRITING_SOURCE`               | `fixture` or `unavailable`. Omit to use Notion when the key and writing database id are set                                            |
-| `JOURNAL_SOURCE`               | `fixture` or `unavailable`. Omit to use Notion when the key and journal database id are set. Production ignores `fixture`              |
-| `STEPWEAVER_E2E`               | `1` during Playwright. Development then reads service keys from the process and ignores platform bindings. Production cannot enable it |
-| `WEATHER_SOURCE`               | `fixture` for the terminal weather fixture. Omit to use OpenWeather when the key is set                                                |
-| `PUBLIC_TURNSTILE_SITE_KEY`    | Site key rendered by the contact and terminal widgets                                                                                  |
-| `TURNSTILE_SECRET_KEY`         | Siteverify secret. Production contact fails closed when it is missing                                                                  |
-| `CONTACT_FROM_EMAIL`           | Sender address. Also set as a Worker var in `wrangler.jsonc`                                                                           |
-| `CONTACT_TO_EMAIL`             | Destination address. Also a Worker var                                                                                                 |
-| `CONTACT_EMAIL_ADAPTER`        | `mock` only for local development. Production ignores it and fails closed                                                              |
-| `OPENWEATHER_API_KEY`          | Terminal weather. Blank responses say weather is not configured                                                                        |
-| `GROQ_API_KEY`                 | Preferred λlambda provider                                                                                                             |
-| `OPENAI_API_KEY`               | Fallback provider                                                                                                                      |
-| `GROQ_MODEL`                   | Optional. Default `llama-3.3-70b-versatile`. This budget patch does not change it                                                      |
-| `OPENAI_MODEL`                 | Optional. Default `gpt-4o-mini`. This budget patch does not change it                                                                  |
-| `LAMBDA_CHAT`                  | Unset means on. The exact value `off` skips reservations and provider calls. See the switch procedure below                            |
+| Name                             | Purpose                                                                                                                                |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `NOTION_API_KEY`                 | Notion integration token. Server only. Writing and Field Journal share it                                                              |
+| `NOTION_BLOG_DB_ID`              | Writing database id                                                                                                                    |
+| `NOTION_CARRIER_JOURNAL_DB_ID`   | Existing Field Journal database id. Do not create a replacement                                                                        |
+| `NOTION_CARRIER_PAY_RATES_DB_ID` | Existing private Carrier Pay Rates database id. Do not create a replacement. Server only                                               |
+| `WRITING_SOURCE`                 | `fixture` or `unavailable`. Omit to use Notion when the key and writing database id are set                                            |
+| `JOURNAL_SOURCE`                 | `fixture` or `unavailable`. Omit to use Notion when the key and journal database id are set. Production ignores `fixture`              |
+| `STEPWEAVER_E2E`                 | `1` during Playwright. Development then reads service keys from the process and ignores platform bindings. Production cannot enable it |
+| `WEATHER_SOURCE`                 | `fixture` for the terminal weather fixture. Omit to use OpenWeather when the key is set                                                |
+| `PUBLIC_TURNSTILE_SITE_KEY`      | Site key rendered by the contact and terminal widgets                                                                                  |
+| `TURNSTILE_SECRET_KEY`           | Siteverify secret. Production contact fails closed when it is missing                                                                  |
+| `CONTACT_FROM_EMAIL`             | Sender address. Also set as a Worker var in `wrangler.jsonc`                                                                           |
+| `CONTACT_TO_EMAIL`               | Destination address. Also a Worker var                                                                                                 |
+| `CONTACT_EMAIL_ADAPTER`          | `mock` only for local development. Production ignores it and fails closed                                                              |
+| `OPENWEATHER_API_KEY`            | Terminal weather. Blank responses say weather is not configured                                                                        |
+| `GROQ_API_KEY`                   | Preferred λlambda provider                                                                                                             |
+| `OPENAI_API_KEY`                 | Fallback provider                                                                                                                      |
+| `GROQ_MODEL`                     | Optional. Default `llama-3.3-70b-versatile`. This budget patch does not change it                                                      |
+| `OPENAI_MODEL`                   | Optional. Default `gpt-4o-mini`. This budget patch does not change it                                                                  |
+| `LAMBDA_CHAT`                    | Unset means on. The exact value `off` skips reservations and provider calls. See the switch procedure below                            |
 
-Production secrets (`NOTION_API_KEY`, `NOTION_BLOG_DB_ID`, `NOTION_CARRIER_JOURNAL_DB_ID`, `TURNSTILE_SECRET_KEY`, `OPENWEATHER_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`) belong in `wrangler secret put`, not in Git. The Turnstile site key is public. Sender and recipient addresses are Worker vars, not secrets.
+Production secrets (`NOTION_API_KEY`, `NOTION_BLOG_DB_ID`, `NOTION_CARRIER_JOURNAL_DB_ID`, `NOTION_CARRIER_PAY_RATES_DB_ID`, `PAYROLL_ACCESS_KEY`, `PAYROLL_RATE_TABLE`, `TURNSTILE_SECRET_KEY`, `OPENWEATHER_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`) belong in `wrangler secret put`, not in Git. The Turnstile site key is public. Sender and recipient addresses are Worker vars, not secrets.
 
 ## Worker bindings
 
@@ -160,6 +161,10 @@ The existing Field Journal database is shared with that integration. The owner r
 The server reads `Date`, `Miles Walked`, `Publish Public`, and `Weight Lbs`. A Notion view for data entry can show those columns. Leave mileage blank when it was not recorded. Type `0` only for a real zero. Leave weight blank when it was not recorded. A blank, zero, negative, or invalid weight is not a weigh-in. A date with two public rows blocks the total until one is unpublished or removed.
 
 The mileage cache key is `journal:v1:{databaseId}:public-mileage`. It is fresh for five minutes. A failed refresh does not serve an older snapshot. Mileage totals are calculated on read and are not stored. The snapshot stores the derived weight change and does not store individual weights. A snapshot from before that field existed is not reused.
+
+`/payroll` reads `Date`, `Start Time`, `End Time`, `Lunch Minutes`, `Lunch Start`, and `Amazon Delivery` from that same database. It does not write rows and it does not use the mileage cache. `Amazon Delivery` records the type of work. It does not decide Sunday premium. A missing checkbox stays off, including on older Sundays. Enter clock times as `HH:mm`. Enter `0` lunch minutes only when there was no unpaid meal. Leave lunch minutes blank when the meal is unknown. `Lunch Start` can stay blank when the meal cannot change night or Sunday premium; otherwise the day is flagged and that service week is left out of the annual average.
+
+Rates come from the existing Carrier Pay Rates database named by `NOTION_CARRIER_PAY_RATES_DB_ID`. Do not create a replacement. Share that database with the same integration. The server reads `Name`, `Effective Date`, `Pay Step`, `PTF Hourly Rate`, `Equivalent FTR Annual Salary`, `Night Differential Rate`, and `Notes`. Amounts are decimal dollars. The initial row is the historical baseline for the pay periods named in its notes. Its effective date is the first recorded pay-period start, not a verified personnel-action date. Straight time uses the PTF hourly rate. Overtime and Sunday premium divide the equivalent full-time annual salary by 2,080 inside each line total, so that hourly premium rate is not rounded first and the holiday portion inside the PTF rate is not paid on those hours. `PAYROLL_HISTORY_FILE`, or the `PAYROLL_HISTORY` secret, holds official earnings statements. A statement week replaces the clock-ring estimate for that week and is not added again. Do not commit the history file. December 25 adds half the straight-time rate for up to 8.00 hours. Other holidays do not add holiday-worked pay. `PAYROLL_RATE_TABLE` is used only when the pay-rate database id is unset. Set `PAYROLL_ACCESS_KEY` in production and send `Authorization: Bearer <key>`. The page is an estimate, not a guaranteed salary.
 
 ## Cache freshness
 

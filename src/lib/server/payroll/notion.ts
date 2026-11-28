@@ -1,0 +1,82 @@
+import type { TimelineRecord } from './earnings';
+
+/**
+ * Clock-ring columns plus the work-type checkbox.
+ * Hours Worked and Night Hours are not read.
+ * A missing or false Amazon Delivery checkbox stays false. Sunday does not fill it in.
+ */
+export const PAYROLL_PROPERTY_NAMES = [
+	'Date',
+	'Start Time',
+	'End Time',
+	'Lunch Minutes',
+	'Lunch Start',
+	'Amazon Delivery'
+] as const;
+
+function record(value: unknown): Record<string, unknown> | null {
+	if (!value || typeof value !== 'object') return null;
+	return value as Record<string, unknown>;
+}
+
+function dateValue(property: unknown): string | null {
+	const body = record(property);
+	const date = body ? record(body.date) : null;
+	const start = date?.start;
+	if (typeof start !== 'string') return null;
+	const day = start.trim().slice(0, 10);
+	return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
+}
+
+function richValue(property: unknown): string | null {
+	const body = record(property);
+	const parts = body?.rich_text;
+	if (!Array.isArray(parts)) return null;
+	const text = parts
+		.map((part) => {
+			const item = record(part);
+			return typeof item?.plain_text === 'string' ? item.plain_text : '';
+		})
+		.join('')
+		.trim();
+	return text || null;
+}
+
+function numberValue(property: unknown): number | null {
+	const body = record(property);
+	if (!body || !('number' in body)) return null;
+	return typeof body.number === 'number' ? body.number : null;
+}
+
+function checkboxValue(property: unknown): boolean {
+	const body = record(property);
+	return body?.checkbox === true;
+}
+
+export function parsePayrollPages(pages: readonly unknown[]): {
+	records: TimelineRecord[];
+	undated: number;
+} {
+	const records: TimelineRecord[] = [];
+	let undated = 0;
+	for (const page of pages) {
+		const body = record(page);
+		const properties = body ? record(body.properties) : null;
+		if (!properties) throw new Error('Payroll page was incomplete');
+		const date = dateValue(properties.Date);
+		if (!date) {
+			undated += 1;
+			continue;
+		}
+		records.push({
+			kind: 'shift',
+			date,
+			start: richValue(properties['Start Time']),
+			end: richValue(properties['End Time']),
+			lunchMinutes: numberValue(properties['Lunch Minutes']),
+			lunchStart: richValue(properties['Lunch Start']),
+			amazon: checkboxValue(properties['Amazon Delivery'])
+		});
+	}
+	return { records, undated };
+}

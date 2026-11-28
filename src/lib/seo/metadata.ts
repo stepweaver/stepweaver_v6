@@ -339,6 +339,16 @@ export function resolvePageMetadata(request: MetadataRequest): PageMetadata {
 		});
 	}
 
+	if (pathname === '/payroll') {
+		return pageMetadata({
+			title: 'Carrier payroll',
+			description: 'Private estimate of carrier earnings. Not a guaranteed annual salary.',
+			canonical: absoluteSiteUrl('/payroll'),
+			robots: 'noindex',
+			image
+		});
+	}
+
 	if (pathname === '/work') {
 		const count = Array.isArray(data?.projects) ? data.projects.length : 0;
 		return pageMetadata({
