@@ -43,6 +43,7 @@ export type EarningsProjection = {
 	calendarYearForecastCents: number | null;
 	projectionChangeCents: number | null;
 	currentWeek: SettledWeek | null;
+	settledWeeks: SettledWeek[];
 	history: WeekPoint[];
 	excludedWeeks: { weekStart: string; reasons: string[] }[];
 	amazon: AmazonTally;
@@ -214,6 +215,7 @@ export function projectEarnings(
 			latest && previous ? latest.projectedAnnualCents - previous.projectedAnnualCents : null,
 		currentWeek:
 			weeks.find((week) => week.role === 'current' && !reportedByStart.has(week.weekStart)) ?? null,
+		settledWeeks: weeks,
 		history,
 		excludedWeeks: weeks
 			.filter(

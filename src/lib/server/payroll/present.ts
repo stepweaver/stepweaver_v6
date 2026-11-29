@@ -1,5 +1,7 @@
-import type { CategoryUnits } from './earnings';
+import type { CategoryUnits, TimelineRecord } from './earnings';
 import type { EarningsProjection } from './project';
+import { addCalendarDays } from '$lib/journal/mileage';
+import { serviceWeekEnd, serviceWeekStart } from './clock';
 import { roundDiv } from './parameters';
 
 export type ChartPoint = {
@@ -80,6 +82,34 @@ export type PayrollView = {
 		gross: string | null;
 		note: string;
 	};
+	weeklyDashboard: {
+		serviceWeekStart: string;
+		serviceWeekEnd: string;
+		serviceWeekNumber: number;
+		payPeriodNumber: number;
+		selectedIsCurrent: boolean;
+		weekHours: string | null;
+		weekGross: string | null;
+		payPeriodGross: string | null;
+		thresholds: {
+			progressUnits: number;
+			next: { label: string; remaining: string } | null;
+			decemberPenaltyExcluded: boolean;
+		};
+		days: {
+			date: string;
+			label: string;
+			start: string | null;
+			end: string | null;
+			lunchMinutes: number | null;
+			workedHours: string | null;
+			cumulativeHours: string | null;
+			gross: string | null;
+			reasons: string[];
+			verified: boolean;
+		}[];
+		totals: { label: string; hours: string }[];
+	};
 };
 
 const REASONS: Record<string, string> = {
@@ -142,12 +172,101 @@ function categories(units: CategoryUnits): { label: string; hours: string }[] {
 		}));
 }
 
-export function presentProjection(projection: EarningsProjection): PayrollView {
+function weekIndex(weekStart: string): number {
+	const year = Number(weekStart.slice(0, 4));
+	const jan1 = `${year}-01-01`;
+	const firstServiceWeek = serviceWeekStart(jan1);
+	const dayMs = 86_400_000;
+	const delta =
+		(new Date(`${weekStart}T00:00:00Z`).getTime() - new Date(`${firstServiceWeek}T00:00:00Z`).getTime()) /
+		dayMs;
+	return Math.floor(delta / 7) + 1;
+}
+
+function dayLabel(date: string): string {
+	const weekday = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
+		weekday: 'short',
+		timeZone: 'UTC'
+	});
+	return `${weekday} ${date.slice(5)}`;
+}
+
+export function presentProjection(
+	projection: EarningsProjection,
+	selectedWeekInput?: string,
+	records: readonly TimelineRecord[] = []
+): PayrollView {
 	const change = projection.projectionChangeCents;
 	const direction = change === null ? null : change > 0 ? 'up' : change < 0 ? 'down' : 'flat';
 	const current = projection.currentWeek;
 	const currentReasons = current ? reasonText(current.reasons) : '';
 	const excluded = projection.excludedWeeks.length;
+	const selectedStart = serviceWeekStart(
+		selectedWeekInput ?? projection.currentWeek?.weekStart ?? projection.settledWeeks.at(-1)?.weekStart ?? '2026-01-03'
+	);
+	const selectedEnd = serviceWeekEnd(selectedStart);
+	const selected =
+		projection.settledWeeks.find((week) => week.weekStart === selectedStart) ??
+		({
+			weekStart: selectedStart,
+			weekEnd: selectedEnd,
+			role: selectedStart > (projection.currentWeek?.weekStart ?? selectedStart) ? 'future' : 'completed',
+			included: false,
+			source: null,
+			reasons: ['undocumented'],
+			paidUnits: null,
+			grossCents: null,
+			verifiedCents: 0,
+			estimatedCents: 0,
+			categories: { straight: 0, overtime: 0, penalty: 0, extended: 0, sunday: 0, night: 0, christmas: 0 },
+			days: [],
+			amazon: { assignments: 0, knownShifts: 0, paidUnits: 0, grossCents: 0 }
+		} as const);
+	const dayByDate = new Map(selected.days.map((day) => [day.date, day]));
+	const sourceByDate = new Map<string, TimelineRecord[]>();
+	for (const record of records) {
+		const current = sourceByDate.get(record.date);
+		if (current) current.push(record);
+		else sourceByDate.set(record.date, [record]);
+	}
+	const days = [];
+	let running = 0;
+	for (let offset = 0; offset < 7; offset += 1) {
+		const date = addCalendarDays(selectedStart, offset);
+		const day = dayByDate.get(date) ?? null;
+		const source = sourceByDate.get(date) ?? [];
+		const shifts = source.filter((entry): entry is Extract<TimelineRecord, { kind: 'shift' }> => entry.kind === 'shift');
+		const start = shifts.length === 1 ? shifts[0].start : shifts.length > 1 ? 'multi' : null;
+		const end = shifts.length === 1 ? shifts[0].end : shifts.length > 1 ? 'multi' : null;
+		const lunchMinutes =
+			shifts.length === 1
+				? shifts[0].lunchMinutes
+				: shifts.length > 1
+					? shifts.reduce((sum, shift) => sum + (shift.lunchMinutes ?? 0), 0)
+					: null;
+		const units = day?.paidUnits ?? null;
+		if (units !== null) running += units;
+		days.push({
+			date,
+			label: dayLabel(date),
+			start,
+			end,
+			lunchMinutes,
+			workedHours: units === null ? null : formatUnits(units),
+			cumulativeHours: units === null ? null : formatUnits(running),
+			gross: day?.grossCents === null || day?.grossCents === undefined ? null : formatCents(day.grossCents),
+			reasons: day?.reasons ?? ['undocumented'],
+			verified: day?.verified ?? false
+		});
+	}
+	const payPeriodWeeks = projection.history.filter((week) => {
+		const delta = Math.abs(weekIndex(week.weekStart) - weekIndex(selectedStart));
+		return delta <= 1 && week.weekStart.slice(0, 4) === selectedStart.slice(0, 4);
+	});
+	const payPeriodGross = payPeriodWeeks.reduce((sum, week) => sum + week.grossCents, 0);
+	const thresholds = [4000, 5600, 6000];
+	const nextThreshold = thresholds.find((value) => (selected.paidUnits ?? 0) < value);
+	const decemberPenaltyExcluded = selectedStart.slice(5, 7) === '12';
 	return {
 		annual:
 			projection.projectedAnnualGrossCents === null
@@ -255,7 +374,27 @@ export function presentProjection(projection: EarningsProjection): PayrollView {
 				? 'Hours past 12 in a day or 60 in a week use the 2.5 rate from Article 8.4.G. The imported statements have no such line, so that rate is not validated here.'
 				: null,
 		paySettings: presentPaySettings(projection),
-		amazon: presentAmazon(projection.amazon)
+		amazon: presentAmazon(projection.amazon),
+		weeklyDashboard: {
+			serviceWeekStart: selectedStart,
+			serviceWeekEnd: selectedEnd,
+			serviceWeekNumber: weekIndex(selectedStart),
+			payPeriodNumber: Math.ceil(weekIndex(selectedStart) / 2),
+			selectedIsCurrent: projection.currentWeek?.weekStart === selectedStart,
+			weekHours: selected.paidUnits === null ? null : formatUnits(selected.paidUnits),
+			weekGross: selected.grossCents === null ? null : formatCents(selected.grossCents),
+			payPeriodGross: payPeriodWeeks.length === 0 ? null : formatCents(payPeriodGross),
+			thresholds: {
+				progressUnits: selected.paidUnits ?? 0,
+				next:
+					nextThreshold === undefined
+						? null
+						: { label: `${formatUnits(nextThreshold)} hours`, remaining: formatUnits(nextThreshold - (selected.paidUnits ?? 0)) },
+				decemberPenaltyExcluded
+			},
+			days,
+			totals: categories(selected.categories)
+		}
 	};
 }
 

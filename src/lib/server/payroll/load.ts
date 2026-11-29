@@ -47,6 +47,7 @@ export type PayrollRequest = {
 	devMode?: boolean;
 	allowFixture?: boolean;
 	today?: string;
+	selectedWeekStart?: string;
 };
 
 /** KV key for the private earnings history. It is not a Worker variable. */
@@ -144,7 +145,7 @@ export async function loadPayroll(request: PayrollRequest = {}): Promise<Payroll
 			PAYROLL_FIXTURE_TODAY,
 			FIXTURE_PAY_SCHEDULE
 		);
-		return { status: 'ok', view: presentProjection(projection) };
+		return { status: 'ok', view: presentProjection(projection, request.selectedWeekStart, fixturePayrollRecords()) };
 	}
 
 	const loaded = await loadHistory(request);
@@ -158,7 +159,9 @@ export async function loadPayroll(request: PayrollRequest = {}): Promise<Payroll
 		return {
 			status: 'ok',
 			view: presentProjection(
-				projectEarnings([], today, historySchedule(loaded.history), loaded.history)
+				projectEarnings([], today, historySchedule(loaded.history), loaded.history),
+				request.selectedWeekStart,
+				[]
 			)
 		};
 	}
@@ -194,12 +197,16 @@ export async function loadPayroll(request: PayrollRequest = {}): Promise<Payroll
 		if (records.length === 0 && parsed.undated === 0 && !loaded.history) {
 			return {
 				status: 'empty',
-				view: presentProjection(projectEarnings([], today, schedule, null))
+				view: presentProjection(projectEarnings([], today, schedule, null), request.selectedWeekStart, [])
 			};
 		}
 		return {
 			status: records.length === 0 && parsed.undated === 0 ? 'empty' : 'ok',
-			view: presentProjection(projectEarnings(records, today, schedule, loaded.history))
+			view: presentProjection(
+				projectEarnings(records, today, schedule, loaded.history),
+				request.selectedWeekStart,
+				records
+			)
 		};
 	} catch (error) {
 		logFailure(error);
@@ -207,7 +214,9 @@ export async function loadPayroll(request: PayrollRequest = {}): Promise<Payroll
 		return {
 			status: 'ok',
 			view: presentProjection(
-				projectEarnings([], today, historySchedule(loaded.history), loaded.history)
+				projectEarnings([], today, historySchedule(loaded.history), loaded.history),
+				request.selectedWeekStart,
+				[]
 			)
 		};
 	} finally {

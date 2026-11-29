@@ -16,6 +16,22 @@
 	);
 	const weeklyWidth = $derived(Math.max((view?.weeklyChart.length ?? 0) * 36, 280));
 	const annualWidth = $derived(Math.max((view?.annualChart.length ?? 0) * 36, 280));
+	const weekly = $derived(view?.weeklyDashboard ?? null);
+	const prevWeekHref = $derived(
+		weekly
+			? `?week=${new Date(new Date(`${weekly.serviceWeekStart}T00:00:00Z`).getTime() - 7 * 86_400_000)
+					.toISOString()
+					.slice(0, 10)}`
+			: '?'
+	);
+	const nextWeekHref = $derived(
+		weekly
+			? `?week=${new Date(new Date(`${weekly.serviceWeekStart}T00:00:00Z`).getTime() + 7 * 86_400_000)
+					.toISOString()
+					.slice(0, 10)}`
+			: '?'
+	);
+	const currentWeekHref = $derived('?');
 
 	function bar(cents: number, peak: number): number {
 		if (cents <= 0) return 0;
@@ -24,6 +40,10 @@
 
 	function lineY(cents: number, peak: number): number {
 		return 128 - bar(cents, peak);
+	}
+
+	function thresholdWidth(units: number): string {
+		return `${Math.min(100, Math.max(0, (units / 6000) * 100))}%`;
 	}
 </script>
 
@@ -35,12 +55,7 @@
 				<button type="submit">Log out</button>
 			</form>
 			<p class="kicker">// CARRIER PAYROLL</p>
-			<h1>Annual gross projection</h1>
-			<p class="lede">
-				Finished Saturday–Friday weeks. An official statement replaces the estimate for the weeks it
-				covers. Later weeks come from clock rings. It is not a guaranteed annual salary. The open
-				week stays outside the average.
-			</p>
+			<h1>Operational dashboard</h1>
 		</header>
 
 		{#if payroll.status === 'unconfigured'}
@@ -50,6 +65,122 @@
 		{:else if payroll.status === 'unavailable'}
 			<p class="notice" role="status">The payroll record is temporarily unavailable.</p>
 		{:else if view}
+			<section class="panel compact-dashboard" aria-label="Weekly dashboard">
+				<div class="compact-head">
+					<div>
+						<p class="kicker">λ CARRIER // PAYROLL</p>
+						<h1>Service week {weekly?.serviceWeekNumber} // pay period {weekly?.payPeriodNumber}</h1>
+						<p class="meta">{weekly?.serviceWeekStart} - {weekly?.serviceWeekEnd}</p>
+					</div>
+					<nav class="week-nav" aria-label="Service week navigation">
+						<a href={prevWeekHref}>Prev</a>
+						<a href={currentWeekHref}>Current</a>
+						<a href={nextWeekHref}>Next</a>
+					</nav>
+				</div>
+				<dl class="stats compact-stats">
+					<div>
+						<dt>Weekly hours</dt>
+						<dd>{weekly?.weekHours ?? 'Incomplete'}</dd>
+					</div>
+					<div>
+						<dt>Weekly gross</dt>
+						<dd>{weekly?.weekGross ?? 'Incomplete'}</dd>
+					</div>
+					<div>
+						<dt>Biweekly gross</dt>
+						<dd>{weekly?.payPeriodGross ?? 'Needs history'}</dd>
+					</div>
+					<div>
+						<dt>Annualized</dt>
+						<dd>{view.annual ?? 'Needs a finished week'}</dd>
+					</div>
+				</dl>
+				<div class="threshold">
+					<div class="threshold-bar" role="img" aria-label="Weekly threshold progress with 40, 56 and 60 hour markers">
+						<span class="fill" style={`width:${thresholdWidth(weekly?.thresholds.progressUnits ?? 0)}`}></span>
+						<span class="mark mark-40">40</span>
+						<span class="mark mark-56">56</span>
+						<span class="mark mark-60">60</span>
+					</div>
+					<p class="meta">
+						Raw cumulative hours: {weekly?.weekHours ?? 'Incomplete'}.
+						{#if weekly?.thresholds.next}
+							{weekly.thresholds.next.remaining} until {weekly.thresholds.next.label}.
+						{:else}
+							Above 60.00 hours.
+						{/if}
+						{#if weekly?.thresholds.decemberPenaltyExcluded}
+							December: 56-60 hours stay at overtime unless daily rules push higher.
+						{/if}
+					</p>
+				</div>
+				<table class="week-table">
+					<thead>
+						<tr>
+							<th scope="col">Day</th>
+							<th scope="col">Start</th>
+							<th scope="col">End</th>
+							<th scope="col">Hours</th>
+							<th scope="col">Cum.</th>
+							<th scope="col">Gross</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each weekly?.days ?? [] as day (day.date)}
+							<tr>
+								<td>{day.label}</td>
+								<td>{day.start ?? '—'}</td>
+								<td>{day.end ?? '—'}</td>
+								<td>{day.workedHours ?? '—'}</td>
+								<td>{day.cumulativeHours ?? '—'}</td>
+								<td>{day.gross ?? '—'}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+				<div class="compact-totals">
+					{#each weekly?.totals ?? [] as total (total.label)}
+						<span>{total.label}: {total.hours}</span>
+					{/each}
+				</div>
+			</section>
+
+			<details class="panel" id="weekly-reconciliation">
+				<summary>Timecard reconciliation (optional)</summary>
+				<p class="meta">
+					Record USPS-reported rings beside actual rings for steward discussions. Differences are documentation only unless verified.
+				</p>
+				<table class="week-table">
+					<thead>
+						<tr>
+							<th scope="col">Day</th>
+							<th scope="col">Actual</th>
+							<th scope="col">USPS reported</th>
+							<th scope="col">Incident note</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each weekly?.days ?? [] as day (day.date + '-recon')}
+							<tr>
+								<td>{day.label}</td>
+								<td>{day.start ?? '—'} - {day.end ?? '—'} ({day.workedHours ?? '—'})</td>
+								<td>
+									<label class="sr-only" for={`reported-start-${day.date}`}>Reported start {day.label}</label>
+									<input id={`reported-start-${day.date}`} type="time" />
+									<label class="sr-only" for={`reported-end-${day.date}`}>Reported end {day.label}</label>
+									<input id={`reported-end-${day.date}`} type="time" />
+								</td>
+								<td><input aria-label={`Private note for ${day.label}`} type="text" /></td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+				<p class="meta">Use browser print for a single-week grievance handout; dashboard history sections remain collapsed by default.</p>
+			</details>
+
+			<details class="panel">
+				<summary>Expanded payroll details and history</summary>
 			{#if view.annual === null}
 				<p class="notice" role="status">
 					No finished service week is documented yet. The current week is not annualized on its own.
@@ -450,6 +581,7 @@
 					</table>
 				{/if}
 			</section>
+			</details>
 		{/if}
 	{:else}
 		<header class="intro">
@@ -756,5 +888,121 @@
 		margin-top: var(--space-md);
 		color: var(--neon);
 		font-size: var(--font-size-sm);
+	}
+
+	.compact-dashboard {
+		margin-top: var(--space-md);
+		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
+		padding: 0.65rem;
+	}
+
+	.compact-head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.5rem;
+		align-items: flex-start;
+	}
+
+	.compact-head h1 {
+		font-size: var(--font-size-lg);
+	}
+
+	.week-nav {
+		display: flex;
+		gap: 0.55rem;
+		font-family: var(--font-family-ocr);
+		font-size: var(--font-size-xs);
+	}
+
+	.compact-stats {
+		margin-top: var(--space-sm);
+		gap: var(--space-sm);
+	}
+
+	.compact-stats dd {
+		font-size: var(--font-size-lg);
+	}
+
+	.threshold {
+		margin-top: var(--space-sm);
+	}
+
+	.threshold-bar {
+		position: relative;
+		height: 0.75rem;
+		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
+	}
+
+	.threshold-bar .fill {
+		display: block;
+		height: 100%;
+		background: color-mix(in oklab, var(--neon) 45%, transparent);
+	}
+
+	.mark {
+		position: absolute;
+		top: -1rem;
+		font-family: var(--font-family-ocr);
+		font-size: 0.6rem;
+	}
+
+	.mark-40 {
+		left: calc((40 / 60) * 100% - 0.7rem);
+	}
+
+	.mark-56 {
+		left: calc((56 / 60) * 100% - 0.7rem);
+	}
+
+	.mark-60 {
+		right: 0;
+	}
+
+	.week-table {
+		margin-top: var(--space-sm);
+		font-size: var(--font-size-xs);
+	}
+
+	.compact-totals {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.65rem;
+		font-family: var(--font-family-ocr);
+		font-size: var(--font-size-xs);
+		color: var(--text-secondary);
+		margin-top: var(--space-sm);
+	}
+
+	details > summary {
+		cursor: pointer;
+		font-family: var(--font-family-ocr);
+		font-size: var(--font-size-sm);
+		color: var(--text);
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		border: 0;
+	}
+
+	@media print {
+		.intro,
+		details:not(#weekly-reconciliation),
+		.week-nav,
+		.logout,
+		button {
+			display: none;
+		}
+		.payroll {
+			max-inline-size: 100%;
+			padding: 0;
+		}
 	}
 </style>

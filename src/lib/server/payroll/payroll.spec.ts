@@ -499,7 +499,7 @@ describe('notion payroll reader', () => {
 		);
 		expect(page.includes('$lib/server/payroll')).toBe(false);
 		expect(page.includes('Hours Worked')).toBe(false);
-		expect(page.includes('Pay settings')).toBe(true);
+		expect(page.includes('Expanded payroll details and history')).toBe(true);
 		expect(page.includes('autocomplete="current-password"')).toBe(true);
 		expect(page.includes('?/login')).toBe(true);
 		expect(page.includes('method="POST"')).toBe(true);

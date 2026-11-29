@@ -8,7 +8,7 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	expect(leaked.headers()['cache-control']).toContain('no-store');
 	const leakedHtml = await leaked.text();
 	expect(leakedHtml).toContain('Passphrase');
-	expect(leakedHtml).not.toContain('Annual gross projection');
+	expect(leakedHtml).not.toContain('Operational dashboard');
 	expect(leakedHtml).not.toContain('Official statements');
 	expect(leakedHtml).not.toContain(PASSPHRASE);
 
@@ -23,19 +23,19 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	await page.goto('/payroll');
 	await expect(page.getByRole('heading', { name: 'Carrier payroll' })).toBeVisible();
 	await expect(page.getByLabel('Passphrase')).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Annual gross projection' })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toHaveCount(0);
 
 	await page.getByLabel('Username').fill('payroll');
 	await page.getByLabel('Passphrase').fill('wrong-passphrase');
 	await page.getByRole('button', { name: 'Enter' }).click();
 	await expect(page.getByRole('alert')).toHaveText('That passphrase was not accepted.');
 	expect(page.url()).not.toContain('wrong-passphrase');
-	await expect(page.getByRole('heading', { name: 'Annual gross projection' })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toHaveCount(0);
 
 	await page.getByLabel('Passphrase').fill(PASSPHRASE);
 	await page.getByRole('button', { name: 'Enter' }).click();
-	await expect(page.getByRole('heading', { name: 'Annual gross projection' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Pay settings' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toBeVisible();
+	await expect(page.getByText('Expanded payroll details and history')).toBeVisible();
 	expect(page.url()).not.toContain(PASSPHRASE);
 	const opened = await page.request.get('/payroll/__data.json');
 	expect(await opened.text()).toContain('weeklyChart');
@@ -62,5 +62,5 @@ test('a payroll login without the csrf token does not open the dashboard', async
 
 	await page.goto('/payroll');
 	await expect(page.getByRole('heading', { name: 'Carrier payroll' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Annual gross projection' })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toHaveCount(0);
 });

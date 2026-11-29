@@ -99,7 +99,13 @@ export const load: PageServerLoad = async (event) => {
 		return { gate, csrf, payroll: null, canWriteRates: false, notice: null };
 	}
 	const request = payrollRequestFromPlatform(event.platform);
-	const payroll = await loadPayroll({ ...request, devMode: dev, authorized: true });
+	const selectedWeekStart = event.url.searchParams.get('week')?.trim() || undefined;
+	const payroll = await loadPayroll({
+		...request,
+		devMode: dev,
+		authorized: true,
+		selectedWeekStart
+	});
 	return {
 		gate,
 		csrf,
