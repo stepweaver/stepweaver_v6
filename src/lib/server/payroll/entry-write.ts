@@ -1,0 +1,277 @@
+import {
+	NotionIncompleteError,
+	NotionRequestError,
+	type NotionFetcher
+} from '$lib/server/writing/notion';
+import { formatClock, parseClock } from './clock';
+import { measureShift } from './shift';
+import { CARRIER_PAY_RULES, ruleFor } from './parameters';
+
+const NOTION_VERSION = '2025-09-03';
+
+export type TourEntryDraft = {
+	date: string;
+	/** Canonical LiteBlue decimal ring, always H.hh / HH.hh. */
+	beginTour: string;
+	endTour: string;
+	lunchMinutes: number;
+	lunchStart: string | null;
+	amazon: boolean;
+	miles: number | null;
+};
+
+export type TourEntryWriteResult = { ok: true } | { ok: false; error: string };
+
+function hasControl(value: string): boolean {
+	for (let index = 0; index < value.length; index += 1) {
+		if (value.charCodeAt(index) < 32) return true;
+	}
+	return false;
+}
+
+function calendarDay(value: string): string | null {
+	const day = value.trim();
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+	const [year, month, date] = day.split('-').map(Number);
+	if (!year || !month || !date) return null;
+	if (year < 2020 || year > 2100) return null;
+	const parsed = new Date(Date.UTC(year, month - 1, date));
+	if (
+		parsed.getUTCFullYear() !== year ||
+		parsed.getUTCMonth() !== month - 1 ||
+		parsed.getUTCDate() !== date
+	) {
+		return null;
+	}
+	return day;
+}
+
+function clockField(
+	value: string,
+	label: string
+): { ok: true; ring: string } | { ok: false; error: string } {
+	const trimmed = value.trim();
+	if (!trimmed || hasControl(trimmed) || trimmed.length > 8) {
+		return { ok: false, error: `${label} needs a USPS decimal ring such as 10.02.` };
+	}
+	const units = parseClock(trimmed);
+	if (units === null) {
+		return {
+			ok: false,
+			error: `${label} needs a USPS decimal ring (10.02) or a legacy HH:mm clock time.`
+		};
+	}
+	return { ok: true, ring: formatClock(units) };
+}
+
+function lunchMinutesField(
+	hasUnpaidLunch: boolean,
+	rawMinutes: string
+): { ok: true; minutes: number } | { ok: false; error: string } {
+	if (!hasUnpaidLunch) return { ok: true, minutes: 0 };
+	const trimmed = rawMinutes.trim();
+	if (!trimmed) {
+		return {
+			ok: false,
+			error: 'Enter unpaid lunch minutes, or choose no unpaid lunch.'
+		};
+	}
+	if (!/^\d{1,3}$/.test(trimmed)) {
+		return { ok: false, error: 'Lunch minutes need a whole number of minutes.' };
+	}
+	const minutes = Number(trimmed);
+	if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
+		return { ok: false, error: 'Lunch minutes need a whole number from 1 to 240.' };
+	}
+	return { ok: true, minutes };
+}
+
+function milesField(
+	value: string
+): { ok: true; miles: number | null } | { ok: false; error: string } {
+	const trimmed = value.trim();
+	if (!trimmed) return { ok: true, miles: null };
+	if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
+		return { ok: false, error: 'Miles walked needs a distance with up to two decimals.' };
+	}
+	const miles = Number(trimmed);
+	if (!Number.isFinite(miles) || miles < 0 || miles > 100) {
+		return { ok: false, error: 'Miles walked needs a distance from 0 to 100.' };
+	}
+	return { ok: true, miles };
+}
+
+/**
+ * Validates a daily tour form. New rows always store LiteBlue decimal rings.
+ * Unpaid lunch is explicit: the no-lunch state writes 0 minutes and never invents a meal.
+ */
+export function parseTourEntryForm(fields: {
+	date: string;
+	beginTour: string;
+	endTour: string;
+	unpaidLunch: string;
+	lunchMinutes: string;
+	lunchStart: string;
+	amazon: string | undefined;
+	miles: string;
+}): { ok: true; draft: TourEntryDraft } | { ok: false; error: string } {
+	const date = calendarDay(fields.date);
+	if (!date) return { ok: false, error: 'Date needs a real calendar day.' };
+	const begin = clockField(fields.beginTour, 'Begin Tour');
+	if (!begin.ok) return begin;
+	const end = clockField(fields.endTour, 'End Tour');
+	if (!end.ok) return end;
+	const hasUnpaidLunch = fields.unpaidLunch === 'yes';
+	const lunch = lunchMinutesField(hasUnpaidLunch, fields.lunchMinutes);
+	if (!lunch.ok) return lunch;
+	let lunchStart: string | null = null;
+	if (hasUnpaidLunch && fields.lunchStart.trim()) {
+		const start = clockField(fields.lunchStart, 'Lunch start');
+		if (!start.ok) return start;
+		lunchStart = start.ring;
+	} else if (!hasUnpaidLunch && fields.lunchStart.trim()) {
+		return { ok: false, error: 'Clear lunch start when there is no unpaid lunch.' };
+	}
+	const miles = milesField(fields.miles);
+	if (!miles.ok) return miles;
+	const draft: TourEntryDraft = {
+		date,
+		beginTour: begin.ring,
+		endTour: end.ring,
+		lunchMinutes: lunch.minutes,
+		lunchStart,
+		amazon: fields.amazon === 'on' || fields.amazon === 'true',
+		miles: miles.miles
+	};
+	const measured = measureShift(
+		{
+			date: draft.date,
+			start: draft.beginTour,
+			end: draft.endTour,
+			lunchMinutes: draft.lunchMinutes,
+			lunchStart: draft.lunchStart
+		},
+		ruleFor(draft.date, CARRIER_PAY_RULES)
+	);
+	if (measured.status === 'incomplete' && measured.paidUnits === null) {
+		const reason = measured.reasons[0] ?? 'invalid';
+		if (reason === 'lunch-longer-than-shift') {
+			return { ok: false, error: 'Unpaid lunch is longer than the tour.' };
+		}
+		if (reason === 'lunch-outside-shift' || reason === 'lunch-contradiction') {
+			return { ok: false, error: 'Lunch start must fall inside the tour.' };
+		}
+		if (reason === 'invalid-clock') {
+			return { ok: false, error: 'Begin Tour and End Tour need valid clock rings.' };
+		}
+		return { ok: false, error: 'That tour could not be measured from the clock rings.' };
+	}
+	return { ok: true, draft };
+}
+
+function richText(content: string) {
+	return content ? [{ type: 'text', text: { content } }] : [];
+}
+
+export function tourEntryCreateBody(
+	parent: { databaseId: string; dataSourceId: string },
+	draft: TourEntryDraft
+) {
+	const properties: Record<string, unknown> = {
+		Title: { title: richText(`Tour ${draft.date}`) },
+		Date: { date: { start: draft.date } },
+		'Start Time': { rich_text: richText(draft.beginTour) },
+		'End Time': { rich_text: richText(draft.endTour) },
+		'Lunch Minutes': { number: draft.lunchMinutes },
+		'Lunch Start': { rich_text: richText(draft.lunchStart ?? '') },
+		'Amazon Delivery': { checkbox: draft.amazon },
+		'Publish Public': { checkbox: false }
+	};
+	if (draft.miles !== null) {
+		properties['Miles Walked'] = { number: draft.miles };
+	}
+	return {
+		parent: parent.dataSourceId
+			? { type: 'data_source_id', data_source_id: parent.dataSourceId }
+			: { type: 'database_id', database_id: parent.databaseId },
+		properties
+	};
+}
+
+function dataSourceId(body: unknown): string {
+	if (
+		!body ||
+		typeof body !== 'object' ||
+		!Array.isArray((body as { data_sources?: unknown }).data_sources)
+	) {
+		return '';
+	}
+	for (const source of (body as { data_sources: unknown[] }).data_sources) {
+		if (!source || typeof source !== 'object') continue;
+		const id = (source as { id?: unknown }).id;
+		if (typeof id === 'string' && id) return id;
+	}
+	return '';
+}
+
+/**
+ * Adds one Carrier's Log tour page. It does not patch historical rows or
+ * reinterpret HH:mm rings already on file.
+ */
+export async function appendTourEntry(options: {
+	fetcher: NotionFetcher;
+	apiKey: string;
+	databaseId: string;
+	fields: {
+		date: string;
+		beginTour: string;
+		endTour: string;
+		unpaidLunch: string;
+		lunchMinutes: string;
+		lunchStart: string;
+		amazon: string | undefined;
+		miles: string;
+	};
+}): Promise<TourEntryWriteResult> {
+	const parsed = parseTourEntryForm(options.fields);
+	if (!parsed.ok) return parsed;
+	const draft = parsed.draft;
+	try {
+		const retrieved = await options.fetcher(
+			`https://api.notion.com/v1/databases/${options.databaseId}`,
+			{
+				headers: {
+					Authorization: `Bearer ${options.apiKey}`,
+					'Notion-Version': NOTION_VERSION
+				}
+			}
+		);
+		if (!retrieved.ok) {
+			return { ok: false, error: "The Carrier's Log could not be read. No row was added." };
+		}
+		const schema = (await retrieved.json()) as unknown;
+		const created = await options.fetcher('https://api.notion.com/v1/pages', {
+			method: 'POST',
+			headers: {
+				Authorization: `Bearer ${options.apiKey}`,
+				'Notion-Version': NOTION_VERSION,
+				'Content-Type': 'application/json'
+			},
+			body: JSON.stringify(
+				tourEntryCreateBody(
+					{ databaseId: options.databaseId, dataSourceId: dataSourceId(schema) },
+					draft
+				)
+			)
+		});
+		if (!created.ok || created.status >= 300) {
+			return { ok: false, error: 'The tour was not saved. Existing rows were not changed.' };
+		}
+		return { ok: true };
+	} catch (error) {
+		if (error instanceof NotionRequestError) console.error(error.operation, error.status);
+		else if (error instanceof NotionIncompleteError) console.error(error.operation);
+		else console.error('payroll-entry');
+		return { ok: false, error: 'The tour was not saved. Existing rows were not changed.' };
+	}
+}

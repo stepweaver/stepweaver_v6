@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { JOURNAL_PROPERTY_NAMES } from '$lib/server/journal/normalize';
 import type { NotionFetcher } from '$lib/server/writing/notion';
-import { unitsFromMinutes } from './clock';
+import { formatClock, parseClock, unitsFromMinutes, uspsPayPeriod } from './clock';
+import { parseTourEntryForm } from './entry-write';
 import { fixturePayrollRecords, PAYROLL_FIXTURE_TODAY } from './fixture';
 import { loadPayroll, PAYROLL_HISTORY_KV_KEY } from './load';
 import { amazonDeliveryForNewEntry } from './amazon';
@@ -13,7 +14,7 @@ import { CARRIER_PAY_RULES, parseRateTable, premiumCents, roundDiv } from './par
 import { parseOfficialPayroll, summarizeOfficial } from './history';
 import { dollarsToCents, parsePayRatePages } from './rates';
 import { settleTimeline, type TimelineRecord } from './earnings';
-import { presentProjection } from './present';
+import { formatUnits, presentProjection } from './present';
 import { projectEarnings } from './project';
 import { measureShift } from './shift';
 
@@ -47,6 +48,166 @@ describe('clock rings', () => {
 		expect(roundDiv(1, 2)).toBe(1);
 		expect(roundDiv(1, 3)).toBe(0);
 		expect(roundDiv(2, 3)).toBe(1);
+	});
+});
+
+describe('USPS decimal clock rings', () => {
+	it('reads decimal rings as hundredths, not minutes', () => {
+		expect(parseClock('10.02')).toBe(1002);
+		expect(parseClock('15.71')).toBe(1571);
+		expect(parseClock('0.00')).toBe(0);
+		expect(parseClock('15.71')).not.toBe(15 * 100 + unitsFromMinutes(71));
+	});
+
+	it('still reads legacy HH:mm rings through Notice 30', () => {
+		expect(parseClock('10:01')).toBe(1002);
+		expect(parseClock('08:00')).toBe(800);
+		expect(parseClock('16:30')).toBe(1650);
+	});
+
+	it('rejects malformed rings', () => {
+		for (const bad of ['', '25.00', '10.5', '10.123', '10:60', '24:00', 'abc', '10.', '-1.00']) {
+			expect(parseClock(bad), bad).toBeNull();
+		}
+	});
+
+	it('formats wall-clock units as decimal rings', () => {
+		expect(formatClock(1002)).toBe('10.02');
+		expect(formatClock(1571)).toBe('15.71');
+		expect(formatClock(800)).toBe('8.00');
+		expect(formatClock(2400)).toBe('0.00');
+	});
+
+	it('numbers USPS pay periods from the 2026 postal calendar', () => {
+		expect(uspsPayPeriod('2026-11-29')).toEqual({ year: 2026, payPeriod: 26, week: 1 });
+		expect(uspsPayPeriod('2026-11-28')).toEqual({ year: 2026, payPeriod: 26, week: 1 });
+		expect(uspsPayPeriod('2026-12-05')).toEqual({ year: 2026, payPeriod: 26, week: 2 });
+		expect(uspsPayPeriod('2025-12-13')).toEqual({ year: 2026, payPeriod: 1, week: 1 });
+	});
+
+	it('measures a decimal tour and keeps Sunday premium on the calendar', () => {
+		const rule = CARRIER_PAY_RULES[1];
+		const sunday = measureShift(
+			{ date: '2026-11-29', start: '10.02', end: '15.71', lunchMinutes: 0, lunchStart: null },
+			rule
+		);
+		expect(sunday.status).toBe('complete');
+		expect(sunday.paidUnits).toBe(569);
+		expect(sunday.sundayUnits).toBe(569);
+		expect(formatUnits(sunday.paidUnits ?? 0)).toBe('5.69');
+	});
+
+	it('deducts an unpaid lunch from a decimal tour', () => {
+		const rule = CARRIER_PAY_RULES[1];
+		const measured = measureShift(
+			{ date: '2026-10-07', start: '10.02', end: '15.71', lunchMinutes: 30, lunchStart: null },
+			rule
+		);
+		expect(measured.paidUnits).toBe(569 - 50);
+		const none = measureShift(
+			{ date: '2026-10-07', start: '10.02', end: '15.71', lunchMinutes: 0, lunchStart: null },
+			rule
+		);
+		expect(none.paidUnits).toBe(569);
+	});
+
+	it('crosses midnight with decimal rings', () => {
+		const measured = measureShift(
+			{ date: '2026-10-07', start: '22.00', end: '6.50', lunchMinutes: 0, lunchStart: null },
+			CARRIER_PAY_RULES[1]
+		);
+		expect(measured.status).toBe('complete');
+		expect(measured.paidUnits).toBe(850);
+		expect(measured.nightUnits).toBe(800);
+	});
+});
+
+describe('tour entry form', () => {
+	const base = {
+		date: '2026-11-29',
+		beginTour: '10.02',
+		endTour: '15.71',
+		unpaidLunch: 'no',
+		lunchMinutes: '',
+		lunchStart: '',
+		amazon: undefined as string | undefined,
+		miles: ''
+	};
+
+	it('stores decimal rings and a zero lunch when there is no unpaid lunch', () => {
+		const parsed = parseTourEntryForm(base);
+		expect(parsed.ok).toBe(true);
+		if (!parsed.ok) return;
+		expect(parsed.draft).toMatchObject({
+			date: '2026-11-29',
+			beginTour: '10.02',
+			endTour: '15.71',
+			lunchMinutes: 0,
+			lunchStart: null,
+			amazon: false,
+			miles: null
+		});
+	});
+
+	it('normalizes HH:mm input to a decimal ring', () => {
+		const parsed = parseTourEntryForm({ ...base, beginTour: '10:01', endTour: '16:30' });
+		expect(parsed.ok).toBe(true);
+		if (!parsed.ok) return;
+		expect(parsed.draft.beginTour).toBe('10.02');
+		expect(parsed.draft.endTour).toBe('16.50');
+	});
+
+	it('keeps lunch minutes only when an unpaid lunch is chosen', () => {
+		const lunch = parseTourEntryForm({
+			...base,
+			date: '2026-10-07',
+			unpaidLunch: 'yes',
+			lunchMinutes: '30',
+			amazon: 'on',
+			miles: '3.5'
+		});
+		expect(lunch.ok).toBe(true);
+		if (!lunch.ok) return;
+		expect(lunch.draft).toMatchObject({ lunchMinutes: 30, amazon: true, miles: 3.5 });
+		expect(parseTourEntryForm({ ...base, unpaidLunch: 'yes', lunchMinutes: '' }).ok).toBe(false);
+	});
+
+	it('rejects a bad date or ring', () => {
+		expect(parseTourEntryForm({ ...base, date: '2026-02-31' }).ok).toBe(false);
+		expect(parseTourEntryForm({ ...base, beginTour: '25.00' }).ok).toBe(false);
+		expect(parseTourEntryForm({ ...base, endTour: '' }).ok).toBe(false);
+	});
+});
+
+describe('virtual timecard presentation', () => {
+	it('shows decimal BT and ET and the USPS pay period and week', () => {
+		const projection = projectEarnings(
+			[worked('2026-11-29', '10.02', '15.71'), worked('2026-11-30', '10:01', '16:30')],
+			'2026-12-05',
+			SCHEDULE
+		);
+		const presented = presentProjection(projection, '2026-11-29', [
+			worked('2026-11-29', '10.02', '15.71'),
+			worked('2026-11-30', '10:01', '16:30')
+		]);
+		const dashboard = presented.weeklyDashboard;
+		expect(dashboard.serviceWeekStart).toBe('2026-11-28');
+		expect(dashboard.payPeriodNumber).toBe(26);
+		expect(dashboard.payPeriodWeek).toBe(1);
+		const sunday = dashboard.days.find((day) => day.date === '2026-11-29');
+		expect(sunday?.start).toBe('10.02');
+		expect(sunday?.end).toBe('15.71');
+		expect(sunday?.workedHours).toBe('5.69');
+		const monday = dashboard.days.find((day) => day.date === '2026-11-30');
+		expect(monday?.start).toBe('10.02');
+		expect(monday?.end).toBe('16.50');
+	});
+
+	it('numbers the second service week of a pay period as week 2', () => {
+		const projection = projectEarnings([worked('2026-12-06', '10.02', '15.71')], '2026-12-12', SCHEDULE);
+		const presented = presentProjection(projection, '2026-12-06');
+		expect(presented.weeklyDashboard.payPeriodNumber).toBe(26);
+		expect(presented.weeklyDashboard.payPeriodWeek).toBe(2);
 	});
 });
 
@@ -505,6 +666,11 @@ describe('notion payroll reader', () => {
 		expect(page.includes('method="POST"')).toBe(true);
 		expect(page.includes('Amazon delivery')).toBe(true);
 		expect(page.includes('426bc620')).toBe(false);
+		expect(page.includes('Begin Tour (BT)')).toBe(true);
+		expect(page.includes('No unpaid lunch')).toBe(true);
+		expect(page.includes('USPS reported')).toBe(false);
+		expect(page.includes('?/addEntry')).toBe(true);
+		expect(page.includes('weekly-reconciliation')).toBe(false);
 		const route = readFileSync(
 			new URL('../../../routes/(marketing)/payroll/+page.server.ts', import.meta.url),
 			'utf8'

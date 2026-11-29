@@ -36,6 +36,10 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	await page.getByRole('button', { name: 'Enter' }).click();
 	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toBeVisible();
 	await expect(page.getByText('Expanded payroll details and history')).toBeVisible();
+	await expect(page.getByRole('columnheader', { name: 'BT', exact: true })).toBeVisible();
+	await expect(page.getByRole('columnheader', { name: 'ET', exact: true })).toBeVisible();
+	await expect(page.getByText('VIRTUAL TIMECARD')).toBeVisible();
+	await expect(page.getByText('USPS reported')).toHaveCount(0);
 	expect(page.url()).not.toContain(PASSPHRASE);
 	const opened = await page.request.get('/payroll/__data.json');
 	expect(await opened.text()).toContain('weeklyChart');

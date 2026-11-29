@@ -3,12 +3,29 @@ import { addCalendarDays, calendarDate } from '$lib/journal/mileage';
 /** One clock unit is 0.01 hour, which is 36 seconds. */
 export const UNITS_PER_DAY = 2400;
 
+/**
+ * USPS pay period 01 / 2026 opens Saturday 2025-12-13.
+ * Each year in this calendar carries 27 biweekly periods (54 service weeks).
+ */
+const USPS_PP1_START = '2025-12-13';
+const USPS_PP1_YEAR = 2026;
+const USPS_WEEKS_PER_YEAR = 54;
+
 export type Range = {
 	start: number;
 	end: number;
 };
 
-const CLOCK = /^(\d{1,2}):(\d{2})$/;
+export type UspsPayPeriod = {
+	year: number;
+	payPeriod: number;
+	week: 1 | 2;
+};
+
+/** Historical Carrier's Log rows use Notice 30 HH:mm. */
+const CLOCK_HHMM = /^(\d{1,2}):(\d{2})$/;
+/** LiteBlue / Virtual Timecard rings are decimal hundredths: 10.02, 15.71. */
+const CLOCK_DECIMAL = /^(\d{1,2})\.(\d{2})$/;
 
 /** Notice 30: hundredths = round(minutes × 100 / 60). */
 export function unitsFromMinutes(minutes: number): number {
@@ -19,13 +36,39 @@ export function unitsFromClock(hour: number, minute: number): number {
 	return hour * 100 + unitsFromMinutes(minute);
 }
 
+/** Wall-clock units in [0, 2400). 15.71 → 1571. */
+export function unitsFromDecimal(hour: number, hundredths: number): number {
+	return hour * 100 + hundredths;
+}
+
+/**
+ * Accepts USPS decimal rings (10.02) and legacy HH:mm rings (10:01).
+ * Decimal rings are integer hundredths directly. HH:mm uses Notice 30.
+ * Values such as 15.71 are never read as minutes past the hour.
+ */
 export function parseClock(value: string): number | null {
-	const match = CLOCK.exec(value.trim());
-	if (!match) return null;
-	const hour = Number(match[1]);
-	const minute = Number(match[2]);
+	const trimmed = value.trim();
+	const decimal = CLOCK_DECIMAL.exec(trimmed);
+	if (decimal) {
+		const hour = Number(decimal[1]);
+		const hundredths = Number(decimal[2]);
+		if (hour > 23 || hundredths > 99) return null;
+		return unitsFromDecimal(hour, hundredths);
+	}
+	const hhmm = CLOCK_HHMM.exec(trimmed);
+	if (!hhmm) return null;
+	const hour = Number(hhmm[1]);
+	const minute = Number(hhmm[2]);
 	if (hour > 23 || minute > 59) return null;
 	return unitsFromClock(hour, minute);
+}
+
+/** Format wall-clock units as LiteBlue decimal rings with two fraction digits. */
+export function formatClock(units: number): string {
+	const normalized = ((units % UNITS_PER_DAY) + UNITS_PER_DAY) % UNITS_PER_DAY;
+	const hours = Math.floor(normalized / 100);
+	const hundredths = String(normalized % 100).padStart(2, '0');
+	return `${hours}.${hundredths}`;
 }
 
 export function weekday(isoDate: string): number {
@@ -38,6 +81,33 @@ export function serviceWeekStart(isoDate: string): string {
 	const day = weekday(isoDate);
 	const back = day === 6 ? 0 : day + 1;
 	return addCalendarDays(isoDate, -back);
+}
+
+/**
+ * Pay period and week (1 or 2) for the USPS service week containing this date.
+ * Anchored to the 2026 postal calendar used by LiteBlue and the imported statements.
+ */
+export function uspsPayPeriod(isoDate: string): UspsPayPeriod {
+	const weekStart = serviceWeekStart(isoDate);
+	const dayMs = 86_400_000;
+	const delta = Math.round(
+		(Date.parse(`${weekStart}T00:00:00Z`) - Date.parse(`${USPS_PP1_START}T00:00:00Z`)) / dayMs
+	);
+	let absolute = Math.floor(delta / 7);
+	let year = USPS_PP1_YEAR;
+	while (absolute < 0) {
+		absolute += USPS_WEEKS_PER_YEAR;
+		year -= 1;
+	}
+	while (absolute >= USPS_WEEKS_PER_YEAR) {
+		absolute -= USPS_WEEKS_PER_YEAR;
+		year += 1;
+	}
+	return {
+		year,
+		payPeriod: Math.floor(absolute / 2) + 1,
+		week: absolute % 2 === 0 ? 1 : 2
+	};
 }
 
 export function serviceWeekEnd(weekStart: string): string {

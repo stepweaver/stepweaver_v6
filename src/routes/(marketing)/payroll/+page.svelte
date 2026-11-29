@@ -45,6 +45,31 @@
 	function thresholdWidth(units: number): string {
 		return `${Math.min(100, Math.max(0, (units / 6000) * 100))}%`;
 	}
+
+	let entryDate = $state('');
+	let amazonChecked = $state(false);
+	let unpaidLunch = $state(false);
+	let seededDefaults = $state(false);
+
+	/** A new Sunday entry starts with Amazon delivery checked. Any other day starts clear. */
+	function sundayDefault(date: string): boolean {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+		const [year, month, day] = date.split('-').map(Number);
+		return new Date(Date.UTC(year, month - 1, day)).getUTCDay() === 0;
+	}
+
+	function onEntryDateInput(event: Event) {
+		const value = (event.currentTarget as HTMLInputElement).value;
+		entryDate = value;
+		amazonChecked = sundayDefault(value);
+	}
+
+	$effect(() => {
+		if (seededDefaults || !data.entryDefaults) return;
+		entryDate = data.entryDefaults.date;
+		amazonChecked = data.entryDefaults.amazon;
+		seededDefaults = true;
+	});
 </script>
 
 <div class="payroll">
@@ -65,14 +90,17 @@
 		{:else if payroll.status === 'unavailable'}
 			<p class="notice" role="status">The payroll record is temporarily unavailable.</p>
 		{:else if view}
-			<section class="panel compact-dashboard" aria-label="Weekly dashboard">
+			{#if data.notice}
+				<p class="form-status-ok no-print" role="status">{data.notice}</p>
+			{/if}
+			<section class="panel compact-dashboard" id="weekly-timecard" aria-label="Weekly dashboard">
 				<div class="compact-head">
 					<div>
-						<p class="kicker">λ CARRIER // PAYROLL</p>
-						<h1>Service week {weekly?.serviceWeekNumber} // pay period {weekly?.payPeriodNumber}</h1>
-						<p class="meta">{weekly?.serviceWeekStart} - {weekly?.serviceWeekEnd}</p>
+						<p class="kicker">VIRTUAL TIMECARD</p>
+						<h1>Pay period {weekly?.payPeriodNumber} // week {weekly?.payPeriodWeek}</h1>
+						<p class="meta">Sat {weekly?.serviceWeekStart} – Fri {weekly?.serviceWeekEnd}</p>
 					</div>
-					<nav class="week-nav" aria-label="Service week navigation">
+					<nav class="week-nav no-print" aria-label="Service week navigation">
 						<a href={prevWeekHref}>Prev</a>
 						<a href={currentWeekHref}>Current</a>
 						<a href={nextWeekHref}>Next</a>
@@ -96,7 +124,7 @@
 						<dd>{view.annual ?? 'Needs a finished week'}</dd>
 					</div>
 				</dl>
-				<div class="threshold">
+				<div class="threshold no-print">
 					<div class="threshold-bar" role="img" aria-label="Weekly threshold progress with 40, 56 and 60 hour markers">
 						<span class="fill" style={`width:${thresholdWidth(weekly?.thresholds.progressUnits ?? 0)}`}></span>
 						<span class="mark mark-40">40</span>
@@ -119,8 +147,8 @@
 					<thead>
 						<tr>
 							<th scope="col">Day</th>
-							<th scope="col">Start</th>
-							<th scope="col">End</th>
+							<th scope="col">BT</th>
+							<th scope="col">ET</th>
 							<th scope="col">Hours</th>
 							<th scope="col">Cum.</th>
 							<th scope="col">Gross</th>
@@ -146,40 +174,127 @@
 				</div>
 			</section>
 
-			<details class="panel" id="weekly-reconciliation">
-				<summary>Timecard reconciliation (optional)</summary>
-				<p class="meta">
-					Record USPS-reported rings beside actual rings for steward discussions. Differences are documentation only unless verified.
-				</p>
-				<table class="week-table">
-					<thead>
-						<tr>
-							<th scope="col">Day</th>
-							<th scope="col">Actual</th>
-							<th scope="col">USPS reported</th>
-							<th scope="col">Incident note</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each weekly?.days ?? [] as day (day.date + '-recon')}
-							<tr>
-								<td>{day.label}</td>
-								<td>{day.start ?? '—'} - {day.end ?? '—'} ({day.workedHours ?? '—'})</td>
-								<td>
-									<label class="sr-only" for={`reported-start-${day.date}`}>Reported start {day.label}</label>
-									<input id={`reported-start-${day.date}`} type="time" />
-									<label class="sr-only" for={`reported-end-${day.date}`}>Reported end {day.label}</label>
-									<input id={`reported-end-${day.date}`} type="time" />
-								</td>
-								<td><input aria-label={`Private note for ${day.label}`} type="text" /></td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-				<p class="meta">Use browser print for a single-week grievance handout; dashboard history sections remain collapsed by default.</p>
-			</details>
+			<p class="print-only">
+				Prepared from actual Begin Tour (BT) and End Tour (ET) rings for steward review. Hours and
+				dollars are an estimate, not an official USPS record.
+			</p>
 
-			<details class="panel">
+			{#if data.canWriteEntries}
+				<section class="panel entry-panel no-print" aria-labelledby="add-tour">
+					<form method="POST" action="?/addEntry" class="entry-form" autocomplete="off">
+						<h2 id="add-tour">Add a tour</h2>
+						<p class="meta">
+							Enter rings as USPS decimals, for example 10.02 and 15.71. Adds one Carrier's Log row.
+							Older rows stay as they are.
+						</p>
+						<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+						<input type="hidden" name="week" value={weekly?.serviceWeekStart ?? ''} />
+						<input type="hidden" name="unpaidLunch" value={unpaidLunch ? 'yes' : 'no'} />
+						<div class="entry-grid">
+							<div class="field">
+								<label for="entry-date">Date</label>
+								<input
+									id="entry-date"
+									name="date"
+									type="date"
+									value={entryDate}
+									oninput={onEntryDateInput}
+									required
+								/>
+							</div>
+							<div class="field">
+								<label for="entry-bt">Begin Tour (BT)</label>
+								<input
+									id="entry-bt"
+									name="beginTour"
+									type="text"
+									inputmode="decimal"
+									placeholder="10.02"
+									maxlength="8"
+									autocomplete="off"
+									required
+								/>
+							</div>
+							<div class="field">
+								<label for="entry-et">End Tour (ET)</label>
+								<input
+									id="entry-et"
+									name="endTour"
+									type="text"
+									inputmode="decimal"
+									placeholder="15.71"
+									maxlength="8"
+									autocomplete="off"
+									required
+								/>
+							</div>
+							<div class="field">
+								<label for="entry-miles">Miles walked</label>
+								<input
+									id="entry-miles"
+									name="miles"
+									type="text"
+									inputmode="decimal"
+									maxlength="8"
+									autocomplete="off"
+								/>
+							</div>
+						</div>
+						<label class="check" for="entry-amazon">
+							<input
+								id="entry-amazon"
+								name="amazon"
+								type="checkbox"
+								bind:checked={amazonChecked}
+							/>
+							<span>Amazon delivery (Sunday starts checked)</span>
+						</label>
+						<label class="check" for="entry-lunch">
+							<input id="entry-lunch" type="checkbox" bind:checked={unpaidLunch} />
+							<span>Unpaid lunch</span>
+						</label>
+						{#if unpaidLunch}
+							<div class="lunch-details entry-grid">
+								<div class="field">
+									<label for="entry-lunch-minutes">Lunch minutes</label>
+									<input
+										id="entry-lunch-minutes"
+										name="lunchMinutes"
+										type="text"
+										inputmode="numeric"
+										placeholder="30"
+										maxlength="3"
+										autocomplete="off"
+										required
+									/>
+								</div>
+								<div class="field">
+									<label for="entry-lunch-start">Lunch start (optional)</label>
+									<input
+										id="entry-lunch-start"
+										name="lunchStart"
+										type="text"
+										inputmode="decimal"
+										placeholder="12.00"
+										maxlength="8"
+										autocomplete="off"
+									/>
+								</div>
+							</div>
+						{:else}
+							<p class="lunch-none meta">
+								No unpaid lunch. The tour is paid start to finish and 0 lunch minutes are saved.
+							</p>
+						{/if}
+						{#if form?.entryError}
+							<p class="form-status-error" role="alert">{form.entryError}</p>
+						{/if}
+						<button type="submit">Add tour</button>
+					</form>
+				</section>
+			{/if}
+
+			<details class="panel no-print">
 				<summary>Expanded payroll details and history</summary>
 			{#if view.annual === null}
 				<p class="notice" role="status">
@@ -393,9 +508,6 @@
 				{/if}
 				{#if view.paySettings.rule}
 					<p class="meta">{view.paySettings.rule}</p>
-				{/if}
-				{#if data.notice}
-					<p class="form-status-ok" role="status">{data.notice}</p>
 				{/if}
 				{#if data.canWriteRates}
 					<form method="POST" action="?/addRate" class="rate-form" autocomplete="off">
@@ -992,16 +1104,94 @@
 		border: 0;
 	}
 
+	.print-only {
+		display: none;
+	}
+
+	.entry-panel {
+		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
+		padding: 0.65rem;
+	}
+
+	.entry-form {
+		margin-top: 0;
+	}
+
+	.entry-form h2 {
+		font-size: var(--font-size-lg);
+	}
+
+	.entry-grid {
+		display: grid;
+		gap: var(--space-sm);
+		margin-top: var(--space-sm);
+	}
+
+	.entry-grid .field + .field {
+		margin-top: 0;
+	}
+
+	@media (min-width: 40rem) {
+		.entry-grid {
+			grid-template-columns: repeat(4, 1fr);
+		}
+
+		.lunch-details.entry-grid {
+			grid-template-columns: repeat(2, 1fr);
+		}
+	}
+
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin-top: var(--space-sm);
+		color: var(--text-label);
+		font-family: var(--font-family-ocr);
+		font-size: var(--font-size-xs);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	.check input {
+		inline-size: 1rem;
+		block-size: 1rem;
+		margin: 0;
+		border-radius: 0;
+		accent-color: var(--neon);
+	}
+
+	.lunch-details {
+		border-inline-start: 2px solid var(--neon);
+		padding-inline-start: 0.75rem;
+	}
+
+	.lunch-none {
+		margin-top: var(--space-sm);
+		border-inline-start: 2px solid color-mix(in oklab, var(--border) 50%, transparent);
+		padding-inline-start: 0.75rem;
+	}
+
 	@media print {
 		.intro,
-		details:not(#weekly-reconciliation),
-		.week-nav,
+		.no-print,
 		.logout,
 		button {
-			display: none;
+			display: none !important;
+		}
+		.print-only {
+			display: block;
+			margin-top: var(--space-sm);
+			font-family: var(--font-family-ocr);
+			font-size: var(--font-size-xs);
 		}
 		.payroll {
 			max-inline-size: 100%;
+			padding: 0;
+		}
+		.compact-dashboard {
+			margin-top: 0;
+			border: 0;
 			padding: 0;
 		}
 	}

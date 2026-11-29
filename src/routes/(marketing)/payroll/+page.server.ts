@@ -15,6 +15,9 @@ import {
 	resolvePayrollGate,
 	signedTokenValid
 } from '$lib/server/payroll/access';
+import { localCalendarDay } from '$lib/journal/mileage';
+import { amazonDeliveryForNewEntry } from '$lib/server/payroll/amazon';
+import { appendTourEntry } from '$lib/server/payroll/entry-write';
 import { loadPayroll } from '$lib/server/payroll/load';
 import { appendPayRate } from '$lib/server/payroll/rate-write';
 import type { PageServerLoad } from './$types';
@@ -31,6 +34,7 @@ const PRIVATE_HEADERS = {
 type GateForm = {
 	loginError: string;
 	rateError: string;
+	entryError: string;
 };
 
 function nowSeconds(): number {
@@ -76,7 +80,8 @@ async function csrfToken(
 function rejected(status: number, patch: Partial<GateForm>) {
 	return fail(status, {
 		loginError: patch.loginError ?? '',
-		rateError: patch.rateError ?? ''
+		rateError: patch.rateError ?? '',
+		entryError: patch.entryError ?? ''
 	});
 }
 
@@ -90,13 +95,24 @@ export const load: PageServerLoad = async (event) => {
 		nowSeconds: nowSeconds()
 	});
 	const csrf = await csrfToken(event, sessionSecret);
+	const noticeKind = event.cookies.get(PAYROLL_NOTICE_COOKIE);
 	const notice =
-		event.cookies.get(PAYROLL_NOTICE_COOKIE) === 'rate-added'
+		noticeKind === 'rate-added'
 			? 'The new rate is on file. Older rows were not changed.'
-			: null;
+			: noticeKind === 'entry-added'
+				? 'The tour is on file. Older rows were not changed.'
+				: null;
 	if (notice) event.cookies.delete(PAYROLL_NOTICE_COOKIE, { path: PAYROLL_COOKIE_PATH });
 	if (gate !== 'open') {
-		return { gate, csrf, payroll: null, canWriteRates: false, notice: null };
+		return {
+			gate,
+			csrf,
+			payroll: null,
+			canWriteRates: false,
+			canWriteEntries: false,
+			entryDefaults: null,
+			notice: null
+		};
 	}
 	const request = payrollRequestFromPlatform(event.platform);
 	const selectedWeekStart = event.url.searchParams.get('week')?.trim() || undefined;
@@ -106,11 +122,14 @@ export const load: PageServerLoad = async (event) => {
 		authorized: true,
 		selectedWeekStart
 	});
+	const today = localCalendarDay(new Date());
 	return {
 		gate,
 		csrf,
 		payroll,
 		canWriteRates: Boolean(request.apiKey && request.payRatesDatabaseId),
+		canWriteEntries: Boolean(request.apiKey && request.databaseId),
+		entryDefaults: { date: today, amazon: amazonDeliveryForNewEntry(today, undefined) },
 		notice
 	};
 };
@@ -213,5 +232,60 @@ export const actions: Actions = {
 		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'rate-added', payrollCookieOptions(60));
 		event.setHeaders(PRIVATE_HEADERS);
 		redirect(303, '/payroll');
+	},
+	addEntry: async (event) => {
+		const { accessKey, sessionSecret } = secrets(event);
+		const gate = await resolvePayrollGate({
+			accessKey,
+			sessionSecret,
+			sessionCookie: event.cookies.get(PAYROLL_SESSION_COOKIE),
+			nowSeconds: nowSeconds()
+		});
+		if (gate !== 'open') {
+			event.setHeaders(PRIVATE_HEADERS);
+			redirect(303, '/payroll');
+		}
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { entryError: 'The form expired. Reload and try again.' });
+		const request = payrollRequestFromPlatform(event.platform);
+		if (!request.apiKey || !request.databaseId) {
+			return rejected(503, {
+				entryError: "The Carrier's Log is not configured. No row was added."
+			});
+		}
+		const date = textField(form, 'date', 10) ?? '';
+		const amazonRaw = textField(form, 'amazon', 8);
+		const amazon = amazonDeliveryForNewEntry(
+			date,
+			amazonRaw === null || amazonRaw === '' ? false : amazonRaw === 'on' || amazonRaw === 'true'
+		)
+			? 'on'
+			: undefined;
+		const saved = await appendTourEntry({
+			fetcher: (url, init) => fetch(url, { ...init, redirect: 'manual' }),
+			apiKey: request.apiKey,
+			databaseId: request.databaseId,
+			fields: {
+				date,
+				beginTour: textField(form, 'beginTour', 8) ?? '',
+				endTour: textField(form, 'endTour', 8) ?? '',
+				unpaidLunch: textField(form, 'unpaidLunch', 3) ?? 'no',
+				lunchMinutes: textField(form, 'lunchMinutes', 4) ?? '',
+				lunchStart: textField(form, 'lunchStart', 8) ?? '',
+				amazon,
+				miles: textField(form, 'miles', 8) ?? ''
+			}
+		});
+		if (!saved.ok) return rejected(400, { entryError: saved.error });
+		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'entry-added', payrollCookieOptions(60));
+		event.setHeaders(PRIVATE_HEADERS);
+		const week = textField(form, 'week', 10)?.trim() ?? '';
+		redirect(303, /^\d{4}-\d{2}-\d{2}$/.test(week) ? `/payroll?week=${week}` : '/payroll');
 	}
 };

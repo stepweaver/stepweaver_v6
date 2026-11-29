@@ -1,7 +1,7 @@
 import type { CategoryUnits, TimelineRecord } from './earnings';
 import type { EarningsProjection } from './project';
 import { addCalendarDays } from '$lib/journal/mileage';
-import { serviceWeekEnd, serviceWeekStart } from './clock';
+import { formatClock, parseClock, serviceWeekEnd, serviceWeekStart, uspsPayPeriod } from './clock';
 import { roundDiv } from './parameters';
 
 export type ChartPoint = {
@@ -87,6 +87,7 @@ export type PayrollView = {
 		serviceWeekEnd: string;
 		serviceWeekNumber: number;
 		payPeriodNumber: number;
+		payPeriodWeek: 1 | 2;
 		selectedIsCurrent: boolean;
 		weekHours: string | null;
 		weekGross: string | null;
@@ -116,7 +117,7 @@ const REASONS: Record<string, string> = {
 	'missing-date': 'a row has no usable date',
 	'missing-start': 'a start time is blank',
 	'missing-end': 'an end time is blank',
-	'invalid-clock': 'a clock time is not HH:mm',
+	'invalid-clock': 'a clock ring is not USPS decimal (10.02) or HH:mm',
 	'missing-lunch': 'lunch minutes are blank',
 	'invalid-lunch': 'lunch minutes are not a whole number',
 	'lunch-contradiction': 'a lunch start has no lunch length',
@@ -181,6 +182,13 @@ function weekIndex(weekStart: string): number {
 		(new Date(`${weekStart}T00:00:00Z`).getTime() - new Date(`${firstServiceWeek}T00:00:00Z`).getTime()) /
 		dayMs;
 	return Math.floor(delta / 7) + 1;
+}
+
+/** Shows a ring as a LiteBlue decimal. Passes through 'multi' and anything unparseable. */
+function presentClockRing(raw: string | null): string | null {
+	if (raw === null || raw === 'multi') return raw;
+	const units = parseClock(raw);
+	return units === null ? raw : formatClock(units);
 }
 
 function dayLabel(date: string): string {
@@ -249,8 +257,8 @@ export function presentProjection(
 		days.push({
 			date,
 			label: dayLabel(date),
-			start,
-			end,
+			start: presentClockRing(start),
+			end: presentClockRing(end),
 			lunchMinutes,
 			workedHours: units === null ? null : formatUnits(units),
 			cumulativeHours: units === null ? null : formatUnits(running),
@@ -259,9 +267,10 @@ export function presentProjection(
 			verified: day?.verified ?? false
 		});
 	}
+	const selectedPeriod = uspsPayPeriod(selectedStart);
 	const payPeriodWeeks = projection.history.filter((week) => {
-		const delta = Math.abs(weekIndex(week.weekStart) - weekIndex(selectedStart));
-		return delta <= 1 && week.weekStart.slice(0, 4) === selectedStart.slice(0, 4);
+		const period = uspsPayPeriod(week.weekStart);
+		return period.year === selectedPeriod.year && period.payPeriod === selectedPeriod.payPeriod;
 	});
 	const payPeriodGross = payPeriodWeeks.reduce((sum, week) => sum + week.grossCents, 0);
 	const thresholds = [4000, 5600, 6000];
@@ -379,7 +388,8 @@ export function presentProjection(
 			serviceWeekStart: selectedStart,
 			serviceWeekEnd: selectedEnd,
 			serviceWeekNumber: weekIndex(selectedStart),
-			payPeriodNumber: Math.ceil(weekIndex(selectedStart) / 2),
+			payPeriodNumber: selectedPeriod.payPeriod,
+			payPeriodWeek: selectedPeriod.week,
 			selectedIsCurrent: projection.currentWeek?.weekStart === selectedStart,
 			weekHours: selected.paidUnits === null ? null : formatUnits(selected.paidUnits),
 			weekGross: selected.grossCents === null ? null : formatCents(selected.grossCents),
