@@ -356,7 +356,9 @@ describe('notion block rendering', () => {
 		expect(safeImageSrc('http://example.com/a.png')).toBeUndefined();
 		expect(coverImageSrc('https://cdn.example.com/a.png')).toBe('https://cdn.example.com/a.png');
 		expect(coverImageSrc('/images/lambda_stepweaver.png')).toBe('/images/lambda_stepweaver.png');
+		expect(coverImageSrc('/writing/the-stalemate/image')).toBe('/writing/the-stalemate/image');
 		expect(coverImageSrc('/images/../secret.png')).toBeUndefined();
+		expect(coverImageSrc('/writing/../image')).toBeUndefined();
 		expect(coverImageSrc('http://example.com/a.png')).toBeUndefined();
 		expect(safeHref('/writing')).toBe('https://www.stepweaver.dev/writing');
 		expect(isSiteHref('https://stepweaver.dev/writing')).toBe(true);

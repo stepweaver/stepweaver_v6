@@ -1,4 +1,4 @@
-import { coverImageSrc } from './rich-text';
+import { editorialDisplaySrc, resolveEditorialImage } from './editorial-image';
 import { registrySlug } from './slug-registry';
 import { normalizeTag, slugifyTitle } from './slug';
 import type { WritingEntry, WritingSourceState } from './types';
@@ -77,9 +77,11 @@ export function toWritingEntries(
 		const excerpt = page.excerpt.trim();
 		const description = (page.description ?? '').trim();
 		const tldr = (page.tldr ?? '').trim();
+		const title = page.title.trim() || 'Untitled';
+		const editorial = resolveEditorialImage(page.cover, title);
 		return {
 			id: page.id,
-			title: page.title.trim() || 'Untitled',
+			title,
 			slug: canonical,
 			legacySlugs,
 			date: calendarDate(page.created),
@@ -88,7 +90,8 @@ export function toWritingEntries(
 			excerpt,
 			summary: tldr || description || excerpt,
 			featured: page.featured === true,
-			cover: coverImageSrc(page.cover) ?? '',
+			// Notion-hosted files become /writing/{slug}/image. Signed URLs are not stored.
+			cover: editorialDisplaySrc(editorial, canonical),
 			tags: page.tags.map((tag) => tag.trim()).filter(Boolean)
 		};
 	});

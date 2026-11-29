@@ -1,10 +1,18 @@
 import { fixtureArticleBlocks, fixtureEntries } from '$lib/writing/fixtures';
+import {
+	isWritingImagePath,
+	isWritingImageSlug,
+	resolveEditorialImage,
+	type EditorialImage
+} from '$lib/writing/editorial-image';
 import { findBySlug, toWritingEntries } from '$lib/writing/entries';
 import type { RenderBlock, WritingCatalog, WritingEntry } from '$lib/writing/types';
 import {
+	fetchNotionPage,
 	fetchPageBlocks,
 	fetchPublishedPages,
 	NotionRequestError,
+	readPageCoverUrl,
 	type NotionFetcher
 } from './notion';
 
@@ -336,6 +344,83 @@ export type ArticlePage =
  * Denial and an unconfirmed read return no post, so the route cannot render
  * the title or article sharing metadata.
  */
+export type EditorialImagePage =
+	| { kind: 'unconfigured' }
+	| { kind: 'unavailable' }
+	| { kind: 'missing' }
+	| { kind: 'empty' }
+	| { kind: 'ready'; post: WritingEntry; editorial: EditorialImage };
+
+function editorialFromStoredCover(post: WritingEntry): EditorialImage | null {
+	if (!post.cover) return null;
+	if (isWritingImagePath(post.cover)) {
+		// Catalog stored the stable path only. A fresh Notion read supplies the signed URL.
+		return null;
+	}
+	return resolveEditorialImage(post.cover, post.title);
+}
+
+async function freshNotionEditorial(
+	request: CatalogRequest,
+	post: WritingEntry
+): Promise<EditorialImage | null | 'unavailable'> {
+	const apiKey = request.apiKey?.trim();
+	if (!apiKey) return 'unavailable';
+	try {
+		const page = await notionOperation(request, 'retrieve page', (fetcher) =>
+			fetchNotionPage(fetcher, apiKey, post.id)
+		);
+		return resolveEditorialImage(readPageCoverUrl(page), post.title);
+	} catch {
+		return 'unavailable';
+	}
+}
+
+/**
+ * Publication-authorized editorial image for `/writing/[slug]/image`.
+ * Never returns artwork for an unpublished note. Signed Notion URLs are resolved
+ * from a fresh page read when the catalog only retained the stable path.
+ */
+export async function loadEditorialImageBySlug(
+	request: CatalogRequest,
+	slug: string
+): Promise<EditorialImagePage> {
+	if (!isWritingImageSlug(slug)) return { kind: 'missing' };
+
+	const source = request.source?.trim().toLowerCase();
+	if (source === 'fixture') {
+		const match = findBySlug(fixtureEntries(), slug);
+		if (match.kind === 'redirect') {
+			return loadEditorialImageBySlug(request, match.slug);
+		}
+		if (match.kind === 'missing') return { kind: 'missing' };
+		const editorial = editorialFromStoredCover(match.post);
+		return editorial ? { kind: 'ready', post: match.post, editorial } : { kind: 'empty' };
+	}
+
+	const read = await readCatalog(request, 'authorize');
+	if (read.catalog.status === 'unconfigured') return { kind: 'unconfigured' };
+	if (read.catalog.status !== 'ok') return { kind: 'unavailable' };
+	const match = findBySlug(read.catalog.posts, slug);
+	if (match.kind === 'redirect') {
+		return loadEditorialImageBySlug(request, match.slug);
+	}
+	if (match.kind === 'missing') return { kind: 'missing' };
+
+	const stored = editorialFromStoredCover(match.post);
+	if (stored) return { kind: 'ready', post: match.post, editorial: stored };
+	if (!match.post.cover) return { kind: 'empty' };
+
+	if (isWritingImagePath(match.post.cover)) {
+		const fresh = await freshNotionEditorial(request, match.post);
+		if (fresh === 'unavailable') return { kind: 'unavailable' };
+		if (!fresh) return { kind: 'empty' };
+		return { kind: 'ready', post: match.post, editorial: fresh };
+	}
+
+	return { kind: 'empty' };
+}
+
 export async function loadArticleBySlug(
 	request: CatalogRequest,
 	slug: string

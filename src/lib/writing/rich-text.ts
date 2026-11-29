@@ -48,12 +48,17 @@ export function safeImageSrc(value: string | null | undefined): string | undefin
 	return undefined;
 }
 
-/** HTTPS covers use the article image rule. Site portraits stay on local /images paths. */
+/**
+ * Public cover/display src for writing cards and heroes.
+ * Accepts https remotes, local /images files, and stable /writing/{slug}/image paths.
+ * Signed Notion URLs should already have been rewritten to the stable path upstream.
+ */
 export function coverImageSrc(value: string | null | undefined): string | undefined {
 	const remote = safeImageSrc(value);
 	if (remote) return remote;
 	const trimmed = value?.trim() ?? '';
 	if (/^\/images\/[A-Za-z0-9._-]+$/.test(trimmed)) return trimmed;
+	if (/^\/writing\/[a-z0-9]+(?:-[a-z0-9]+)*\/image$/.test(trimmed)) return trimmed;
 	return undefined;
 }
 

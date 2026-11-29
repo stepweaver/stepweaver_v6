@@ -2,6 +2,7 @@
 	import { SITE_ORIGIN } from '$lib/seo/origin';
 	import LambdaText from '$lib/components/site/LambdaText.svelte';
 	import { formatWritingDate } from '$lib/writing/entries';
+	import { coverImageSrc } from '$lib/writing/rich-text';
 	import { normalizeTag as tagKey } from '$lib/writing/slug';
 
 	let { data } = $props();
@@ -83,23 +84,37 @@
 		{:else}
 			<ul class="posts">
 				{#each data.items as post (post.slug)}
-					<li>
-						<p class="post-date">
-							{formatWritingDate(post.date)}
-						</p>
-						<h2 class="post-title">
-							<a href={`/writing/${post.slug}`}><LambdaText text={post.title} /></a>
-						</h2>
-						{#if post.excerpt}
-							<p class="excerpt">{post.excerpt}</p>
+					{@const thumb = coverImageSrc(post.cover)}
+					<li class:has-thumb={Boolean(thumb)}>
+						{#if thumb}
+							<a class="thumb" href={`/writing/${post.slug}`} tabindex="-1" aria-hidden="true">
+								<img
+									src={thumb}
+									alt=""
+									loading="lazy"
+									decoding="async"
+									referrerpolicy="no-referrer"
+								/>
+							</a>
 						{/if}
-						{#if post.tags.length > 0}
-							<p class="post-tags">
-								{#each post.tags as tag, index (tag)}
-									{#if index > 0}<span aria-hidden="true"> · </span>{/if}<LambdaText text={tag} />
-								{/each}
+						<div class="post-copy">
+							<p class="post-date">
+								{formatWritingDate(post.date)}
 							</p>
-						{/if}
+							<h2 class="post-title">
+								<a href={`/writing/${post.slug}`}><LambdaText text={post.title} /></a>
+							</h2>
+							{#if post.excerpt}
+								<p class="excerpt">{post.excerpt}</p>
+							{/if}
+							{#if post.tags.length > 0}
+								<p class="post-tags">
+									{#each post.tags as tag, index (tag)}
+										{#if index > 0}<span aria-hidden="true"> · </span>{/if}<LambdaText text={tag} />
+									{/each}
+								</p>
+							{/if}
+						</div>
 					</li>
 				{/each}
 			</ul>
@@ -233,6 +248,32 @@
 		border-top: 1px solid color-mix(in oklab, var(--border) 25%, transparent);
 	}
 
+	.posts > li.has-thumb {
+		display: grid;
+		gap: 0.85rem;
+		align-items: start;
+	}
+
+	.thumb {
+		display: block;
+		overflow: hidden;
+		inline-size: 100%;
+		max-inline-size: 11rem;
+		aspect-ratio: 16 / 9;
+		background: color-mix(in oklab, var(--border) 18%, var(--canvas));
+	}
+
+	.thumb img {
+		display: block;
+		inline-size: 100%;
+		block-size: 100%;
+		object-fit: cover;
+	}
+
+	.post-copy {
+		min-inline-size: 0;
+	}
+
 	.post-date {
 		color: var(--text-meta);
 		font-size: 0.625rem;
@@ -298,6 +339,11 @@
 		h1 {
 			font-size: 2.25rem;
 			line-height: 2.5rem;
+		}
+
+		.posts > li.has-thumb {
+			grid-template-columns: 11rem minmax(0, 1fr);
+			gap: 1.25rem;
 		}
 	}
 </style>

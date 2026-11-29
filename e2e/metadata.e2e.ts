@@ -76,10 +76,10 @@ test.describe('server-rendered metadata', () => {
 		expect(html).toContain('"@type":"BlogPosting"');
 	});
 
-	test('portrait and remote covers fall back to the branded card', async ({ page }) => {
+	test('local editorial covers use the stable writing image endpoint', async ({ page }) => {
 		await page.goto('/writing/integration-boundaries');
 		expect(await meta(page, 'meta[property="og:image"]')).toBe(
-			'https://www.stepweaver.dev/images/lambda-share.jpg'
+			'https://www.stepweaver.dev/writing/integration-boundaries/image'
 		);
 		expect(await meta(page, 'meta[property="og:image:width"]')).toBe('1200');
 		expect(await meta(page, 'meta[name="description"]')).toBe(

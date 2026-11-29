@@ -3,7 +3,7 @@ import { workPageCopy } from '$lib/projects/work-copy';
 import type { WritingEntry } from '$lib/writing/types';
 
 import { absoluteSiteUrl } from './origin';
-import { SHARE_CARD, shareImageFor, type ShareImage } from './share-image';
+import { articleShareImage, SHARE_CARD, shareImageFor, type ShareImage } from './share-image';
 
 export const SITE_NAME = 'λstepweaver';
 export const SITE_LOCALE = 'en_US';
@@ -225,7 +225,7 @@ function articleMetadata(post: WritingEntry, data: Record<string, unknown>): Pag
 	const publishedTime = isoDate(post.date);
 	const modifiedTime = isoDate(post.updated);
 	const tags = post.tags.map((tag) => tag.trim()).filter(Boolean);
-	const image = shareImageFor(post.cover);
+	const image = articleShareImage(post);
 	const article: Record<string, unknown> = {
 		'@context': 'https://schema.org',
 		'@type': 'BlogPosting',

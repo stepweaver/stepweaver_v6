@@ -1,6 +1,6 @@
 import { isPublishedStatus, type RawWritingPage } from '$lib/writing/entries';
 import { renderBlocks } from '$lib/writing/blocks';
-import { coverImageSrc } from '$lib/writing/rich-text';
+import { classifyEditorialImageUrl } from '$lib/writing/editorial-image';
 import type { RenderBlock } from '$lib/writing/types';
 
 const DATA_SOURCE_VERSION = '2025-09-03';
@@ -75,8 +75,16 @@ function createdValue(page: NotionPage, property: NotionProperty | undefined): s
 
 function fileUrl(source: NotionFile | null | undefined): string {
 	if (!source) return '';
-	const raw = source.type === 'file' ? source.file?.url : source.external?.url;
-	return coverImageSrc(raw) ?? '';
+	const raw =
+		source.type === 'file'
+			? source.file?.url
+			: source.type === 'external'
+				? source.external?.url
+				: (source.file?.url ?? source.external?.url);
+	const trimmed = typeof raw === 'string' ? raw.trim() : '';
+	if (!trimmed) return '';
+	// Keep candidates the classifier accepts. Drop everything else before caching.
+	return classifyEditorialImageUrl(trimmed)?.url ?? '';
 }
 
 function coverValue(page: NotionPage, properties: Record<string, NotionProperty>): string {
@@ -88,6 +96,11 @@ function coverValue(page: NotionPage, properties: Record<string, NotionProperty>
 		}
 	}
 	return fileUrl(page.cover);
+}
+
+/** Fresh cover candidate for the image endpoint. May be a short-lived Notion file URL. */
+export function readPageCoverUrl(page: NotionPage): string {
+	return coverValue(page, page.properties ?? {});
 }
 
 function featuredValue(property: NotionProperty | undefined): boolean {
@@ -384,4 +397,18 @@ export async function fetchPageBlocks(
 		}
 	}
 	return renderBlocks(blocks);
+}
+
+export async function fetchNotionPage(
+	fetcher: NotionFetcher,
+	apiKey: string,
+	pageId: string
+): Promise<NotionPage> {
+	const response = await fetcher(`https://api.notion.com/v1/pages/${pageId}`, {
+		headers: {
+			Authorization: `Bearer ${apiKey}`,
+			'Notion-Version': DATABASE_VERSION
+		}
+	});
+	return (await readJson(response, 'retrieve page')) as NotionPage;
 }

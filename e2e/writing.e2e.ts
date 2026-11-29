@@ -44,6 +44,36 @@ test('article links, legacy slugs, and page ids stay valid', async ({ page }) =>
 	await expect(page).toHaveURL(/\/writing\/workflow-handoffs$/);
 });
 
+test('editorial covers appear on the archive, article, and stable image route', async ({
+	page,
+	request
+}) => {
+	await page.goto('/writing');
+	const archiveThumb = page.locator('.posts li.has-thumb img').first();
+	await expect(archiveThumb).toHaveAttribute('src', '/images/lambda_stepweaver.png');
+
+	await page.goto('/writing/integration-boundaries');
+	await expect(
+		page.getByRole('img', { name: 'Editorial image for Integration boundaries' })
+	).toHaveAttribute('src', '/images/lambda_stepweaver.png');
+
+	const image = await request.get('/writing/integration-boundaries/image', {
+		maxRedirects: 0
+	});
+	expect(image.status()).toBe(307);
+	expect(image.headers().location).toContain('/images/lambda_stepweaver.png');
+
+	const missingCover = await request.get('/writing/workflow-handoffs/image', {
+		maxRedirects: 0
+	});
+	expect(missingCover.status()).toBe(404);
+
+	const draftImage = await request.get('/writing/unpublished-operations-note/image', {
+		maxRedirects: 0
+	});
+	expect(draftImage.status()).toBe(404);
+});
+
 test('writing feed and sitemap include published notes only', async ({ request }) => {
 	const feed = await request.get('/writing/rss.xml');
 	expect(feed.status()).toBe(200);

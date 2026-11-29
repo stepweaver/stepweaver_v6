@@ -1,3 +1,10 @@
+import {
+	editorialSharePath,
+	isWritingImagePath,
+	resolveEditorialImage,
+	type EditorialImage
+} from '$lib/writing/editorial-image';
+
 import { absoluteSiteUrl } from './origin';
 
 /**
@@ -17,6 +24,13 @@ const VERIFIED_SHARE_ASSETS: Record<string, typeof SHARE_CARD> = {
 	[SHARE_CARD.path]: SHARE_CARD
 };
 
+/** Approximate card size for proxied editorial artwork whose pixels are not measured here. */
+const EDITORIAL_SHARE = {
+	width: 1200,
+	height: 630,
+	type: 'image/jpeg'
+} as const;
+
 export type ShareImage = {
 	url: string;
 	width: number;
@@ -32,11 +46,20 @@ export function verifiedSharePath(cover: string | null | undefined): string | nu
 	return candidate;
 }
 
+function brandedShareImage(): ShareImage {
+	return {
+		url: absoluteSiteUrl(SHARE_CARD.path),
+		width: SHARE_CARD.width,
+		height: SHARE_CARD.height,
+		type: SHARE_CARD.type,
+		alt: SHARE_CARD.alt
+	};
+}
+
 /**
- * Social cards use a measured static image.
- * Notion file URLs are signed and expire. Other remote URLs are not fetched, proxied, or given dimensions.
- * A local file that is not a registered share asset (for example the portrait mark) is not a large-card image.
- * Alt text is the asset's own description. The branded card does not depict an article title.
+ * Social cards use a measured static image by default.
+ * Article covers that the writing image endpoint can serve use a stable same-origin path.
+ * Signed Notion URLs and other remotes are never accepted as og:image targets.
  */
 export function shareImageFor(cover: string | null | undefined): ShareImage {
 	const path = verifiedSharePath(cover) ?? SHARE_CARD.path;
@@ -48,4 +71,40 @@ export function shareImageFor(cover: string | null | undefined): ShareImage {
 		type: asset.type,
 		alt: asset.alt
 	};
+}
+
+/**
+ * Article social image from the public cover field (already rewritten for Notion files).
+ */
+export function articleShareImage(post: {
+	slug: string;
+	title: string;
+	cover: string;
+}): ShareImage {
+	const cover = post.cover?.trim() ?? '';
+	if (!cover) return brandedShareImage();
+
+	if (isWritingImagePath(cover)) {
+		return {
+			url: absoluteSiteUrl(cover),
+			width: EDITORIAL_SHARE.width,
+			height: EDITORIAL_SHARE.height,
+			type: EDITORIAL_SHARE.type,
+			alt: `Editorial image for ${post.title}`
+		};
+	}
+
+	const editorial: EditorialImage | null = resolveEditorialImage(cover, post.title);
+	const path = editorialSharePath(editorial, post.slug);
+	if (path) {
+		return {
+			url: absoluteSiteUrl(path),
+			width: EDITORIAL_SHARE.width,
+			height: EDITORIAL_SHARE.height,
+			type: EDITORIAL_SHARE.type,
+			alt: editorial?.alt || `Editorial image for ${post.title}`
+		};
+	}
+
+	return shareImageFor(cover);
 }

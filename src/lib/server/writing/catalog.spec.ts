@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { clearWritingCache, getArticleBlocks, getWritingCatalog } from './catalog';
+import {
+	clearWritingCache,
+	getArticleBlocks,
+	getWritingCatalog,
+	loadEditorialImageBySlug
+} from './catalog';
 import { fetchPublishedPages, NotionIncompleteError, pageToRaw } from './notion';
 import { FIXTURE_DRAFT_TITLE } from '$lib/writing/fixtures';
 
@@ -335,6 +340,42 @@ describe('writing catalog', () => {
 			featured: true,
 			cover: 'https://cdn.example.com/page.jpg'
 		});
+
+		const notionCover = pageToRaw({
+			id: 'page-notion-cover',
+			cover: {
+				type: 'file',
+				file: {
+					url: 'https://prod-files-secure.s3.us-west-2.amazonaws.com/x.png?X-Amz-Signature=abc'
+				}
+			},
+			properties: {
+				Title: { type: 'title', title: [{ plain_text: 'Notion cover' }] },
+				Status: { type: 'select', select: { name: 'Published' } }
+			}
+		});
+		expect(notionCover?.cover).toContain('prod-files-secure.s3');
+		expect(notionCover?.cover).toContain('X-Amz-Signature');
+	});
+
+	it('serves fixture editorial images only for published notes with covers', async () => {
+		const covered = await loadEditorialImageBySlug({ source: 'fixture' }, 'integration-boundaries');
+		expect(covered).toMatchObject({
+			kind: 'ready',
+			editorial: {
+				hosting: 'site',
+				url: '/images/lambda_stepweaver.png'
+			}
+		});
+
+		const plain = await loadEditorialImageBySlug({ source: 'fixture' }, 'workflow-handoffs');
+		expect(plain.kind).toBe('empty');
+
+		const draft = await loadEditorialImageBySlug(
+			{ source: 'fixture' },
+			'unpublished-operations-note'
+		);
+		expect(draft.kind).toBe('missing');
 	});
 
 	it('rejects an incomplete Notion catalog instead of caching it as empty', async () => {

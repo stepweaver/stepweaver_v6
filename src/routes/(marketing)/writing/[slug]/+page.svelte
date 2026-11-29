@@ -2,8 +2,12 @@
 	import BlockBody from '$lib/components/writing/BlockBody.svelte';
 	import LambdaText from '$lib/components/site/LambdaText.svelte';
 	import { formatWritingDate } from '$lib/writing/entries';
+	import { coverImageSrc } from '$lib/writing/rich-text';
 
 	let { data } = $props();
+
+	const cover = $derived(coverImageSrc(data.post.cover));
+	const coverAlt = $derived(cover ? `Editorial image for ${data.post.title}` : '');
 </script>
 
 <article class="article">
@@ -31,6 +35,17 @@
 			</ul>
 		{/if}
 	</header>
+	{#if cover}
+		<figure class="cover">
+			<img
+				src={cover}
+				alt={coverAlt}
+				loading="lazy"
+				decoding="async"
+				referrerpolicy="no-referrer"
+			/>
+		</figure>
+	{/if}
 	{#if data.blocksUnavailable}
 		<p class="unavailable" role="status">
 			The article text is temporarily unavailable. The title above is still the published note.
@@ -73,6 +88,18 @@
 
 	.article-header {
 		margin-bottom: var(--space-xl);
+	}
+
+	.cover {
+		margin: 0 0 var(--space-xl);
+	}
+
+	.cover img {
+		display: block;
+		inline-size: 100%;
+		max-inline-size: 100%;
+		block-size: auto;
+		background: color-mix(in oklab, var(--border) 18%, var(--canvas));
 	}
 
 	.dateline {

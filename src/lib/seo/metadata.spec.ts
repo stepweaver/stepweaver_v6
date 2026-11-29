@@ -15,7 +15,7 @@ import {
 	isoDate,
 	resolvePageMetadata
 } from './metadata';
-import { SHARE_CARD, verifiedSharePath } from './share-image';
+import { articleShareImage, SHARE_CARD, verifiedSharePath } from './share-image';
 
 const shareUrl = `https://www.stepweaver.dev${SHARE_CARD.path}`;
 
@@ -117,7 +117,7 @@ describe('page metadata', () => {
 		expect(meta.publishedTime).toBeNull();
 	});
 
-	it('uses the article title, excerpt, dates, and tags, and ignores an expiring cover', () => {
+	it('uses the article title, excerpt, dates, tags, and a stable cover path', () => {
 		const meta = resolvePageMetadata({
 			pathname: '/writing/notes',
 			status: 200,
@@ -133,8 +133,7 @@ describe('page metadata', () => {
 					excerpt: 'Systems & <handoffs> — "notes".',
 					summary: 'Do not prefer this.',
 					featured: false,
-					cover:
-						'https://prod-files-secure.s3.us-west-2.amazonaws.com/x?X-Amz-Signature=abc&X-Amz-Expires=3600',
+					cover: '/writing/notes/image',
 					tags: ['systems', '']
 				}
 			}
@@ -148,21 +147,32 @@ describe('page metadata', () => {
 		expect(meta.modifiedTime).toBe('2024-06-04');
 		expect(meta.tags).toEqual(['systems']);
 		expect(meta.image).toEqual({
-			url: shareUrl,
+			url: 'https://www.stepweaver.dev/writing/notes/image',
 			width: 1200,
 			height: 630,
 			type: 'image/jpeg',
-			alt: SHARE_CARD.alt
+			alt: 'Editorial image for λ & "quotes"'
 		});
-		expect(meta.image.alt).not.toContain('quotes');
 		const article = meta.jsonLd.find(
 			(block) =>
 				typeof block === 'object' &&
 				block !== null &&
 				(block as { '@type'?: string })['@type'] === 'BlogPosting'
-		) as { datePublished?: string; image?: { width?: number } };
+		) as { datePublished?: string; image?: { url?: string; width?: number } };
 		expect(article.datePublished).toBe('2024-06-01');
+		expect(article.image?.url).toBe('https://www.stepweaver.dev/writing/notes/image');
 		expect(article.image?.width).toBe(1200);
+	});
+
+	it('does not put an expiring Notion file URL into og:image', () => {
+		const signed =
+			'https://prod-files-secure.s3.us-west-2.amazonaws.com/x?X-Amz-Signature=abc&X-Amz-Expires=3600';
+		expect(articleShareImage({ slug: 'notes', title: 'Notes', cover: signed }).url).toBe(
+			'https://www.stepweaver.dev/writing/notes/image'
+		);
+		expect(articleShareImage({ slug: 'notes', title: 'Notes', cover: signed }).url).not.toContain(
+			'X-Amz-Signature'
+		);
 	});
 
 	it('falls back when an article has no authored summary and an impossible date', () => {
@@ -181,7 +191,7 @@ describe('page metadata', () => {
 					excerpt: '',
 					summary: '',
 					featured: false,
-					cover: '/images/lambda_stepweaver.png',
+					cover: '',
 					tags: []
 				}
 			}
@@ -192,6 +202,16 @@ describe('page metadata', () => {
 		expect(meta.modifiedTime).toBeNull();
 		expect(meta.image.url).toBe(shareUrl);
 		expect(meta.tags).toEqual([]);
+	});
+
+	it('uses the stable image endpoint for a local editorial cover', () => {
+		expect(
+			articleShareImage({
+				slug: 'bare',
+				title: 'Bare note',
+				cover: '/images/lambda_stepweaver.png'
+			}).url
+		).toBe('https://www.stepweaver.dev/writing/bare/image');
 	});
 
 	it('keeps archive, service, and work-index metadata specific', () => {
