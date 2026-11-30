@@ -27,7 +27,8 @@ function kv() {
 		get: vi.fn(async (key: string) => data.get(key) ?? null),
 		put: vi.fn(async (key: string, value: string) => {
 			data.set(key, value);
-		})
+		}),
+		delete: undefined as WritingKV['delete']
 	} satisfies WritingKV & { data: Map<string, string> };
 }
 function deferred<T>() {
@@ -71,12 +72,13 @@ describe('persistent writing cache', () => {
 
 	it('invalidates memory and KV so the next read reloads', async () => {
 		const cache = kv();
-		cache.delete = vi.fn(async (key: string) => {
+		const remove = vi.fn(async (key: string) => {
 			cache.data.delete(key);
 		});
+		cache.delete = remove;
 		await cachedWriting('key', { cache, now: 1_000 }, valid, async () => ['published']);
 		await invalidateWriting('key', cache);
-		expect(cache.delete).toHaveBeenCalledWith('key');
+		expect(remove).toHaveBeenCalledWith('key');
 		const load = vi.fn(async () => ['fresh']);
 		expect(await cachedWriting('key', { cache, now: 2_000 }, valid, load)).toEqual({
 			value: ['fresh'],
