@@ -1,0 +1,25 @@
+{
+	"id": "https://www.stepweaver.dev/dice-roller",
+	"name": "Dice Roller",
+	"short_name": "Dice",
+	"description": "Roll RPG dice with the same notation, advantage, and saved history as the terminal.",
+	"start_url": "/dice-roller",
+	"scope": "/dice-roller",
+	"display": "standalone",
+	"background_color": "#14191f",
+	"theme_color": "#14191f",
+	"icons": [
+		{
+			"src": "/icons/dice-roller/icon-192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/icons/dice-roller/icon-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any"
+		}
+	]
+}

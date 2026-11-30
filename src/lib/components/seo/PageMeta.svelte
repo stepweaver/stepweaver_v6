@@ -12,6 +12,14 @@
 	{#if meta.robots}
 		<meta name="robots" content={meta.robots} />
 	{/if}
+	{#if meta.pwa}
+		<link rel="manifest" href={meta.pwa.manifestHref} />
+		<link rel="apple-touch-icon" href={meta.pwa.appleTouchIconHref} />
+		<link rel="icon" href={meta.pwa.faviconHref} type="image/svg+xml" />
+		<meta name="application-name" content={meta.pwa.applicationName} />
+		<meta name="apple-mobile-web-app-title" content={meta.pwa.applicationName} />
+		<meta name="theme-color" content={meta.pwa.themeColor} />
+	{/if}
 	<meta property="og:title" content={meta.ogTitle} />
 	<meta property="og:description" content={meta.ogDescription} />
 	<meta property="og:type" content={meta.ogType} />

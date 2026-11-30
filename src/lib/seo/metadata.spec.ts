@@ -272,6 +272,40 @@ describe('page metadata', () => {
 		expect(payroll.description).toContain('Not a guaranteed annual salary');
 	});
 
+	it('attaches route-specific PWA identities without changing website SEO titles', () => {
+		const home = resolvePageMetadata({ pathname: '/', status: 200, data: {} });
+		expect(home.pwa).toBeNull();
+		expect(home.title).toBe(HOME_TITLE);
+		expect(home.siteName).toBe('λstepweaver');
+
+		const dice = resolvePageMetadata({ pathname: '/dice-roller', status: 200, data: {} });
+		expect(dice.title).toBe('Dice roller | λstepweaver');
+		expect(dice.pwa).toEqual({
+			manifestHref: '/icons/dice-roller/manifest.webmanifest',
+			appleTouchIconHref: '/icons/dice-roller/icon-180.png',
+			faviconHref: '/icons/dice-roller/icon.svg',
+			applicationName: 'Dice Roller',
+			themeColor: '#14191f'
+		});
+
+		const terminal = resolvePageMetadata({ pathname: '/terminal', status: 200, data: {} });
+		expect(terminal.title).toBe('Terminal | λstepweaver');
+		expect(terminal.pwa?.applicationName).toBe('λterminal');
+		expect(terminal.pwa?.manifestHref).toBe('/icons/lambda-terminal/manifest.webmanifest');
+
+		const payroll = resolvePageMetadata({ pathname: '/payroll', status: 200, data: {} });
+		expect(payroll.pwa?.applicationName).toBe('Carrier Payroll');
+		expect(payroll.pwa?.manifestHref).toBe('/icons/carrier-payroll/manifest.webmanifest');
+
+		const missing = resolvePageMetadata({
+			pathname: '/terminal',
+			status: 404,
+			message: 'Not found.',
+			data: {}
+		});
+		expect(missing.pwa).toBeNull();
+	});
+
 	it('describes an approved case study without trusting a remote image', () => {
 		const meta = resolvePageMetadata({
 			pathname: '/work/parcel-sweep',

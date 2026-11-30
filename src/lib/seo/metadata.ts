@@ -1,4 +1,5 @@
 import { identity } from '$lib/data/identity';
+import { pagePwaMetadata, pwaAppForPath, type PagePwaMetadata } from '$lib/pwa/apps';
 import { workPageCopy } from '$lib/projects/work-copy';
 import type { WritingEntry } from '$lib/writing/types';
 
@@ -81,6 +82,8 @@ export type PageMetadata = {
 	modifiedTime: string | null;
 	tags: string[];
 	jsonLd: unknown[];
+	/** Route-scoped install metadata. Null preserves ordinary website branding. */
+	pwa: PagePwaMetadata | null;
 };
 
 export type MetadataRequest = {
@@ -178,6 +181,7 @@ function pageMetadata(input: {
 	modifiedTime?: string | null;
 	tags?: string[];
 	jsonLd?: unknown[];
+	pwa?: PagePwaMetadata | null;
 }): PageMetadata {
 	const title = documentTitle(input.title);
 	const ogTitle = input.ogTitle ?? title;
@@ -197,8 +201,15 @@ function pageMetadata(input: {
 		publishedTime: input.publishedTime ?? null,
 		modifiedTime: input.modifiedTime ?? null,
 		tags: input.tags ?? [],
-		jsonLd: input.jsonLd ?? []
+		jsonLd: input.jsonLd ?? [],
+		pwa: input.pwa ?? null
 	};
+}
+
+function withRoutePwa(meta: PageMetadata, pathname: string, status: number): PageMetadata {
+	if (status >= 400) return { ...meta, pwa: null };
+	const app = pwaAppForPath(pathname);
+	return { ...meta, pwa: app ? pagePwaMetadata(app) : null };
 }
 
 function structuredBlocks(data: Record<string, unknown> | null): unknown[] {
@@ -265,118 +276,158 @@ export function resolvePageMetadata(request: MetadataRequest): PageMetadata {
 
 	if (request.status >= 400) {
 		const message = request.message?.trim() || 'This page is not available.';
-		return pageMetadata({
-			title: message,
-			description: message,
-			canonical: absoluteSiteUrl(pathname),
-			robots: 'noindex',
-			image
-		});
+		return withRoutePwa(
+			pageMetadata({
+				title: message,
+				description: message,
+				canonical: absoluteSiteUrl(pathname),
+				robots: 'noindex',
+				image
+			}),
+			pathname,
+			request.status
+		);
 	}
 
 	const post = data && isWritingPost(data.post) ? data.post : null;
 	if (post && pathname === `/writing/${post.slug}`) {
-		return articleMetadata(post, data ?? {});
+		return withRoutePwa(articleMetadata(post, data ?? {}), pathname, request.status);
 	}
 
 	if (data?.kind === 'case-study' && isPublicCard(data.project)) {
 		if (pathname === `/work/${data.project.slug}`) {
 			const projectImage = shareImageFor(data.project.imageUrl);
-			return pageMetadata({
-				title: data.project.title,
-				description: data.project.description,
-				canonical: absoluteSiteUrl(pathname),
-				image: projectImage,
-				jsonLd: structuredBlocks(data)
-			});
+			return withRoutePwa(
+				pageMetadata({
+					title: data.project.title,
+					description: data.project.description,
+					canonical: absoluteSiteUrl(pathname),
+					image: projectImage,
+					jsonLd: structuredBlocks(data)
+				}),
+				pathname,
+				request.status
+			);
 		}
 	}
 
 	if (data?.kind === 'record' && isPublicCard(data.card)) {
 		if (pathname === `/work/${data.card.slug}`) {
-			return pageMetadata({
-				title: data.card.title,
-				description: data.card.description,
-				canonical: absoluteSiteUrl(pathname),
-				image: shareImageFor(null),
-				jsonLd: structuredBlocks(data)
-			});
+			return withRoutePwa(
+				pageMetadata({
+					title: data.card.title,
+					description: data.card.description,
+					canonical: absoluteSiteUrl(pathname),
+					image: shareImageFor(null),
+					jsonLd: structuredBlocks(data)
+				}),
+				pathname,
+				request.status
+			);
 		}
 	}
 
 	if (pathname === '/') {
-		return pageMetadata({
-			title: HOME_TITLE,
-			description: HOME_DESCRIPTION,
-			canonical: absoluteSiteUrl('/'),
-			image,
-			jsonLd: structuredBlocks(data)
-		});
+		return withRoutePwa(
+			pageMetadata({
+				title: HOME_TITLE,
+				description: HOME_DESCRIPTION,
+				canonical: absoluteSiteUrl('/'),
+				image,
+				jsonLd: structuredBlocks(data)
+			}),
+			pathname,
+			request.status
+		);
 	}
 
 	if (pathname === '/writing') {
-		return pageMetadata({
-			title: 'Writing',
-			description: WRITING_DESCRIPTION,
-			canonical: writingCanonical(data ?? {}),
-			robots: data?.status === 'ok' ? null : 'noindex',
-			image,
-			jsonLd: structuredBlocks(data)
-		});
+		return withRoutePwa(
+			pageMetadata({
+				title: 'Writing',
+				description: WRITING_DESCRIPTION,
+				canonical: writingCanonical(data ?? {}),
+				robots: data?.status === 'ok' ? null : 'noindex',
+				image,
+				jsonLd: structuredBlocks(data)
+			}),
+			pathname,
+			request.status
+		);
 	}
 
 	if (pathname === '/field-journal') {
 		const journal = asRecord(data?.journal);
 		const status = journal?.status;
 		const indexable = status === 'ok' || status === 'empty';
-		return pageMetadata({
-			title: FIELD_JOURNAL_TITLE,
-			description: FIELD_JOURNAL_DESCRIPTION,
-			canonical: absoluteSiteUrl('/field-journal'),
-			robots: indexable ? null : 'noindex',
-			image,
-			jsonLd: structuredBlocks(data)
-		});
+		return withRoutePwa(
+			pageMetadata({
+				title: FIELD_JOURNAL_TITLE,
+				description: FIELD_JOURNAL_DESCRIPTION,
+				canonical: absoluteSiteUrl('/field-journal'),
+				robots: indexable ? null : 'noindex',
+				image,
+				jsonLd: structuredBlocks(data)
+			}),
+			pathname,
+			request.status
+		);
 	}
 
 	if (pathname === '/payroll') {
-		return pageMetadata({
-			title: 'Carrier payroll',
-			description: 'Private estimate of carrier earnings. Not a guaranteed annual salary.',
-			canonical: absoluteSiteUrl('/payroll'),
-			robots: 'noindex',
-			image
-		});
+		return withRoutePwa(
+			pageMetadata({
+				title: 'Carrier payroll',
+				description: 'Private estimate of carrier earnings. Not a guaranteed annual salary.',
+				canonical: absoluteSiteUrl('/payroll'),
+				robots: 'noindex',
+				image
+			}),
+			pathname,
+			request.status
+		);
 	}
 
 	if (pathname === '/work') {
 		const count = Array.isArray(data?.projects) ? data.projects.length : 0;
-		return pageMetadata({
-			title: 'Work',
-			description: workPageCopy(count).description,
-			canonical: absoluteSiteUrl('/work'),
-			robots: 'noindex',
-			image,
-			jsonLd: structuredBlocks(data)
-		});
+		return withRoutePwa(
+			pageMetadata({
+				title: 'Work',
+				description: workPageCopy(count).description,
+				canonical: absoluteSiteUrl('/work'),
+				robots: 'noindex',
+				image,
+				jsonLd: structuredBlocks(data)
+			}),
+			pathname,
+			request.status
+		);
 	}
 
 	const page = STATIC_PAGES[pathname];
 	if (page) {
-		return pageMetadata({
-			title: page.title,
-			description: page.description,
-			canonical: absoluteSiteUrl(pathname),
-			image,
-			jsonLd: structuredBlocks(data)
-		});
+		return withRoutePwa(
+			pageMetadata({
+				title: page.title,
+				description: page.description,
+				canonical: absoluteSiteUrl(pathname),
+				image,
+				jsonLd: structuredBlocks(data)
+			}),
+			pathname,
+			request.status
+		);
 	}
 
-	return pageMetadata({
-		title: SITE_NAME,
-		description: HOME_DESCRIPTION,
-		canonical: absoluteSiteUrl(pathname),
-		robots: 'noindex',
-		image
-	});
+	return withRoutePwa(
+		pageMetadata({
+			title: SITE_NAME,
+			description: HOME_DESCRIPTION,
+			canonical: absoluteSiteUrl(pathname),
+			robots: 'noindex',
+			image
+		}),
+		pathname,
+		request.status
+	);
 }
