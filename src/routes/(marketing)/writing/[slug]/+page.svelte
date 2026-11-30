@@ -2,12 +2,15 @@
 	import BlockBody from '$lib/components/writing/BlockBody.svelte';
 	import LambdaText from '$lib/components/site/LambdaText.svelte';
 	import { formatWritingDate } from '$lib/writing/entries';
+	import { coverImageGuard } from '$lib/writing/cover-image-guard';
 	import { coverImageSrc } from '$lib/writing/rich-text';
 
 	let { data } = $props();
 
 	const cover = $derived(coverImageSrc(data.post.cover));
 	const coverAlt = $derived(cover ? `Editorial image for ${data.post.title}` : '');
+	let coverFailed = $state(false);
+	const showCover = $derived(Boolean(cover) && !coverFailed);
 </script>
 
 <article class="article">
@@ -35,14 +38,20 @@
 			</ul>
 		{/if}
 	</header>
-	{#if cover}
+	{#if showCover}
 		<figure class="cover">
 			<img
+				use:coverImageGuard={() => {
+					coverFailed = true;
+				}}
 				src={cover}
 				alt={coverAlt}
 				loading="lazy"
 				decoding="async"
 				referrerpolicy="no-referrer"
+				onerror={() => {
+					coverFailed = true;
+				}}
 			/>
 		</figure>
 	{/if}

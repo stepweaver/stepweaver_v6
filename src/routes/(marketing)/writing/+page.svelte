@@ -2,6 +2,7 @@
 	import { SITE_ORIGIN } from '$lib/seo/origin';
 	import LambdaText from '$lib/components/site/LambdaText.svelte';
 	import { formatWritingDate } from '$lib/writing/entries';
+	import { coverImageGuard } from '$lib/writing/cover-image-guard';
 	import { coverImageSrc } from '$lib/writing/rich-text';
 	import { normalizeTag as tagKey } from '$lib/writing/slug';
 
@@ -15,6 +16,16 @@
 	}
 
 	const activeTag = $derived(data.tag ? tagKey(data.tag) : '');
+	let failedCovers = $state<Record<string, true>>({});
+
+	function thumbSrc(post: { slug: string; cover: string }) {
+		if (failedCovers[post.slug]) return undefined;
+		return coverImageSrc(post.cover);
+	}
+
+	function markCoverFailed(slug: string) {
+		failedCovers = { ...failedCovers, [slug]: true };
+	}
 </script>
 
 <svelte:head>
@@ -84,16 +95,18 @@
 		{:else}
 			<ul class="posts">
 				{#each data.items as post (post.slug)}
-					{@const thumb = coverImageSrc(post.cover)}
+					{@const thumb = thumbSrc(post)}
 					<li class:has-thumb={Boolean(thumb)}>
 						{#if thumb}
 							<a class="thumb" href={`/writing/${post.slug}`} tabindex="-1" aria-hidden="true">
 								<img
+									use:coverImageGuard={() => markCoverFailed(post.slug)}
 									src={thumb}
 									alt=""
 									loading="lazy"
 									decoding="async"
 									referrerpolicy="no-referrer"
+									onerror={() => markCoverFailed(post.slug)}
 								/>
 							</a>
 						{/if}

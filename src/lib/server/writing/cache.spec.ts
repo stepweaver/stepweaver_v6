@@ -224,7 +224,7 @@ describe('persistent writing cache', () => {
 	it('refreshes to an empty catalog and stops serving an unpublished cached article', async () => {
 		const cache = kv();
 		const post = fixtureEntries()[0];
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
 		cache.data.set(blocksKey(post), JSON.stringify({ at: 1_000, value: [{ type: 'divider' }] }));
 		const request = { ...options, cache, now: FRESH_MS + 1_000, fetcher: emptyPublished };
 		expect((await getWritingCatalog(request)).posts).toEqual([]);
@@ -236,7 +236,7 @@ describe('persistent writing cache', () => {
 	it('reads cached article blocks in a new Worker and separates databases', async () => {
 		const cache = kv();
 		const post = fixtureEntries()[0];
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
 		cache.data.set(blocksKey(post), JSON.stringify({ at: 1_000, value: [{ type: 'divider' }] }));
 		const fetcher = vi.fn(emptyPublished);
 		expect(await getArticleBlocks({ ...options, cache, now: 2_000, fetcher }, post.id)).toEqual({
@@ -418,7 +418,7 @@ describe('article publication authority', () => {
 	it('keeps a direct article available inside the fresh window without a new Notion read', async () => {
 		const cache = kv();
 		const post = fixtureEntries()[0]!;
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
 		cache.data.set(blocksKey(post), JSON.stringify({ at: 1_000, value: [{ type: 'divider' }] }));
 		const fetcher = vi.fn(async () => Response.json({ results: [], has_more: false }));
 		const request = {
@@ -439,7 +439,7 @@ describe('article publication authority', () => {
 	it('does not let a stale catalog authorize delivery after the page is unpublished', async () => {
 		const cache = kv();
 		const post = fixtureEntries()[0]!;
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
 		cache.data.set(blocksKey(post), JSON.stringify({ at: 1_000, value: [{ type: 'divider' }] }));
 		const backend = notionBackend([]);
 		const tasks: Promise<unknown>[] = [];
@@ -464,7 +464,7 @@ describe('article publication authority', () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const cache = kv();
 		const post = fixtureEntries()[0]!;
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
 		cache.data.set(
 			blocksKey(post),
 			JSON.stringify({ at: 1_000, value: [{ type: 'code', text: 'secret', language: '' }] })
@@ -519,7 +519,7 @@ describe('article publication authority', () => {
 		const cache = kv();
 		const post = fixtureEntries().find((entry) => entry.slug === 'workflow-handoffs')!;
 		const at = Date.now() - FRESH_MS - 1_000;
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at, value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at, value: [post] }));
 		cache.data.set(
 			blocksKey(post),
 			JSON.stringify({ at, value: [{ type: 'paragraph', spans: [{ text: 'cached body' }] }] })
@@ -554,7 +554,7 @@ describe('article publication authority', () => {
 		const cache = kv();
 		const post = fixtureEntries().find((entry) => entry.slug === 'workflow-handoffs')!;
 		const at = Date.now() - FRESH_MS - 1_000;
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at, value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at, value: [post] }));
 		const backend = notionBackend([]);
 		vi.stubGlobal('fetch', backend.fetcher);
 		try {
@@ -583,7 +583,7 @@ describe('article publication authority', () => {
 	it('does not fetch an uncached body from a fresh catalog until Notion confirms publication', async () => {
 		const cache = kv();
 		const post = fixtureEntries()[0]!;
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
 		const backend = notionBackend([]);
 		const request = { ...options, cache, now: 1_000 + 60_000, fetcher: backend.fetcher };
 		expect(await getArticleBlocks(request, post.id)).toEqual({ status: 'unavailable', blocks: [] });
@@ -594,7 +594,7 @@ describe('article publication authority', () => {
 	it('fetches an uncached body only after the current publication read', async () => {
 		const cache = kv();
 		const post = fixtureEntries().find((entry) => entry.slug === 'workflow-handoffs')!;
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
 		const backend = notionBackend([
 			{
 				id: post.id,
@@ -623,7 +623,7 @@ describe('article publication authority', () => {
 	it('does not serve a body stored under the old calendar-date cache key', async () => {
 		const cache = kv();
 		const post = fixtureEntries()[0]!;
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
 		cache.data.set(
 			`writing:v1:db:blocks:${post.id}:${post.updated}`,
 			JSON.stringify({
@@ -645,7 +645,7 @@ describe('article publication authority', () => {
 		const post = fixtureEntries()[0]!;
 		const legacy: Record<string, unknown> = { ...post };
 		delete legacy.revisedAt;
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: 1_000, value: [legacy] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: 1_000, value: [legacy] }));
 		cache.data.set(
 			blocksKey(post),
 			JSON.stringify({ at: 1_000, value: [{ type: 'code', text: 'hidden body', language: '' }] })
@@ -696,7 +696,7 @@ describe('article publication authority', () => {
 			blocks: [{ type: 'code', text: 'Morning copy', language: 'text' }],
 			stale: false
 		});
-		const morningCatalog = cache.data.get('writing:v1:db:catalog');
+		const morningCatalog = cache.data.get('writing:v2:db:catalog');
 		expect(JSON.parse(morningCatalog!).value[0]).toMatchObject({
 			updated: '2026-02-02',
 			revisedAt: '2026-02-02T10:00:00.000Z',
@@ -725,7 +725,7 @@ describe('article publication authority', () => {
 		]);
 
 		const stored = JSON.parse(morningCatalog!);
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: 80_000, value: stored.value }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: 80_000, value: stored.value }));
 		clearCache();
 		const calls = urls.length;
 		copy = 'should not be fetched';
@@ -741,7 +741,7 @@ describe('article publication authority', () => {
 	it('returns 404 without the title when a fresh catalog loses the current publication check', async () => {
 		const cache = kv();
 		const post = fixtureEntries().find((entry) => entry.slug === 'workflow-handoffs')!;
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: Date.now(), value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: Date.now(), value: [post] }));
 		const backend = notionBackend([]);
 		vi.stubGlobal('fetch', backend.fetcher);
 		try {
@@ -802,7 +802,7 @@ describe('article publication authority', () => {
 	it('does not read the catalog twice for one slug when the body is already stored', async () => {
 		const cache = kv();
 		const post = fixtureEntries().find((entry) => entry.slug === 'workflow-handoffs')!;
-		cache.data.set('writing:v1:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
+		cache.data.set('writing:v2:db:catalog', JSON.stringify({ at: 1_000, value: [post] }));
 		cache.data.set(blocksKey(post), JSON.stringify({ at: 1_000, value: [{ type: 'divider' }] }));
 		const fetcher = vi.fn(async () => Response.json({ results: [], has_more: false }));
 		const article = await loadArticleBySlug({ ...options, cache, now: 2_000, fetcher }, post.slug);

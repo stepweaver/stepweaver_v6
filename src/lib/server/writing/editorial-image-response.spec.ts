@@ -2,11 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	createWritingImageResponse,
 	fetchNotionEditorialFile,
-	planWritingImageDelivery
+	planWritingImageDelivery,
+	resolveAllowlistedRedirect
 } from './editorial-image-response';
 
 const NOTION_FILE =
 	'https://prod-files-secure.s3.us-west-2.amazonaws.com/workspace/essay.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=abc';
+
+const FILE_NOTION =
+	'https://file.notion.so/f/f/workspace/essay.png?table=block&id=1&spaceId=2&expirationTimestamp=3&signature=abc';
 
 const PNG = Uint8Array.from(
 	Buffer.from(
@@ -52,8 +56,41 @@ describe('writing image response', () => {
 		expect(fetchImpl).toHaveBeenCalledTimes(1);
 		const [calledUrl, calledInit] = fetchImpl.mock.calls[0] ?? [];
 		expect(calledUrl).toBe(NOTION_FILE);
-		expect(calledInit).toMatchObject({ redirect: 'error' });
+		// Workers reject redirect:'error' before the request is sent.
+		expect(calledInit).toMatchObject({ redirect: 'manual' });
 		expect(String(calledUrl)).not.toContain('evil.example');
+	});
+
+	it('follows an allowlisted Notion redirect and rejects unauthorized Location targets', async () => {
+		const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+			const url = String(input);
+			if (url.startsWith('https://file.notion.so/')) {
+				return new Response(null, {
+					status: 302,
+					headers: { Location: NOTION_FILE }
+				});
+			}
+			return imageResponse(PNG);
+		});
+
+		const ok = await fetchNotionEditorialFile(FILE_NOTION, fetchImpl);
+		expect(ok).toEqual({ ok: true, type: 'image/png', bytes: expect.any(Uint8Array) });
+		expect(fetchImpl).toHaveBeenCalledTimes(2);
+		expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({ redirect: 'manual' });
+		expect(String(fetchImpl.mock.calls[1]?.[0])).toBe(NOTION_FILE);
+
+		const blocked = await fetchNotionEditorialFile(
+			FILE_NOTION,
+			async () =>
+				new Response(null, {
+					status: 302,
+					headers: { Location: 'https://evil.example/steal.png' }
+				})
+		);
+		expect(blocked).toEqual({ ok: false, reason: 'rejected' });
+
+		expect(resolveAllowlistedRedirect(FILE_NOTION, 'https://evil.example/steal.png')).toBeNull();
+		expect(resolveAllowlistedRedirect(FILE_NOTION, NOTION_FILE)).toBe(NOTION_FILE);
 	});
 
 	it('does not fetch external, private, or non-image URLs', async () => {
@@ -136,5 +173,25 @@ describe('writing image response', () => {
 			imageResponse(PNG, { contentLength: 9 * 1024 * 1024 })
 		);
 		expect(oversized).toEqual({ ok: false, reason: 'invalid' });
+	});
+
+	it('treats a Worker fetch throw as unavailable without leaking the signed URL', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const failed = await fetchNotionEditorialFile(NOTION_FILE, async () => {
+			throw new TypeError('Redirect mode error is not supported');
+		});
+		expect(failed).toEqual({ ok: false, reason: 'unavailable' });
+		expect(error).toHaveBeenCalledWith(
+			'writing editorial file fetch',
+			expect.objectContaining({
+				reason: 'unavailable',
+				host: 'prod-files-secure.s3.us-west-2.amazonaws.com',
+				errorType: 'TypeError'
+			})
+		);
+		const logged = JSON.stringify(error.mock.calls);
+		expect(logged).not.toContain('X-Amz-Signature');
+		expect(logged).not.toContain('Signature=abc');
+		error.mockRestore();
 	});
 });

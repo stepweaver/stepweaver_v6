@@ -186,12 +186,13 @@ async function readCatalog(
 
 	const sink: { source?: CacheHitSource } = {};
 	const result = await cachedWriting(
-		`writing:v1:${databaseId}:catalog`,
+		// v2: catalog covers are stable /writing/{slug}/image paths, not signed Notion URLs.
+		`writing:v2:${databaseId}:catalog`,
 		{
 			...request,
 			acceptStale: mode === 'listing' ? request.acceptStale : false,
 			nonBlocking: mode === 'listing' ? request.nonBlocking : false,
-			revalidate: mode === 'revalidate'
+			revalidate: mode === 'revalidate' || request.revalidate === true
 		},
 		isPosts,
 		() =>
@@ -371,7 +372,8 @@ async function freshNotionEditorial(
 			fetchNotionPage(fetcher, apiKey, post.id)
 		);
 		return resolveEditorialImage(readPageCoverUrl(page), post.title);
-	} catch {
+	} catch (error) {
+		logWritingFailure(error, 'retrieve page');
 		return 'unavailable';
 	}
 }
@@ -398,7 +400,8 @@ export async function loadEditorialImageBySlug(
 		return editorial ? { kind: 'ready', post: match.post, editorial } : { kind: 'empty' };
 	}
 
-	const read = await readCatalog(request, 'authorize');
+	const mode = request.revalidate ? 'revalidate' : 'authorize';
+	const read = await readCatalog(request, mode);
 	if (read.catalog.status === 'unconfigured') return { kind: 'unconfigured' };
 	if (read.catalog.status !== 'ok') return { kind: 'unavailable' };
 	const match = findBySlug(read.catalog.posts, slug);
@@ -408,16 +411,19 @@ export async function loadEditorialImageBySlug(
 	if (match.kind === 'missing') return { kind: 'missing' };
 
 	const stored = editorialFromStoredCover(match.post);
-	if (stored) return { kind: 'ready', post: match.post, editorial: stored };
-	if (!match.post.cover) return { kind: 'empty' };
+	if (stored?.hosting === 'site') {
+		return { kind: 'ready', post: match.post, editorial: stored };
+	}
 
-	if (isWritingImagePath(match.post.cover)) {
+	// Stable paths and any leftover signed Notion URLs need a live page read.
+	if (isWritingImagePath(match.post.cover) || stored?.hosting === 'notion-file') {
 		const fresh = await freshNotionEditorial(request, match.post);
 		if (fresh === 'unavailable') return { kind: 'unavailable' };
 		if (!fresh) return { kind: 'empty' };
 		return { kind: 'ready', post: match.post, editorial: fresh };
 	}
 
+	if (!match.post.cover) return { kind: 'empty' };
 	return { kind: 'empty' };
 }
 

@@ -51,11 +51,18 @@ test('editorial covers appear on the archive, article, and stable image route', 
 	await page.goto('/writing');
 	const archiveThumb = page.locator('.posts li.has-thumb img').first();
 	await expect(archiveThumb).toHaveAttribute('src', '/images/lambda_stepweaver.png');
+	await expect
+		.poll(async () => archiveThumb.evaluate((img: HTMLImageElement) => img.naturalWidth))
+		.toBeGreaterThan(0);
 
 	await page.goto('/writing/integration-boundaries');
-	await expect(
-		page.getByRole('img', { name: 'Editorial image for Integration boundaries' })
-	).toHaveAttribute('src', '/images/lambda_stepweaver.png');
+	const articleCover = page.getByRole('img', {
+		name: 'Editorial image for Integration boundaries'
+	});
+	await expect(articleCover).toHaveAttribute('src', '/images/lambda_stepweaver.png');
+	await expect
+		.poll(async () => articleCover.evaluate((img: HTMLImageElement) => img.naturalWidth))
+		.toBeGreaterThan(0);
 
 	const image = await request.get('/writing/integration-boundaries/image', {
 		maxRedirects: 0
@@ -72,6 +79,16 @@ test('editorial covers appear on the archive, article, and stable image route', 
 		maxRedirects: 0
 	});
 	expect(draftImage.status()).toBe(404);
+});
+
+test('a failed editorial image does not leave a broken frame on the article', async ({ page }) => {
+	await page.route('**/images/lambda_stepweaver.png', (route) => route.abort('failed'));
+
+	await page.goto('/writing/integration-boundaries');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Integration boundaries');
+	await expect(page.getByText('The line between the tools')).toBeVisible();
+	await expect(page.locator('article figure.cover')).toHaveCount(0);
+	await expect(page.getByRole('img', { name: /Editorial image/ })).toHaveCount(0);
 });
 
 test('writing feed and sitemap include published notes only', async ({ request }) => {

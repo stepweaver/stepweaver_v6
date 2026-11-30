@@ -14,7 +14,7 @@ function succeeded(response: Response): boolean {
 	return response.status === 200 || response.status === 307;
 }
 
-export const GET: RequestHandler = async ({ params, platform, request, setHeaders, fetch }) => {
+export const GET: RequestHandler = async ({ params, platform, request, setHeaders }) => {
 	try {
 		const resolved = await loadEditorialImageBySlug(
 			writingRequestFromPlatform(platform),
@@ -30,10 +30,12 @@ export const GET: RequestHandler = async ({ params, platform, request, setHeader
 			return writingImageNotFound();
 		}
 
+		// Native Worker fetch for signed Notion files. Request-scoped SvelteKit fetch
+		// is for same-origin resolution; outbound file hosts need platform fetch.
 		let response = await createWritingImageResponse({
 			editorial: resolved.editorial,
 			requestUrl: request.url,
-			fetchImpl: fetch
+			fetchImpl: globalThis.fetch
 		});
 		if (succeeded(response)) return response;
 
@@ -44,8 +46,7 @@ export const GET: RequestHandler = async ({ params, platform, request, setHeader
 		}
 
 		// Cached catalog may retain a stable path while the prior signed URL expired.
-		// loadEditorialImageBySlug already refreshes Notion for stable paths; a second
-		// attempt covers a transient upstream failure on the first proxy fetch.
+		// revalidate: true forces a fresh Notion catalog + page cover read.
 		const again = await loadEditorialImageBySlug(
 			{ ...writingRequestFromPlatform(platform), revalidate: true },
 			params.slug
@@ -62,16 +63,23 @@ export const GET: RequestHandler = async ({ params, platform, request, setHeader
 		response = await createWritingImageResponse({
 			editorial: again.editorial,
 			requestUrl: request.url,
-			fetchImpl: fetch
+			fetchImpl: globalThis.fetch
 		});
 		if (succeeded(response)) return response;
 
 		setHeaders({ 'cache-control': 'no-store' });
 		const refreshed = writingImageResult(response);
+		console.error('writing image route exhausted', {
+			slug: params.slug,
+			result: refreshed || 'unknown'
+		});
 		if (refreshed === 'expired' || refreshed === 'unavailable') return writingImageUnavailable();
 		return writingImageNotFound();
-	} catch {
-		console.error('writing image route failed');
+	} catch (error) {
+		console.error('writing image route failed', {
+			slug: params.slug,
+			errorType: error instanceof Error ? error.name : 'UnknownError'
+		});
 		setHeaders({ 'cache-control': 'no-store' });
 		return writingImageUnavailable();
 	}

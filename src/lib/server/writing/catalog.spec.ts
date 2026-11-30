@@ -378,6 +378,89 @@ describe('writing catalog', () => {
 		expect(draft.kind).toBe('missing');
 	});
 
+	it('honors revalidate when refreshing a Notion cover for the image route', async () => {
+		clearWritingCache();
+		const signed =
+			'https://prod-files-secure.s3.us-west-2.amazonaws.com/workspace/essay.png?X-Amz-Signature=stale';
+		const freshSigned =
+			'https://prod-files-secure.s3.us-west-2.amazonaws.com/workspace/essay.png?X-Amz-Signature=fresh';
+		let queries = 0;
+		let pageReads = 0;
+		const page = {
+			id: 'page-cover',
+			created_time: '2026-02-01T00:00:00.000Z',
+			last_edited_time: '2026-02-02T00:00:00.000Z',
+			cover: {
+				type: 'file',
+				file: { url: signed }
+			},
+			properties: {
+				Title: { type: 'title', title: [{ plain_text: 'Covered note' }] },
+				Status: { type: 'select', select: { name: 'Published' } }
+			}
+		};
+		const fetcher = async (url: string) => {
+			if (url.includes('/databases/') && !url.includes('/query')) {
+				return Response.json({
+					data_sources: [{ id: 'ds-1' }],
+					properties: { Status: { type: 'select' } }
+				});
+			}
+			if (url.includes('/data_sources/') && !url.includes('/query')) {
+				return Response.json({ properties: { Status: { type: 'select' } } });
+			}
+			if (url.includes('/query')) {
+				queries += 1;
+				return Response.json({ results: [page], has_more: false });
+			}
+			if (url.includes('/pages/')) {
+				pageReads += 1;
+				return Response.json({
+					...page,
+					cover: {
+						type: 'file',
+						// Fresh signature only after a forced catalog revalidation.
+						file: { url: queries > 1 ? freshSigned : signed }
+					}
+				});
+			}
+			return new Response('nope', { status: 404 });
+		};
+
+		const first = await loadEditorialImageBySlug(
+			{ apiKey: 'test-key', databaseId: 'db-1', fetcher, now: 1_000 },
+			'covered-note'
+		);
+		expect(first).toMatchObject({
+			kind: 'ready',
+			editorial: { hosting: 'notion-file', url: signed }
+		});
+		expect(queries).toBe(1);
+		expect(pageReads).toBe(1);
+
+		const cached = await loadEditorialImageBySlug(
+			{ apiKey: 'test-key', databaseId: 'db-1', fetcher, now: 2_000 },
+			'covered-note'
+		);
+		expect(cached).toMatchObject({
+			kind: 'ready',
+			editorial: { hosting: 'notion-file', url: signed }
+		});
+		expect(queries).toBe(1);
+		expect(pageReads).toBe(2);
+
+		const refreshed = await loadEditorialImageBySlug(
+			{ apiKey: 'test-key', databaseId: 'db-1', fetcher, now: 2_000, revalidate: true },
+			'covered-note'
+		);
+		expect(refreshed).toMatchObject({
+			kind: 'ready',
+			editorial: { hosting: 'notion-file', url: freshSigned }
+		});
+		expect(queries).toBe(2);
+		expect(pageReads).toBe(3);
+	});
+
 	it('rejects an incomplete Notion catalog instead of caching it as empty', async () => {
 		const fetcher = async (url: string) => {
 			if (url.includes('/query')) return Response.json({ has_more: true });

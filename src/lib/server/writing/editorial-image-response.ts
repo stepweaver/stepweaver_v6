@@ -5,6 +5,7 @@ import {
 } from '$lib/writing/editorial-image';
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_REDIRECTS = 3;
 const IMAGE_TYPES = new Set([
 	'image/jpeg',
 	'image/png',
@@ -146,6 +147,46 @@ function fileFailure(status: number): 'expired' | 'unavailable' {
 	return 'unavailable';
 }
 
+function hostOf(url: string): string {
+	try {
+		return new URL(url).hostname;
+	} catch {
+		return 'invalid';
+	}
+}
+
+function logEditorialFetch(detail: {
+	reason: string;
+	status?: number;
+	host?: string;
+	errorType?: string;
+}): void {
+	console.error('writing editorial file fetch', detail);
+}
+
+function isRedirectStatus(status: number): boolean {
+	return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+}
+
+/**
+ * Resolve one hop. Relative Location values are resolved against the prior URL.
+ * Only allowlisted Notion file hosts may be followed.
+ */
+export function resolveAllowlistedRedirect(
+	currentUrl: string,
+	locationHeader: string | null
+): string | null {
+	const location = String(locationHeader || '').trim();
+	if (!location) return null;
+	let absolute: string;
+	try {
+		absolute = new URL(location, currentUrl).toString();
+	} catch {
+		return null;
+	}
+	return notionFileFetchUrl(absolute);
+}
+
 export type NotionFileFetchResult =
 	| { ok: true; type: string; bytes: Uint8Array }
 	| { ok: false; reason: 'rejected' | 'expired' | 'unavailable' | 'invalid' };
@@ -156,35 +197,76 @@ export type NotionFileFetchResult =
  * reason unavailable: the file host failed temporarily.
  * reason invalid: the bytes were not an allowed image.
  * reason rejected: the URL failed the allowlist before any request.
+ *
+ * Workers reject `redirect: 'error'` before the request is sent. Use `manual`
+ * and follow only allowlisted Location targets so a 3xx still fails closed.
  */
 export async function fetchNotionEditorialFile(
 	url: string,
 	fetchImpl: typeof fetch = fetch
 ): Promise<NotionFileFetchResult> {
-	const target = notionFileFetchUrl(url);
+	let target = notionFileFetchUrl(url);
 	if (!target) return { ok: false, reason: 'rejected' };
-	let response: Response;
-	try {
-		response = await fetchImpl(target, {
-			redirect: 'error',
-			headers: {
-				Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/svg+xml'
-			},
-			signal: AbortSignal.timeout(8000)
-		});
-	} catch {
-		return { ok: false, reason: 'unavailable' };
+
+	for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+		let response: Response;
+		try {
+			response = await fetchImpl(target, {
+				redirect: 'manual',
+				headers: {
+					Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/svg+xml'
+				},
+				signal: AbortSignal.timeout(8000)
+			});
+		} catch (error) {
+			logEditorialFetch({
+				reason: 'unavailable',
+				host: hostOf(target),
+				errorType: error instanceof Error ? error.name : 'UnknownError'
+			});
+			return { ok: false, reason: 'unavailable' };
+		}
+
+		if (isRedirectStatus(response.status)) {
+			const next = resolveAllowlistedRedirect(target, response.headers.get('Location'));
+			if (!next) {
+				logEditorialFetch({
+					reason: 'rejected',
+					status: response.status,
+					host: hostOf(target)
+				});
+				return { ok: false, reason: 'rejected' };
+			}
+			target = next;
+			continue;
+		}
+
+		if (!response?.ok) {
+			const reason = fileFailure(response.status);
+			logEditorialFetch({ reason, status: response.status, host: hostOf(target) });
+			return { ok: false, reason };
+		}
+
+		const declared = Number(response.headers.get('content-length') || 0);
+		if (Number.isFinite(declared) && declared > MAX_IMAGE_BYTES) {
+			logEditorialFetch({ reason: 'invalid', status: response.status, host: hostOf(target) });
+			return { ok: false, reason: 'invalid' };
+		}
+		const type = imageContentType(response.headers.get('content-type'));
+		if (!type) {
+			logEditorialFetch({ reason: 'invalid', status: response.status, host: hostOf(target) });
+			return { ok: false, reason: 'invalid' };
+		}
+		const bytes = await readLimitedBody(response);
+		if (!bytes || !imageMagicMatches(type, bytes)) {
+			logEditorialFetch({ reason: 'invalid', status: response.status, host: hostOf(target) });
+			return { ok: false, reason: 'invalid' };
+		}
+		return { ok: true, type, bytes };
 	}
-	if (!response?.ok) return { ok: false, reason: fileFailure(response.status) };
-	const declared = Number(response.headers.get('content-length') || 0);
-	if (Number.isFinite(declared) && declared > MAX_IMAGE_BYTES) {
-		return { ok: false, reason: 'invalid' };
-	}
-	const type = imageContentType(response.headers.get('content-type'));
-	if (!type) return { ok: false, reason: 'invalid' };
-	const bytes = await readLimitedBody(response);
-	if (!bytes || !imageMagicMatches(type, bytes)) return { ok: false, reason: 'invalid' };
-	return { ok: true, type, bytes };
+
+	logEditorialFetch({ reason: 'unavailable', host: hostOf(target) });
+	return { ok: false, reason: 'unavailable' };
 }
 
 function withImageResult(response: Response, result: string): Response {

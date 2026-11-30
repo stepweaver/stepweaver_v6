@@ -1,14 +1,25 @@
 <script lang="ts">
 	import LambdaText from '$lib/components/site/LambdaText.svelte';
+	import { coverImageGuard } from '$lib/writing/cover-image-guard';
 	import { coverImageSrc } from '$lib/writing/rich-text';
 	import type { HomeWritingCard, HomeWritingView } from '$lib/writing/entries';
 
 	let { writing, pending = false }: { writing: HomeWritingView; pending?: boolean } = $props();
 
-	const leadCover = $derived(coverImageSrc(writing.lead?.cover));
+	let failedCovers = $state<Record<string, true>>({});
+	const leadCover = $derived(
+		writing.lead && !failedCovers[writing.lead.slug]
+			? coverImageSrc(writing.lead.cover)
+			: undefined
+	);
 
 	function cardCover(card: HomeWritingCard) {
+		if (failedCovers[card.slug]) return undefined;
 		return coverImageSrc(card.cover);
+	}
+
+	function markCoverFailed(slug: string) {
+		failedCovers = { ...failedCovers, [slug]: true };
 	}
 </script>
 
@@ -34,7 +45,18 @@
 		<a class="lead" class:has-photo={Boolean(leadCover)} href={`/writing/${writing.lead.slug}`}>
 			{#if leadCover}
 				<figure class="photo">
-					<img src={leadCover} alt="" loading="lazy" referrerpolicy="no-referrer" />
+					<img
+						use:coverImageGuard={() => {
+							if (writing.lead) markCoverFailed(writing.lead.slug);
+						}}
+						src={leadCover}
+						alt=""
+						loading="lazy"
+						referrerpolicy="no-referrer"
+						onerror={() => {
+							if (writing.lead) markCoverFailed(writing.lead.slug);
+						}}
+					/>
 				</figure>
 			{/if}
 			<div class="copy">
@@ -53,7 +75,14 @@
 						<a class="card" class:has-photo={Boolean(cover)} href={`/writing/${post.slug}`}>
 							{#if cover}
 								<figure class="photo">
-									<img src={cover} alt="" loading="lazy" referrerpolicy="no-referrer" />
+									<img
+										use:coverImageGuard={() => markCoverFailed(post.slug)}
+										src={cover}
+										alt=""
+										loading="lazy"
+										referrerpolicy="no-referrer"
+										onerror={() => markCoverFailed(post.slug)}
+									/>
 								</figure>
 							{/if}
 							<div class="copy">
