@@ -19,7 +19,7 @@
 	</p>
 	<header class="article-header">
 		<p class="dateline">
-			{formatWritingDate(data.post.date)}
+			<a href="/about">Stephen Weaver</a> · {formatWritingDate(data.post.date)}
 			{#if data.post.updated && data.post.updated !== data.post.date}
 				· Updated {formatWritingDate(data.post.updated)}
 			{/if}
@@ -115,6 +115,11 @@
 		color: var(--text-meta);
 		font-size: var(--font-size-xs);
 		line-height: 1rem;
+	}
+
+	.dateline a {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 
 	h1 {
