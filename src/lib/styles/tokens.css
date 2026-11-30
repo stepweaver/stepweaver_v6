@@ -37,5 +37,9 @@
 
 		--duration: 150ms;
 		--ease: ease;
+
+		/* Minimum interactive target for dense mobile controls. */
+		--touch-target: 2.75rem;
+		--touch-target-comfortable: 3rem;
 	}
 }

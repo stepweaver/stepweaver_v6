@@ -45,6 +45,16 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	const opened = await page.request.get('/payroll/__data.json');
 	expect(await opened.text()).toContain('weeklyChart');
 
+	const weekNav = page.getByRole('navigation', { name: 'Service week navigation' });
+	await expect(weekNav).toBeVisible();
+	await expect(weekNav.getByRole('link', { name: 'Previous service week' })).toBeVisible();
+	await expect(weekNav.getByRole('link', { name: 'Current service week' })).toBeVisible();
+	await expect(weekNav.getByRole('link', { name: 'Next service week' })).toBeVisible();
+	const payBreakdown = page.getByLabel('Weekly pay classifications');
+	await expect(payBreakdown).toBeVisible();
+	await expect(payBreakdown.getByText('Straight time')).toBeVisible();
+	await expect(payBreakdown.getByText('Penalty overtime')).toBeVisible();
+
 	const noteDay = page.getByRole('button', { name: /Sat 11-28/i });
 	await expect(noteDay).toBeVisible();
 	await expect(noteDay.getByLabel('Private note')).toBeVisible();
@@ -52,6 +62,12 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	await noteDay.click();
 	await expect(page.getByText('Private Notes.')).toBeVisible();
 	await expect(page.getByText('Fixture private note for steward review.')).toBeVisible();
+
+	await weekNav.getByRole('link', { name: 'Previous service week' }).click();
+	await expect(page).toHaveURL(/view=timecard&week=/);
+	await expect(page.getByText('VIRTUAL TIMECARD')).toBeVisible();
+	await page.getByRole('link', { name: 'Current service week' }).click();
+	await expect(page).toHaveURL(/view=timecard(?!&week=)/);
 
 	await page.getByRole('button', { name: 'Log out' }).click();
 	await expect(page.getByRole('heading', { name: 'Carrier payroll' })).toBeVisible();
