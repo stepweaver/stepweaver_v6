@@ -419,6 +419,60 @@ describe('virtual timecard presentation', () => {
 		expect(day?.workedHours).toBe('9.97');
 		expect(day?.complete).toBe(true);
 	});
+
+	it('exposes private notes on the day without changing pay math', () => {
+		const records: TimelineRecord[] = [
+			{
+				kind: 'shift',
+				date: '2026-11-28',
+				start: '08.00',
+				end: '12.00',
+				lunchMinutes: 0,
+				lunchStart: null,
+				pageId: '11111111-1111-1111-1111-111111111111',
+				privateNote: 'Synthetic note A.'
+			},
+			{
+				kind: 'shift',
+				date: '2026-11-28',
+				start: '13.00',
+				end: '17.00',
+				lunchMinutes: 0,
+				lunchStart: null,
+				pageId: '22222222-2222-2222-2222-222222222222',
+				privateNote: 'Synthetic note B.'
+			}
+		];
+		const projection = projectEarnings(records, '2026-11-28', SCHEDULE);
+		const stripped: TimelineRecord[] = records.map((record) => {
+			if (record.kind !== 'shift') return record;
+			return {
+				kind: 'shift',
+				date: record.date,
+				start: record.start,
+				end: record.end,
+				lunchMinutes: record.lunchMinutes,
+				lunchStart: record.lunchStart
+			};
+		});
+		const withoutNotes = projectEarnings(stripped, '2026-11-28', SCHEDULE);
+		expect(projection.currentWeek?.grossCents).toBe(withoutNotes.currentWeek?.grossCents);
+		const presented = presentProjection(projection, '2026-11-28', records);
+		const day = presented.weeklyDashboard.days.find((row) => row.date === '2026-11-28');
+		expect(day?.hasPrivateNote).toBe(true);
+		expect(day?.privateNotes).toEqual([
+			{
+				pageId: '11111111-1111-1111-1111-111111111111',
+				text: 'Synthetic note A.',
+				start: '8.00'
+			},
+			{
+				pageId: '22222222-2222-2222-2222-222222222222',
+				text: 'Synthetic note B.',
+				start: '13.00'
+			}
+		]);
+	});
 });
 
 describe('shift premiums', () => {
@@ -698,32 +752,41 @@ describe('weekly premiums and projection', () => {
 });
 
 describe('notion payroll reader', () => {
-	it('asks only for the clock columns and ignores legacy hour fields', () => {
+	it('asks only for the clock columns, private notes, and ignores legacy hour fields', () => {
 		expect([...PAYROLL_PROPERTY_NAMES]).toEqual([
 			'Date',
 			'Start Time',
 			'End Time',
 			'Lunch Minutes',
 			'Lunch Start',
-			'Amazon Delivery'
+			'Amazon Delivery',
+			'Private Note'
 		]);
 		expect(JOURNAL_PROPERTY_NAMES).not.toContain('Start Time');
 		expect(JOURNAL_PROPERTY_NAMES).not.toContain('Hours Worked');
 		expect(JOURNAL_PROPERTY_NAMES).not.toContain('Amazon Delivery');
 		expect(JOURNAL_PROPERTY_NAMES).not.toContain('PTF Hourly Rate');
+		expect(JOURNAL_PROPERTY_NAMES).not.toContain('Private Note');
 		const parsed = parsePayrollPages([
 			{
+				id: 'page-with-note',
 				properties: {
 					Date: { date: { start: '2026-10-07' } },
 					'Start Time': { rich_text: [{ plain_text: '08:00' }] },
 					'End Time': { rich_text: [{ plain_text: '16:00' }] },
 					'Lunch Minutes': { number: 0 },
 					'Lunch Start': { rich_text: [] },
+					'Private Note': { rich_text: [{ plain_text: 'Synthetic steward note.' }] },
 					'Hours Worked': { number: 1 },
 					'Night Hours': { number: 5 }
 				}
 			}
 		]);
+		expect(parsed.records[0]).toMatchObject({
+			kind: 'shift',
+			pageId: 'page-with-note',
+			privateNote: 'Synthetic steward note.'
+		});
 		const projection = projectEarnings(parsed.records, '2026-10-17', SCHEDULE);
 		expect(projection.history[0]?.paidUnits).toBe(800);
 		expect(projection.history[0]?.grossCents).toBe(24_000);
@@ -767,9 +830,9 @@ describe('notion payroll reader', () => {
 		expect(query).toContain('filter_properties=start-id');
 		expect(query).toContain('filter_properties=lunch-start-id');
 		expect(query).toContain('filter_properties=amazon-id');
+		expect(query).toContain('filter_properties=private-note');
 		expect(query).not.toContain('legacy-hours');
 		expect(query).not.toContain('legacy-night');
-		expect(query).not.toContain('private-note');
 	});
 
 	it('stays hidden until the session gate has opened it', async () => {
@@ -1149,7 +1212,8 @@ describe('Amazon delivery and PTF holiday pay', () => {
 								'End Time': { id: 'end-id', type: 'rich_text' },
 								'Lunch Minutes': { id: 'lunch-id', type: 'number' },
 								'Lunch Start': { id: 'lunch-start-id', type: 'rich_text' },
-								'Amazon Delivery': { id: 'amazon-id', type: 'checkbox' }
+								'Amazon Delivery': { id: 'amazon-id', type: 'checkbox' },
+								'Private Note': { id: 'private-note', type: 'rich_text' }
 							}
 				});
 			}

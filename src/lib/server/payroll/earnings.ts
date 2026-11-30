@@ -28,6 +28,13 @@ export type TimelineRecord =
 			reconciledCents?: number;
 			/** True only when the Amazon Delivery checkbox is on. Sunday does not imply it. */
 			amazon?: boolean;
+			/** Notion page id when the row came from Carrier's Log. Used only for note writes. */
+			pageId?: string | null;
+			/**
+			 * Carrier's Log `Private Note` plain text. Documentation only —
+			 * never feeds clock rings, categories, or gross.
+			 */
+			privateNote?: string | null;
 	  }
 	| {
 			kind: 'paid-leave';

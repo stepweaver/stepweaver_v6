@@ -1,9 +1,10 @@
 import type { TimelineRecord } from './earnings';
 
 /**
- * Clock-ring columns plus the work-type checkbox.
+ * Clock-ring columns, work-type checkbox, and private incident notes.
  * Hours Worked and Night Hours are not read.
  * A missing or false Amazon Delivery checkbox stays false. Sunday does not fill it in.
+ * Private Note is documentation only — never an input to pay calculations.
  */
 export const PAYROLL_PROPERTY_NAMES = [
 	'Date',
@@ -11,7 +12,8 @@ export const PAYROLL_PROPERTY_NAMES = [
 	'End Time',
 	'Lunch Minutes',
 	'Lunch Start',
-	'Amazon Delivery'
+	'Amazon Delivery',
+	'Private Note'
 ] as const;
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -68,6 +70,7 @@ export function parsePayrollPages(pages: readonly unknown[]): {
 			undated += 1;
 			continue;
 		}
+		const pageId = typeof body?.id === 'string' && body.id.trim() ? body.id.trim() : null;
 		records.push({
 			kind: 'shift',
 			date,
@@ -75,7 +78,9 @@ export function parsePayrollPages(pages: readonly unknown[]): {
 			end: richValue(properties['End Time']),
 			lunchMinutes: numberValue(properties['Lunch Minutes']),
 			lunchStart: richValue(properties['Lunch Start']),
-			amazon: checkboxValue(properties['Amazon Delivery'])
+			amazon: checkboxValue(properties['Amazon Delivery']),
+			pageId,
+			privateNote: richValue(properties['Private Note'])
 		});
 	}
 	return { records, undated };

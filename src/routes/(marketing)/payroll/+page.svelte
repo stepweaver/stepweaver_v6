@@ -306,6 +306,11 @@
 											(expandedDay = expandedDay === day.date ? '' : day.date)}
 									>
 										{day.label}
+										{#if day.hasPrivateNote}
+											<span class="note-flag" title="Private note" aria-label="Private note"
+												>⚑</span
+											>
+										{/if}
 										{#if day.warning}
 											<span class="warn-chip" title={day.warningDetail ?? day.warning}
 												>!</span
@@ -424,6 +429,56 @@
 												</table>
 											{:else if !day.complete && !day.warning}
 												<p class="meta">No calculated pay categories for this day.</p>
+											{/if}
+											{#if day.privateNotes.length > 0}
+												<section class="private-notes" aria-label="Private Notes">
+													<h3 class="private-notes-heading">Private Notes.</h3>
+													<p class="meta">
+														Documentation only — not used for clock rings or pay.
+													</p>
+													{#each day.privateNotes as note, noteIndex (note.pageId ?? `${day.date}-${noteIndex}`)}
+														{#if data.canWriteEntries && note.pageId}
+															<form
+																method="POST"
+																action="?/savePrivateNote"
+																class="private-note-form"
+															>
+																<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+																<input type="hidden" name="pageId" value={note.pageId} />
+																{#if weekly}
+																	<input
+																		type="hidden"
+																		name="week"
+																		value={weekly.serviceWeekStart}
+																	/>
+																{/if}
+																<label class="private-note-label" for={`note-${note.pageId}`}>
+																	{#if note.start}
+																		Tour {note.start}
+																	{:else}
+																		Tour note
+																	{/if}
+																</label>
+																<textarea
+																	id={`note-${note.pageId}`}
+																	name="note"
+																	rows="3"
+																	maxlength="2000"
+																	autocomplete="off"
+																>{note.text}</textarea>
+																<button type="submit">Save note</button>
+															</form>
+														{:else if note.text}
+															{#if note.start}
+																<p class="meta">Tour {note.start}</p>
+															{/if}
+															<pre class="private-note-text">{note.text}</pre>
+														{/if}
+													{/each}
+													{#if form?.noteError}
+														<p class="form-status-error" role="alert">{form.noteError}</p>
+													{/if}
+												</section>
 											{/if}
 										</div>
 									</td>
@@ -1491,6 +1546,69 @@
 		font-family: var(--font-family-ocr);
 		font-size: 0.65rem;
 		line-height: 1;
+	}
+
+	.note-flag {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		color: var(--neon, #39ff14);
+		font-size: 0.7rem;
+		line-height: 1;
+	}
+
+	.private-notes {
+		margin-top: 0.55rem;
+		border-top: 1px solid color-mix(in oklab, var(--border) 28%, transparent);
+		padding-top: 0.45rem;
+	}
+
+	.private-notes-heading {
+		margin: 0;
+		font-family: var(--font-family-ocr);
+		font-size: 0.65rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--text-label);
+	}
+
+	.private-note-form {
+		display: grid;
+		gap: 0.35rem;
+		margin-top: 0.4rem;
+	}
+
+	.private-note-label {
+		font-family: var(--font-family-ocr);
+		font-size: 0.6rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--text-label);
+	}
+
+	.private-note-form textarea {
+		width: 100%;
+		resize: vertical;
+		min-block-size: 3.5rem;
+		border: 1px solid color-mix(in oklab, var(--border) 40%, transparent);
+		background: color-mix(in oklab, var(--panel) 70%, transparent);
+		color: inherit;
+		font: inherit;
+		padding: 0.35rem;
+	}
+
+	.private-note-form button {
+		justify-self: start;
+	}
+
+	.private-note-text {
+		margin: 0.25rem 0 0;
+		padding: 0.35rem;
+		white-space: pre-wrap;
+		word-break: break-word;
+		border: 1px solid color-mix(in oklab, var(--border) 28%, transparent);
+		font: inherit;
+		font-size: var(--font-size-xs);
 	}
 
 	.day-detail-row td {

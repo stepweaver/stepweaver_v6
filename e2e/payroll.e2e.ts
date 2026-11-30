@@ -45,10 +45,54 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	const opened = await page.request.get('/payroll/__data.json');
 	expect(await opened.text()).toContain('weeklyChart');
 
+	const noteDay = page.getByRole('button', { name: /Sat 11-28/i });
+	await expect(noteDay).toBeVisible();
+	await expect(noteDay.getByLabel('Private note')).toBeVisible();
+	await expect(page.getByText('Private Notes.')).toHaveCount(0);
+	await noteDay.click();
+	await expect(page.getByText('Private Notes.')).toBeVisible();
+	await expect(page.getByText('Fixture private note for steward review.')).toBeVisible();
+
 	await page.getByRole('button', { name: 'Log out' }).click();
 	await expect(page.getByRole('heading', { name: 'Carrier payroll' })).toBeVisible();
 	const closed = await page.request.get('/payroll/__data.json');
-	expect(await closed.text()).not.toContain('weeklyChart');
+	const closedBody = await closed.text();
+	expect(closedBody).not.toContain('weeklyChart');
+	expect(closedBody).not.toContain('Fixture private note');
+	expect(closedBody).not.toContain('privateNotes');
+});
+
+test('private note writes require an open session and csrf', async ({ page }) => {
+	const unauthorized = await page.request.post('/payroll?/savePrivateNote', {
+		headers: { origin: 'http://localhost:4173' },
+		form: {
+			pageId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+			note: 'should not persist'
+		},
+		maxRedirects: 0
+	});
+	const closedBody = await unauthorized.text();
+	expect(closedBody).toMatch(/"type":"(redirect|failure)"/);
+	expect(closedBody).not.toContain('should not persist');
+
+	await page.goto('/payroll');
+	await page.getByLabel('Username').fill('payroll');
+	await page.getByLabel('Passphrase').fill(PASSPHRASE);
+	await page.getByRole('button', { name: 'Enter' }).click();
+	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toBeVisible();
+
+	const missingCsrf = await page.request.post('/payroll?/savePrivateNote', {
+		headers: { origin: 'http://localhost:4173' },
+		form: {
+			pageId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+			note: 'should not persist'
+		},
+		maxRedirects: 0
+	});
+	const body = await missingCsrf.text();
+	expect(body).toContain('"type":"failure"');
+	expect(body).toContain('"status":403');
+	expect(body).toContain('The form expired. Reload and try again.');
 });
 
 test('a payroll login without the csrf token does not open the dashboard', async ({ page }) => {

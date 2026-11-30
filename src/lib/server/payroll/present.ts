@@ -48,6 +48,13 @@ export type DashboardDay = {
 	payLines: DayPayBreakdown[];
 	timeline: TimelineSegment[];
 	premiums: { label: string; hours: string; gross: string | null }[];
+	/**
+	 * Per-shift Private Note rows for this date (Notion-backed when pageId is set).
+	 * Multiple shifts keep separate notes. Not used in pay math.
+	 */
+	privateNotes: { pageId: string | null; text: string; start: string | null }[];
+	/** True when any shift on this day has a non-empty Private Note. */
+	hasPrivateNote: boolean;
 };
 
 export type ChartPoint = {
@@ -383,6 +390,14 @@ export function presentProjection(
 			rateNote: line.rateNote
 		}));
 		const warn = dayWarning(reasons);
+		const privateNotes = shifts
+			.map((shift) => ({
+				pageId:
+					typeof shift.pageId === 'string' && shift.pageId.trim() ? shift.pageId.trim() : null,
+				text: shift.privateNote?.trim() ? shift.privateNote.trim() : '',
+				start: presentClockRing(shift.start)
+			}))
+			.filter((note) => note.pageId !== null || note.text.length > 0);
 		days.push({
 			date,
 			label: dayLabel(date),
@@ -411,7 +426,9 @@ export function presentProjection(
 					label: line.label,
 					hours: line.hours,
 					gross: line.gross
-				}))
+				})),
+			privateNotes,
+			hasPrivateNote: shifts.some((shift) => Boolean(shift.privateNote?.trim()))
 		});
 	}
 	const engineHours = selected.paidUnits;

@@ -70,6 +70,15 @@ export function fixturePayrollRecords(): TimelineRecord[] {
 	records.push(shift(addCalendarDays(previous, 4), '22:00', '06:30', 0, null));
 	records.push(shift(addCalendarDays(previous, 5), '08:00', '16:30'));
 	records.push(shift(addCalendarDays(previous, 6), '08:00', '19:00', 30, '12:00'));
-	records.push(shift(current, '08:00', '12:00', 0, null));
+	records.push({
+		kind: 'shift',
+		date: current,
+		start: '08:00',
+		end: '12:00',
+		lunchMinutes: 0,
+		lunchStart: null,
+		pageId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+		privateNote: 'Fixture private note for steward review.'
+	});
 	return records;
 }

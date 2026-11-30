@@ -33,6 +33,7 @@ import { localCalendarDay } from '$lib/journal/mileage';
 import { amazonDeliveryForNewEntry } from '$lib/server/payroll/amazon';
 import { appendTourEntry } from '$lib/server/payroll/entry-write';
 import { loadPayroll } from '$lib/server/payroll/load';
+import { updatePrivateNote } from '$lib/server/payroll/note-write';
 import { appendPayRate } from '$lib/server/payroll/rate-write';
 import type { PageServerLoad } from './$types';
 
@@ -49,6 +50,7 @@ type GateForm = {
 	loginError: string;
 	rateError: string;
 	entryError: string;
+	noteError: string;
 	cycleError: string;
 };
 
@@ -102,6 +104,7 @@ function rejected(status: number, patch: Partial<GateForm>) {
 		loginError: patch.loginError ?? '',
 		rateError: patch.rateError ?? '',
 		entryError: patch.entryError ?? '',
+		noteError: patch.noteError ?? '',
 		cycleError: patch.cycleError ?? ''
 	});
 }
@@ -138,7 +141,9 @@ export const load: PageServerLoad = async (event) => {
 			? 'The new rate is on file. Older rows were not changed.'
 			: noticeKind === 'entry-added'
 				? 'The tour is on file. Older rows were not changed.'
-				: null;
+				: noticeKind === 'note-saved'
+					? 'The private note is on file. Clock rings were not changed.'
+					: null;
 	if (notice) event.cookies.delete(PAYROLL_NOTICE_COOKIE, { path: PAYROLL_COOKIE_PATH });
 	if (gate !== 'open') {
 		return {
@@ -538,5 +543,54 @@ export const actions: Actions = {
 		);
 		if (!saved.ok) return rejected(503, { cycleError: saved.error });
 		returnTo(event, '/payroll?view=schedule');
+	},
+	savePrivateNote: async (event) => {
+		const { accessKey, sessionSecret } = secrets(event);
+		const gate = await resolvePayrollGate({
+			accessKey,
+			sessionSecret,
+			sessionCookie: event.cookies.get(PAYROLL_SESSION_COOKIE),
+			nowSeconds: nowSeconds()
+		});
+		if (gate !== 'open') {
+			event.setHeaders(PRIVATE_HEADERS);
+			redirect(303, '/payroll');
+		}
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { noteError: 'The form expired. Reload and try again.' });
+		const request = payrollRequestFromPlatform(event.platform);
+		if (!request.apiKey || !request.databaseId) {
+			return rejected(503, {
+				noteError: "The Carrier's Log is not configured. The note was not saved."
+			});
+		}
+		const week = textField(form, 'week', 10)?.trim() ?? '';
+		const noteRaw = form.get('note');
+		const note = typeof noteRaw === 'string' ? noteRaw : '';
+		const saved = await updatePrivateNote({
+			fetcher: (url, init) => fetch(url, { ...init, redirect: 'manual' }),
+			apiKey: request.apiKey,
+			databaseId: request.databaseId,
+			fields: {
+				pageId: textField(form, 'pageId', 64) ?? '',
+				note,
+				week
+			}
+		});
+		if (!saved.ok) return rejected(400, { noteError: saved.error });
+		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'note-saved', payrollCookieOptions(60));
+		event.setHeaders(PRIVATE_HEADERS);
+		redirect(
+			303,
+			/^\d{4}-\d{2}-\d{2}$/.test(week)
+				? `/payroll?view=timecard&week=${week}`
+				: '/payroll?view=timecard'
+		);
 	}
 };
