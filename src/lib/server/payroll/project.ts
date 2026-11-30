@@ -140,15 +140,13 @@ export function projectEarnings(
 				...(row.reconciliation ? { reconciliation: row.reconciliation } : {})
 			};
 		}),
-		...included.map(
-			(week): MergedWeek => ({
-				weekStart: week.weekStart,
-				weekEnd: week.weekEnd,
-				grossCents: week.grossCents,
-				paidUnits: week.paidUnits,
-				source: week.source
-			})
-		)
+		...included.map((week): MergedWeek => ({
+			weekStart: week.weekStart,
+			weekEnd: week.weekEnd,
+			grossCents: week.grossCents,
+			paidUnits: week.paidUnits,
+			source: week.source
+		}))
 	].sort((left, right) => left.weekStart.localeCompare(right.weekStart));
 
 	for (const week of merged) {

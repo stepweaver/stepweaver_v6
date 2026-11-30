@@ -69,13 +69,7 @@ export type AmazonTally = {
 };
 
 export type DayPayKind =
-	| 'straight'
-	| 'overtime'
-	| 'penalty'
-	| 'extended'
-	| 'sunday'
-	| 'night'
-	| 'christmas';
+	'straight' | 'overtime' | 'penalty' | 'extended' | 'sunday' | 'night' | 'christmas';
 
 /** One allocated pay line for a settled day, priced by the payroll engine. */
 export type DayPayLine = {

@@ -2,10 +2,7 @@
  * Carrier calendar helpers. Pure date math — no Svelte, Notion, or Cloudflare.
  * Reuses the USPS service-week and pay-period anchors from payroll clock.
  */
-import {
-	addCalendarDays,
-	calendarDate
-} from '$lib/journal/mileage';
+import { addCalendarDays, calendarDate } from '$lib/journal/mileage';
 import {
 	serviceWeekEnd,
 	serviceWeekStart,
@@ -92,10 +89,7 @@ export function defaultPaydayForWeekStart(weekStart: string): string | null {
 	return serviceWeekEnd(weekStart);
 }
 
-export function isPayday(
-	isoDate: string,
-	verifiedPaydays: readonly string[] = []
-): boolean {
+export function isPayday(isoDate: string, verifiedPaydays: readonly string[] = []): boolean {
 	if (verifiedPaydays.includes(isoDate)) return true;
 	const weekStart = serviceWeekStart(isoDate);
 	return defaultPaydayForWeekStart(weekStart) === isoDate;

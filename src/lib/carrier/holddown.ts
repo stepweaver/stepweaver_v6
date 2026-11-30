@@ -6,12 +6,7 @@ import { addCalendarDays } from './calendar';
 
 export type HoldDownTerminology = 'lockdown' | 'hold-down' | 'opt';
 
-export type HoldDownStatus =
-	| 'pending'
-	| 'awarded'
-	| 'not-awarded'
-	| 'withdrawn'
-	| 'ended';
+export type HoldDownStatus = 'pending' | 'awarded' | 'not-awarded' | 'withdrawn' | 'ended';
 
 export type HoldDownRequest = {
 	id: string;
@@ -196,11 +191,7 @@ export function holdDownReminders(
 					message: `${request.label} expected end is ${request.expectedEnd}.`
 				});
 			}
-			if (
-				request.expectedEnd &&
-				request.expectedEnd < today &&
-				request.confirmedEnd === null
-			) {
+			if (request.expectedEnd && request.expectedEnd < today && request.confirmedEnd === null) {
 				reminders.push({
 					kind: 'needs-end-confirmation',
 					requestId: request.id,

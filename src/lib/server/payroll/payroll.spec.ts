@@ -374,7 +374,11 @@ describe('virtual timecard presentation', () => {
 	});
 
 	it('numbers the second service week of a pay period as week 2', () => {
-		const projection = projectEarnings([worked('2026-12-06', '10.02', '15.71')], '2026-12-12', SCHEDULE);
+		const projection = projectEarnings(
+			[worked('2026-12-06', '10.02', '15.71')],
+			'2026-12-12',
+			SCHEDULE
+		);
 		const presented = presentProjection(projection, '2026-12-06');
 		expect(presented.weeklyDashboard.payPeriodNumber).toBe(26);
 		expect(presented.weeklyDashboard.payPeriodWeek).toBe(2);

@@ -17,12 +17,7 @@ export type ScheduledStatus = 'scheduled-work' | 'scheduled-off' | 'unknown';
 
 /** What actually happened. Entering clock rings never clears scheduled status. */
 export type AttendanceStatus =
-	| 'worked'
-	| 'confirmed-off'
-	| 'annual-leave'
-	| 'sick-leave'
-	| 'other-leave'
-	| 'unknown';
+	'worked' | 'confirmed-off' | 'annual-leave' | 'sick-leave' | 'other-leave' | 'unknown';
 
 export type ScheduleOverride = {
 	date: string;
@@ -72,10 +67,7 @@ export type RotatingScheduleConfig = {
 	overrides: ScheduleOverride[];
 };
 
-export type ScheduleConfig =
-	| VariableScheduleConfig
-	| FixedScheduleConfig
-	| RotatingScheduleConfig;
+export type ScheduleConfig = VariableScheduleConfig | FixedScheduleConfig | RotatingScheduleConfig;
 
 export type DayScheduleView = {
 	date: string;
@@ -123,9 +115,9 @@ export function rotatingNsdWeekday(
 
 	let expectedIndex: number;
 	if (direction === 'forward') {
-		expectedIndex = ((anchorIndex + weeks) % 6 + 6) % 6;
+		expectedIndex = (((anchorIndex + weeks) % 6) + 6) % 6;
 	} else {
-		expectedIndex = ((anchorIndex - weeks) % 6 + 6) % 6;
+		expectedIndex = (((anchorIndex - weeks) % 6) + 6) % 6;
 	}
 	return { isNsd: weekdayIndex === expectedIndex, index: expectedIndex };
 }
@@ -149,7 +141,10 @@ export function nextRotatingNsd(
 	throw new Error('Could not locate next rotating NSD');
 }
 
-function scheduledFromConfig(isoDate: string, config: ScheduleConfig): {
+function scheduledFromConfig(
+	isoDate: string,
+	config: ScheduleConfig
+): {
 	scheduled: ScheduledStatus;
 	rotation?: DayScheduleView['rotation'];
 } {
@@ -224,10 +219,7 @@ export function defaultVariableSchedule(): VariableScheduleConfig {
 	return { mode: 'variable', overrides: [] };
 }
 
-export function upsertOverride(
-	config: ScheduleConfig,
-	override: ScheduleOverride
-): ScheduleConfig {
+export function upsertOverride(config: ScheduleConfig, override: ScheduleOverride): ScheduleConfig {
 	const rest = config.overrides.filter((entry) => entry.date !== override.date);
 	return { ...config, overrides: [...rest, override].sort((a, b) => a.date.localeCompare(b.date)) };
 }

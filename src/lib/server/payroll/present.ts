@@ -288,7 +288,8 @@ function weekIndex(weekStart: string): number {
 	const firstServiceWeek = serviceWeekStart(jan1);
 	const dayMs = 86_400_000;
 	const delta =
-		(new Date(`${weekStart}T00:00:00Z`).getTime() - new Date(`${firstServiceWeek}T00:00:00Z`).getTime()) /
+		(new Date(`${weekStart}T00:00:00Z`).getTime() -
+			new Date(`${firstServiceWeek}T00:00:00Z`).getTime()) /
 		dayMs;
 	return Math.floor(delta / 7) + 1;
 }
@@ -319,7 +320,10 @@ export function presentProjection(
 	const currentReasons = current ? reasonText(current.reasons) : '';
 	const excluded = projection.excludedWeeks.length;
 	const selectedStart = serviceWeekStart(
-		selectedWeekInput ?? projection.currentWeek?.weekStart ?? projection.settledWeeks.at(-1)?.weekStart ?? '2026-01-03'
+		selectedWeekInput ??
+			projection.currentWeek?.weekStart ??
+			projection.settledWeeks.at(-1)?.weekStart ??
+			'2026-01-03'
 	);
 	const selectedEnd = serviceWeekEnd(selectedStart);
 	const selected =
@@ -327,7 +331,10 @@ export function presentProjection(
 		({
 			weekStart: selectedStart,
 			weekEnd: selectedEnd,
-			role: selectedStart > (projection.currentWeek?.weekStart ?? selectedStart) ? 'future' : 'completed',
+			role:
+				selectedStart > (projection.currentWeek?.weekStart ?? selectedStart)
+					? 'future'
+					: 'completed',
 			included: false,
 			source: null,
 			reasons: ['undocumented'],
@@ -335,7 +342,15 @@ export function presentProjection(
 			grossCents: null,
 			verifiedCents: 0,
 			estimatedCents: 0,
-			categories: { straight: 0, overtime: 0, penalty: 0, extended: 0, sunday: 0, night: 0, christmas: 0 },
+			categories: {
+				straight: 0,
+				overtime: 0,
+				penalty: 0,
+				extended: 0,
+				sunday: 0,
+				night: 0,
+				christmas: 0
+			},
 			days: [],
 			amazon: { assignments: 0, knownShifts: 0, paidUnits: 0, grossCents: 0 }
 		} as const);
@@ -356,7 +371,9 @@ export function presentProjection(
 		const date = addCalendarDays(selectedStart, offset);
 		const day = dayByDate.get(date) ?? null;
 		const source = sourceByDate.get(date) ?? [];
-		const shifts = source.filter((entry): entry is Extract<TimelineRecord, { kind: 'shift' }> => entry.kind === 'shift');
+		const shifts = source.filter(
+			(entry): entry is Extract<TimelineRecord, { kind: 'shift' }> => entry.kind === 'shift'
+		);
 		const start = shifts.length === 1 ? shifts[0].start : shifts.length > 1 ? 'multi' : null;
 		const end = shifts.length === 1 ? shifts[0].end : shifts.length > 1 ? 'multi' : null;
 		const lunchMinutes =
@@ -419,8 +436,7 @@ export function presentProjection(
 							? journalShift.miles
 							: null,
 					weightLbs:
-						typeof journalShift.weightLbs === 'number' &&
-						Number.isFinite(journalShift.weightLbs)
+						typeof journalShift.weightLbs === 'number' && Number.isFinite(journalShift.weightLbs)
 							? journalShift.weightLbs
 							: null,
 					publishPublic: journalShift.publishPublic === true
@@ -449,7 +465,9 @@ export function presentProjection(
 			payLines,
 			timeline: timelineSegments(cats),
 			premiums: payLines
-				.filter((line) => line.kind === 'sunday' || line.kind === 'night' || line.kind === 'christmas')
+				.filter(
+					(line) => line.kind === 'sunday' || line.kind === 'night' || line.kind === 'christmas'
+				)
 				.map((line) => ({
 					label: line.label,
 					hours: line.hours,

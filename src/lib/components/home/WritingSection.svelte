@@ -8,9 +8,7 @@
 
 	let failedCovers = $state<Record<string, true>>({});
 	const leadCover = $derived(
-		writing.lead && !failedCovers[writing.lead.slug]
-			? coverImageSrc(writing.lead.cover)
-			: undefined
+		writing.lead && !failedCovers[writing.lead.slug] ? coverImageSrc(writing.lead.cover) : undefined
 	);
 
 	function cardCover(card: HomeWritingCard) {

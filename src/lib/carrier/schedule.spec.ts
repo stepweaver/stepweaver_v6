@@ -23,8 +23,14 @@ describe('variable schedule', () => {
 
 	it('records individual scheduled work and off days', () => {
 		let config: VariableScheduleConfig = defaultVariableSchedule();
-		config = upsertOverride(config, { date: '2026-04-15', scheduled: 'scheduled-work' }) as VariableScheduleConfig;
-		config = upsertOverride(config, { date: '2026-04-16', scheduled: 'scheduled-off' }) as VariableScheduleConfig;
+		config = upsertOverride(config, {
+			date: '2026-04-15',
+			scheduled: 'scheduled-work'
+		}) as VariableScheduleConfig;
+		config = upsertOverride(config, {
+			date: '2026-04-16',
+			scheduled: 'scheduled-off'
+		}) as VariableScheduleConfig;
 		expect(resolveDay('2026-04-15', config).scheduled).toBe('scheduled-work');
 		expect(resolveDay('2026-04-16', config).scheduled).toBe('scheduled-off');
 		expect(resolveDay('2026-04-17', config).scheduled).toBe('unknown');
@@ -156,9 +162,7 @@ describe('scheduled vs actual attendance', () => {
 	it('supports basic leave classifications', () => {
 		for (const kind of ['annual-leave', 'sick-leave', 'other-leave'] as const) {
 			const attendance = upsertAttendance([], { date: '2026-05-01', attendance: kind });
-			expect(resolveDay('2026-05-01', defaultVariableSchedule(), attendance).attendance).toBe(
-				kind
-			);
+			expect(resolveDay('2026-05-01', defaultVariableSchedule(), attendance).attendance).toBe(kind);
 		}
 	});
 });
@@ -166,9 +170,7 @@ describe('scheduled vs actual attendance', () => {
 describe('postal calendar markers', () => {
 	it('flags Christmas and Thanksgiving', () => {
 		expect(isPostalHoliday('2026-12-25')?.name).toBe('Christmas Day');
-		expect(postalHolidays(2026).some((holiday) => holiday.name === 'Thanksgiving Day')).toBe(
-			true
-		);
+		expect(postalHolidays(2026).some((holiday) => holiday.name === 'Thanksgiving Day')).toBe(true);
 	});
 
 	it('resolves a range without pre-creating hundreds of rows', () => {

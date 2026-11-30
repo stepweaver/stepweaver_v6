@@ -10,12 +10,7 @@ import {
 	type HoldDownReminder,
 	type HoldDownRequest
 } from './holddown';
-import {
-	addCalendarDays,
-	monthGrid,
-	serviceWeekStart,
-	uspsPayPeriod
-} from './calendar';
+import { addCalendarDays, monthGrid, serviceWeekStart, uspsPayPeriod } from './calendar';
 import {
 	resolveDay,
 	type AttendanceStatus,
@@ -83,9 +78,10 @@ export function presentCarrierWorkspace(options: {
 }): CarrierWorkspaceView {
 	const tab = options.tab ?? 'timecard';
 	const todayParts = monthParts(options.today);
-	const monthSource = options.month && /^\d{4}-\d{2}$/.test(options.month)
-		? options.month
-		: options.today.slice(0, 7);
+	const monthSource =
+		options.month && /^\d{4}-\d{2}$/.test(options.month)
+			? options.month
+			: options.today.slice(0, 7);
 	const year = Number(monthSource.slice(0, 4));
 	const month = Number(monthSource.slice(5, 7));
 	const selectedDate = options.selectedDate ?? options.today;

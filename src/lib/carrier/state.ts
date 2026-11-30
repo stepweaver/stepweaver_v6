@@ -2,11 +2,7 @@
  * Serializable CarrierCycle private state. Pure JSON — no Notion schema writes.
  */
 import type { HoldDownRequest, HoldDownTerminology } from './holddown';
-import {
-	defaultVariableSchedule,
-	type DayAttendance,
-	type ScheduleConfig
-} from './schedule';
+import { defaultVariableSchedule, type DayAttendance, type ScheduleConfig } from './schedule';
 
 export type CarrierCycleState = {
 	version: 1;

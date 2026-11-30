@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NotionFetcher } from '$lib/server/writing/notion';
-import {
-	parsePrivateNoteForm,
-	PRIVATE_NOTE_MAX,
-	updatePrivateNote
-} from './note-write';
+import { parsePrivateNoteForm, PRIVATE_NOTE_MAX, updatePrivateNote } from './note-write';
 
 describe('private note form', () => {
 	it('accepts an empty note and a Notion page id', () => {

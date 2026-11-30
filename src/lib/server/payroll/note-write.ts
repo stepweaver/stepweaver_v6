@@ -30,9 +30,7 @@ export function parsePrivateNoteForm(fields: {
 	pageId: string;
 	note: string;
 	week?: string;
-}):
-	| { ok: true; pageId: string; note: string; week: string | null }
-	| { ok: false; error: string } {
+}): { ok: true; pageId: string; note: string; week: string | null } | { ok: false; error: string } {
 	const pageId = notionPageId(fields.pageId);
 	if (!pageId) return { ok: false, error: 'That tour row could not be identified.' };
 	const note = fields.note;
@@ -140,7 +138,10 @@ export async function updatePrivateNote(options: {
 			})
 		});
 		if (!patched.ok || patched.status >= 300) {
-			return { ok: false, error: 'The private note was not saved. Existing rings were not changed.' };
+			return {
+				ok: false,
+				error: 'The private note was not saved. Existing rings were not changed.'
+			};
 		}
 		return { ok: true };
 	} catch (error) {

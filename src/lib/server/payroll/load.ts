@@ -145,7 +145,10 @@ export async function loadPayroll(request: PayrollRequest = {}): Promise<Payroll
 			PAYROLL_FIXTURE_TODAY,
 			FIXTURE_PAY_SCHEDULE
 		);
-		return { status: 'ok', view: presentProjection(projection, request.selectedWeekStart, fixturePayrollRecords()) };
+		return {
+			status: 'ok',
+			view: presentProjection(projection, request.selectedWeekStart, fixturePayrollRecords())
+		};
 	}
 
 	const loaded = await loadHistory(request);
@@ -197,7 +200,11 @@ export async function loadPayroll(request: PayrollRequest = {}): Promise<Payroll
 		if (records.length === 0 && parsed.undated === 0 && !loaded.history) {
 			return {
 				status: 'empty',
-				view: presentProjection(projectEarnings([], today, schedule, null), request.selectedWeekStart, [])
+				view: presentProjection(
+					projectEarnings([], today, schedule, null),
+					request.selectedWeekStart,
+					[]
+				)
 			};
 		}
 		return {
