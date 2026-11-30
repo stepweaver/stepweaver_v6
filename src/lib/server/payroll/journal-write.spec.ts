@@ -15,17 +15,16 @@ describe('field journal form', () => {
 			weightLbs: '  ',
 			publishPublic: 'no'
 		});
-		expect(parsed).toEqual({
-			ok: true,
-			draft: {
-				pageId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-				miles: null,
-				weightLbs: null,
-				publishPublic: false,
-				week: null
-			}
+		expect(parsed.ok).toBe(true);
+		if (!parsed.ok) return;
+		expect(parsed.draft).toEqual({
+			pageId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+			miles: null,
+			weightLbs: null,
+			publishPublic: false,
+			week: null
 		});
-		expect(fieldJournalPatchBody(parsed.ok ? parsed.draft : (null as never))).toEqual({
+		expect(fieldJournalPatchBody(parsed.draft)).toEqual({
 			properties: {
 				'Miles Walked': { number: null },
 				'Weight Lbs': { number: null },

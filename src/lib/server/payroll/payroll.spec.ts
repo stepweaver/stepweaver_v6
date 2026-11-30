@@ -1307,7 +1307,10 @@ describe('Amazon delivery and PTF holiday pay', () => {
 								'Lunch Minutes': { id: 'lunch-id', type: 'number' },
 								'Lunch Start': { id: 'lunch-start-id', type: 'rich_text' },
 								'Amazon Delivery': { id: 'amazon-id', type: 'checkbox' },
-								'Private Note': { id: 'private-note', type: 'rich_text' }
+								'Private Note': { id: 'private-note', type: 'rich_text' },
+								'Miles Walked': { id: 'miles-id', type: 'number' },
+								'Weight Lbs': { id: 'weight-id', type: 'number' },
+								'Publish Public': { id: 'public-id', type: 'checkbox' }
 							}
 				});
 			}

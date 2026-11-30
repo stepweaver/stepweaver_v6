@@ -1,6 +1,13 @@
 import { isHttpError } from '@sveltejs/kit';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { cachedWriting, clearCache, FRESH_MS, MAX_AGE_MS, type WritingKV } from './cache';
+import {
+	cachedWriting,
+	clearCache,
+	FRESH_MS,
+	invalidateWriting,
+	MAX_AGE_MS,
+	type WritingKV
+} from './cache';
 import {
 	articleBodyCacheKey,
 	getArticleBlocks,
@@ -60,6 +67,22 @@ describe('persistent writing cache', () => {
 		expect(cache.put).toHaveBeenCalledWith('key', expect.any(String), {
 			expirationTtl: MAX_AGE_MS / 1000
 		});
+	});
+
+	it('invalidates memory and KV so the next read reloads', async () => {
+		const cache = kv();
+		cache.delete = vi.fn(async (key: string) => {
+			cache.data.delete(key);
+		});
+		await cachedWriting('key', { cache, now: 1_000 }, valid, async () => ['published']);
+		await invalidateWriting('key', cache);
+		expect(cache.delete).toHaveBeenCalledWith('key');
+		const load = vi.fn(async () => ['fresh']);
+		expect(await cachedWriting('key', { cache, now: 2_000 }, valid, load)).toEqual({
+			value: ['fresh'],
+			stale: false
+		});
+		expect(load).toHaveBeenCalledOnce();
 	});
 
 	it('returns stale data before a blocked refresh completes and persists the new copy', async () => {
