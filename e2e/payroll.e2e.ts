@@ -35,7 +35,8 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	await page.getByLabel('Passphrase').fill(PASSPHRASE);
 	await page.getByRole('button', { name: 'Enter' }).click();
 	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toBeVisible();
-	await expect(page.getByText('Expanded payroll details and history')).toBeVisible();
+	await expect(page.getByRole('navigation', { name: 'Carrier workspace' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Timecard' })).toBeVisible();
 	await expect(page.getByRole('columnheader', { name: 'BT', exact: true })).toBeVisible();
 	await expect(page.getByRole('columnheader', { name: 'ET', exact: true })).toBeVisible();
 	await expect(page.getByText('VIRTUAL TIMECARD')).toBeVisible();

@@ -55,12 +55,36 @@ export type AmazonTally = {
 	grossCents: number | null;
 };
 
+export type DayPayKind =
+	| 'straight'
+	| 'overtime'
+	| 'penalty'
+	| 'extended'
+	| 'sunday'
+	| 'night'
+	| 'christmas';
+
+/** One allocated pay line for a settled day, priced by the payroll engine. */
+export type DayPayLine = {
+	kind: DayPayKind;
+	label: string;
+	units: number;
+	cents: number;
+	/** Human-readable rate used for this line. */
+	rateNote: string;
+};
+
 export type SettledDay = {
 	date: string;
 	paidUnits: number | null;
 	grossCents: number | null;
 	reasons: string[];
 	verified: boolean;
+	/** Pay categories allocated by the weekly engine for this service day. */
+	categories: CategoryUnits;
+	payLines: DayPayLine[];
+	/** True when any shift on this day has Amazon Delivery checked. */
+	amazon: boolean;
 };
 
 export type SettledWeek = {
@@ -88,13 +112,100 @@ function emptyCategories(): CategoryUnits {
 	return { straight: 0, overtime: 0, penalty: 0, extended: 0, sunday: 0, night: 0, christmas: 0 };
 }
 
-export function emptyAmazonTally(): AmazonTally {
-	return { assignments: 0, knownShifts: 0, paidUnits: 0, grossCents: 0 };
-}
-
 const SUNDAY_FRACTION: Fraction = { numerator: 5, denominator: 4 };
 const QUARTER_FRACTION: Fraction = { numerator: 1, denominator: 4 };
 const HALF_FRACTION: Fraction = { numerator: 1, denominator: 2 };
+
+function blankDay(
+	date: string,
+	patch: Partial<SettledDay> & Pick<SettledDay, 'paidUnits' | 'grossCents' | 'reasons' | 'verified'>
+): SettledDay {
+	return {
+		date,
+		categories: emptyCategories(),
+		payLines: [],
+		amazon: false,
+		...patch
+	};
+}
+
+const PAY_KIND_LABEL: Record<DayPayKind, string> = {
+	straight: 'Straight time',
+	overtime: 'Overtime',
+	penalty: 'Penalty overtime',
+	extended: 'Extended overtime',
+	sunday: 'Sunday premium',
+	night: 'Night differential',
+	christmas: 'Christmas worked'
+};
+
+function kindFromFraction(fraction: Fraction, nightFlat: boolean): DayPayKind {
+	if (nightFlat) return 'night';
+	if (sameFraction(fraction, straightFraction())) return 'straight';
+	if (sameFraction(fraction, { numerator: 3, denominator: 2 })) return 'overtime';
+	if (sameFraction(fraction, { numerator: 2, denominator: 1 })) return 'penalty';
+	if (sameFraction(fraction, { numerator: 5, denominator: 2 })) return 'extended';
+	if (sameFraction(fraction, SUNDAY_FRACTION) || sameFraction(fraction, QUARTER_FRACTION)) {
+		return 'sunday';
+	}
+	if (sameFraction(fraction, HALF_FRACTION)) return 'christmas';
+	return 'straight';
+}
+
+function payLinesFromBucket(bucket: Bucket, nightDifferentialCents: number): DayPayLine[] {
+	const merged = new Map<DayPayKind, { units: number; cents: number; rateNote: string }>();
+	for (const entry of bucket.values()) {
+		const nightFlat =
+			entry.hourlyCents !== undefined && entry.hourlyCents === nightDifferentialCents;
+		const kind = kindFromFraction(entry.fraction, nightFlat);
+		const cents =
+			entry.annualSalaryCents === undefined
+				? earningsCents(entry.units, entry.hourlyCents ?? 0, entry.fraction)
+				: premiumCents(entry.units, entry.annualSalaryCents, entry.fraction);
+		const rateNote =
+			entry.annualSalaryCents === undefined
+				? `${formatRateCents(entry.hourlyCents ?? 0)} × ${entry.fraction.numerator}/${entry.fraction.denominator}`
+				: `annual÷2080 × ${entry.fraction.numerator}/${entry.fraction.denominator}`;
+		const current = merged.get(kind);
+		if (current) {
+			current.units += entry.units;
+			current.cents += cents;
+		} else {
+			merged.set(kind, { units: entry.units, cents, rateNote });
+		}
+	}
+	const order: DayPayKind[] = [
+		'straight',
+		'overtime',
+		'penalty',
+		'extended',
+		'sunday',
+		'night',
+		'christmas'
+	];
+	return order
+		.filter((kind) => merged.has(kind))
+		.map((kind) => {
+			const row = merged.get(kind)!;
+			return {
+				kind,
+				label: PAY_KIND_LABEL[kind],
+				units: row.units,
+				cents: row.cents,
+				rateNote: row.rateNote
+			};
+		});
+}
+
+function formatRateCents(cents: number): string {
+	const dollars = Math.floor(cents / 100);
+	const remainder = String(cents % 100).padStart(2, '0');
+	return `$${dollars}.${remainder}`;
+}
+
+export function emptyAmazonTally(): AmazonTally {
+	return { assignments: 0, knownShifts: 0, paidUnits: 0, grossCents: 0 };
+}
 
 function straightLike(fraction: Fraction): boolean {
 	return sameFraction(fraction, straightFraction()) || sameFraction(fraction, SUNDAY_FRACTION);
@@ -318,13 +429,15 @@ function settleWeek(
 				const knownPaid = measurements.every((entry) => entry.measurement.paidUnits !== null)
 					? measurements.reduce((sum, entry) => sum + (entry.measurement.paidUnits ?? 0), 0)
 					: null;
-				days.push({
-					date: draft.date,
-					paidUnits: knownPaid,
-					grossCents: reconciled ?? null,
-					reasons: dayReasons.length > 0 ? dayReasons : [...reasons],
-					verified: reconciled !== undefined
-				});
+				days.push(
+					blankDay(draft.date, {
+						paidUnits: knownPaid,
+						grossCents: reconciled ?? null,
+						reasons: dayReasons.length > 0 ? dayReasons : [...reasons],
+						verified: reconciled !== undefined,
+						amazon: shifts.some((shift) => shift.amazon === true)
+					})
+				);
 			}
 		} else if (shifts.length > 0) {
 			const ordered = [...measurements].sort((left, right) => {
@@ -372,13 +485,14 @@ function settleWeek(
 		}
 
 		if (shifts.length === 0 && leaves.length === 0) {
-			days.push({
-				date: draft.date,
-				paidUnits: 0,
-				grossCents: 0,
-				reasons: [],
-				verified: true
-			});
+			days.push(
+				blankDay(draft.date, {
+					paidUnits: 0,
+					grossCents: 0,
+					reasons: [],
+					verified: true
+				})
+			);
 		}
 	}
 
@@ -400,36 +514,52 @@ function settleWeek(
 			dayOffset += day.units;
 			if (day.reconciledCents !== undefined) {
 				verifiedCents += day.reconciledCents;
-				days.push({
-					date: day.date,
-					paidUnits: day.units,
-					grossCents: day.reconciledCents,
-					reasons: [],
-					verified: true
-				});
+				days.push(
+					blankDay(day.date, {
+						paidUnits: day.units,
+						grossCents: day.reconciledCents,
+						reasons: [],
+						verified: true,
+						categories: { ...emptyCategories(), straight: day.units }
+					})
+				);
 				continue;
 			}
 			if (!day.rate) {
 				reasons.add('rate-unconfigured');
 				grossKnown = false;
-				days.push({
-					date: day.date,
-					paidUnits: day.units,
-					grossCents: null,
-					reasons: ['rate-unconfigured'],
-					verified: false
-				});
+				days.push(
+					blankDay(day.date, {
+						paidUnits: day.units,
+						grossCents: null,
+						reasons: ['rate-unconfigured'],
+						verified: false,
+						categories: { ...emptyCategories(), straight: day.units }
+					})
+				);
 				continue;
 			}
 			categories.straight += day.units;
 			rememberPosted(weekBucket, straightFraction(), day.units, day.rate.hourlyCents);
-			days.push({
-				date: day.date,
-				paidUnits: day.units,
-				grossCents: earningsCents(day.units, day.rate.hourlyCents, straightFraction()),
-				reasons: [],
-				verified: false
-			});
+			const leaveCents = earningsCents(day.units, day.rate.hourlyCents, straightFraction());
+			days.push(
+				blankDay(day.date, {
+					paidUnits: day.units,
+					grossCents: leaveCents,
+					reasons: [],
+					verified: false,
+					categories: { ...emptyCategories(), straight: day.units },
+					payLines: [
+						{
+							kind: 'straight',
+							label: PAY_KIND_LABEL.straight,
+							units: day.units,
+							cents: leaveCents,
+							rateNote: `${formatRateCents(day.rate.hourlyCents)} × 1/1`
+						}
+					]
+				})
+			);
 		}
 
 		const day = work.find((item) => item.date === date);
@@ -437,6 +567,7 @@ function settleWeek(
 		paidUnits += day.tour.length;
 		const dayBucket: Bucket = new Map();
 		const amazonBucket: Bucket = new Map();
+		const dayCategories = emptyCategories();
 		let sundaySeen = 0;
 		let christmasSeen = 0;
 		let amazonUnits = 0;
@@ -446,6 +577,7 @@ function settleWeek(
 				multiplierFor(weekCursor, day.rule, 'week', day.month)
 			);
 			addCategory(categories, fraction, 1);
+			addCategory(dayCategories, fraction, 1);
 			const sundayPremium =
 				unit.sunday &&
 				sundaySeen < day.rule.sundayCapUnits &&
@@ -455,6 +587,7 @@ function settleWeek(
 				sundaySeen += 1;
 				weekSunday += 1;
 				categories.sunday += 1;
+				dayCategories.sunday += 1;
 				fraction = higherFraction(fraction, day.rule.sunday);
 			}
 			const christmas =
@@ -462,6 +595,7 @@ function settleWeek(
 			if (christmas) {
 				christmasSeen += 1;
 				categories.christmas += 1;
+				dayCategories.christmas += 1;
 			}
 			weekCursor += 1;
 			if (day.rate && day.reconciledCents === undefined) {
@@ -472,6 +606,8 @@ function settleWeek(
 			if (unit.amazon) amazonUnits += 1;
 		});
 		categories.night += day.nightUnits;
+		dayCategories.night += day.nightUnits;
+		const dayAmazon = amazonUnits > 0;
 		if (amazonUnits > 0 && !day.rate) amazonUnpriced = true;
 		if (day.reconciledCents !== undefined) {
 			verifiedCents += day.reconciledCents;
@@ -480,25 +616,31 @@ function settleWeek(
 					if (amazon.grossCents !== null) amazon.grossCents += day.reconciledCents;
 				} else amazonUnpriced = true;
 			}
-			days.push({
-				date: day.date,
-				paidUnits: day.tour.length,
-				grossCents: day.reconciledCents,
-				reasons: [],
-				verified: true
-			});
+			days.push(
+				blankDay(day.date, {
+					paidUnits: day.tour.length,
+					grossCents: day.reconciledCents,
+					reasons: [],
+					verified: true,
+					categories: dayCategories,
+					amazon: dayAmazon
+				})
+			);
 			continue;
 		}
 		if (!day.rate) {
 			reasons.add('rate-unconfigured');
 			grossKnown = false;
-			days.push({
-				date: day.date,
-				paidUnits: day.tour.length,
-				grossCents: null,
-				reasons: ['rate-unconfigured'],
-				verified: false
-			});
+			days.push(
+				blankDay(day.date, {
+					paidUnits: day.tour.length,
+					grossCents: null,
+					reasons: ['rate-unconfigured'],
+					verified: false,
+					categories: dayCategories,
+					amazon: dayAmazon
+				})
+			);
 			continue;
 		}
 		if (day.nightUnits > 0) {
@@ -522,13 +664,17 @@ function settleWeek(
 					: 0;
 			amazon.grossCents += bucketCents(amazonBucket) + amazonNight;
 		}
-		days.push({
-			date: day.date,
-			paidUnits: day.tour.length,
-			grossCents: bucketCents(dayBucket),
-			reasons: [],
-			verified: false
-		});
+		days.push(
+			blankDay(day.date, {
+				paidUnits: day.tour.length,
+				grossCents: bucketCents(dayBucket),
+				reasons: [],
+				verified: false,
+				categories: dayCategories,
+				payLines: payLinesFromBucket(dayBucket, day.rate.nightDifferentialCents),
+				amazon: dayAmazon
+			})
+		);
 	}
 	const estimatedCents = bucketCents(weekBucket);
 

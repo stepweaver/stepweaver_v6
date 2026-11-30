@@ -42,6 +42,55 @@ export function unitsFromDecimal(hour: number, hundredths: number): number {
 }
 
 /**
+ * Convert a stored Lunch Minutes value into integer hundredths of an hour.
+ *
+ * - Whole minutes (0, 30, …) use Notice 30, matching the tour form.
+ * - Non-integers are LiteBlue meal lengths in hours (0.01, 0.50) imported into
+ *   the Lunch Minutes column. 0.01 hours → 1 unit.
+ */
+export function mealUnitsFromLunchMinutes(value: number): number | null {
+	if (!Number.isFinite(value) || value < 0) return null;
+	if (value === 0) return 0;
+	if (Number.isInteger(value)) {
+		if (value > 240) return null;
+		return unitsFromMinutes(value);
+	}
+	const asHours = value * 100;
+	const hourUnits = Math.round(asHours);
+	if (value > 4 || Math.abs(asHours - hourUnits) > 1e-9) return null;
+	return hourUnits;
+}
+
+/** Exact fractional minutes for an integer hundredth-hour meal (1 → 0.6). */
+export function lunchMinutesFromMealUnits(units: number): number {
+	return (units * 60) / 100;
+}
+
+/**
+ * Parse a tour-form lunch length into a storable Lunch Minutes number.
+ * Accepts whole minutes ("30"), fractional minutes that map to hundredths
+ * ("0.6" → 0.01 hours stored), or LiteBlue hour fractions ("0.01", "0.50").
+ */
+export function parseLunchLengthInput(raw: string): number | null {
+	const trimmed = raw.trim();
+	if (!trimmed || !/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
+	const value = Number(trimmed);
+	if (!Number.isFinite(value) || value <= 0 || value > 240) return null;
+	if (Number.isInteger(value)) return value;
+	const asMinutes = (value * 100) / 60;
+	const minuteUnits = Math.round(asMinutes);
+	if (Math.abs(asMinutes - minuteUnits) < 1e-9 && minuteUnits >= 1) {
+		return minuteUnits / 100;
+	}
+	const asHours = value * 100;
+	const hourUnits = Math.round(asHours);
+	if (value <= 4 && Math.abs(asHours - hourUnits) < 1e-9 && hourUnits >= 1) {
+		return hourUnits / 100;
+	}
+	return null;
+}
+
+/**
  * Accepts USPS decimal rings (10.02) and legacy HH:mm rings (10:01).
  * Decimal rings are integer hundredths directly. HH:mm uses Notice 30.
  * Values such as 15.71 are never read as minutes past the hour.

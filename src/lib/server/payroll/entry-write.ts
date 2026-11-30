@@ -3,7 +3,7 @@ import {
 	NotionRequestError,
 	type NotionFetcher
 } from '$lib/server/writing/notion';
-import { formatClock, parseClock } from './clock';
+import { formatClock, parseClock, parseLunchLengthInput } from './clock';
 import { measureShift } from './shift';
 import { CARRIER_PAY_RULES, ruleFor } from './parameters';
 
@@ -76,12 +76,12 @@ function lunchMinutesField(
 			error: 'Enter unpaid lunch minutes, or choose no unpaid lunch.'
 		};
 	}
-	if (!/^\d{1,3}$/.test(trimmed)) {
-		return { ok: false, error: 'Lunch minutes need a whole number of minutes.' };
-	}
-	const minutes = Number(trimmed);
-	if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
-		return { ok: false, error: 'Lunch minutes need a whole number from 1 to 240.' };
+	const minutes = parseLunchLengthInput(trimmed);
+	if (minutes === null) {
+		return {
+			ok: false,
+			error: 'Lunch needs whole minutes, a hundredth-hour length such as 0.01, or 0.6 minutes.'
+		};
 	}
 	return { ok: true, minutes };
 }

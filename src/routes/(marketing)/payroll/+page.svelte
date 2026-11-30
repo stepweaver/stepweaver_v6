@@ -17,21 +17,29 @@
 	const weeklyWidth = $derived(Math.max((view?.weeklyChart.length ?? 0) * 36, 280));
 	const annualWidth = $derived(Math.max((view?.annualChart.length ?? 0) * 36, 280));
 	const weekly = $derived(view?.weeklyDashboard ?? null);
+	const workspace = $derived(data.workspace);
+	const activeTab = $derived(workspace?.tab ?? 'timecard');
+	const weekParam = (start: string) =>
+		`?view=timecard&week=${start}`;
 	const prevWeekHref = $derived(
 		weekly
-			? `?week=${new Date(new Date(`${weekly.serviceWeekStart}T00:00:00Z`).getTime() - 7 * 86_400_000)
-					.toISOString()
-					.slice(0, 10)}`
-			: '?'
+			? weekParam(
+					new Date(new Date(`${weekly.serviceWeekStart}T00:00:00Z`).getTime() - 7 * 86_400_000)
+						.toISOString()
+						.slice(0, 10)
+				)
+			: '?view=timecard'
 	);
 	const nextWeekHref = $derived(
 		weekly
-			? `?week=${new Date(new Date(`${weekly.serviceWeekStart}T00:00:00Z`).getTime() + 7 * 86_400_000)
-					.toISOString()
-					.slice(0, 10)}`
-			: '?'
+			? weekParam(
+					new Date(new Date(`${weekly.serviceWeekStart}T00:00:00Z`).getTime() + 7 * 86_400_000)
+						.toISOString()
+						.slice(0, 10)
+				)
+			: '?view=timecard'
 	);
-	const currentWeekHref = $derived('?');
+	const currentWeekHref = $derived('?view=timecard');
 
 	function bar(cents: number, peak: number): number {
 		if (cents <= 0) return 0;
@@ -50,6 +58,7 @@
 	let amazonChecked = $state(false);
 	let unpaidLunch = $state(false);
 	let seededDefaults = $state(false);
+	let expandedDay = $state('');
 
 	/** A new Sunday entry starts with Amazon delivery checked. Any other day starts clear. */
 	function sundayDefault(date: string): boolean {
@@ -79,7 +88,7 @@
 				<input type="hidden" name="csrf" value={data.csrf ?? ''} />
 				<button type="submit">Log out</button>
 			</form>
-			<p class="kicker">// CARRIER PAYROLL</p>
+			<p class="kicker">// CARRIERCYCLE</p>
 			<h1>Operational dashboard</h1>
 		</header>
 
@@ -93,12 +102,139 @@
 			{#if data.notice}
 				<p class="form-status-ok no-print" role="status">{data.notice}</p>
 			{/if}
+			<nav class="view-tabs no-print" aria-label="Carrier workspace">
+				<a
+					href="?view=schedule"
+					class:active={activeTab === 'schedule'}
+					aria-current={activeTab === 'schedule' ? 'page' : undefined}>Schedule</a
+				>
+				<a
+					href="?view=timecard"
+					class:active={activeTab === 'timecard'}
+					aria-current={activeTab === 'timecard' ? 'page' : undefined}>Timecard</a
+				>
+				<a
+					href="?view=earnings"
+					class:active={activeTab === 'earnings'}
+					aria-current={activeTab === 'earnings' ? 'page' : undefined}>Earnings</a
+				>
+			</nav>
+
+			{#if workspace && activeTab === 'schedule'}
+				<section class="panel compact-dashboard" aria-label="Schedule calendar">
+					<div class="compact-head">
+						<div>
+							<p class="kicker">SCHEDULE // {workspace.scheduleMode}</p>
+							<h1>{workspace.monthLabel}</h1>
+						</div>
+						<nav class="week-nav" aria-label="Month navigation">
+							<a
+								href={`?view=schedule&month=${String(workspace.prevMonth.year)}-${String(workspace.prevMonth.month).padStart(2, '0')}`}
+								>Prev</a
+							>
+							<a href={`?view=schedule&month=${workspace.today.slice(0, 7)}&day=${workspace.today}`}
+								>Today</a
+							>
+							<a
+								href={`?view=schedule&month=${String(workspace.nextMonth.year)}-${String(workspace.nextMonth.month).padStart(2, '0')}`}
+								>Next</a
+							>
+						</nav>
+					</div>
+					{#if workspace.reminders.length > 0}
+						<ul class="reminder-list">
+							{#each workspace.reminders as reminder (reminder.requestId + reminder.kind)}
+								<li>{reminder.message}</li>
+							{/each}
+						</ul>
+					{/if}
+					<div class="cal-grid" role="grid" aria-label={workspace.monthLabel}>
+						{#each ['Sa', 'Su', 'Mo', 'Tu', 'We', 'Th', 'Fr'] as dow (dow)}
+							<span class="cal-dow">{dow}</span>
+						{/each}
+						{#each workspace.cells as cell (cell.date)}
+							<a
+								class="cal-cell"
+								class:out={!cell.inMonth}
+								class:today={cell.isToday}
+								class:nsd={cell.scheduled === 'scheduled-off'}
+								class:work={cell.scheduled === 'scheduled-work'}
+								class:selected={workspace.selected?.date === cell.date}
+								href={`?view=schedule&month=${workspace.year}-${String(workspace.month).padStart(2, '0')}&day=${cell.date}`}
+							>
+								<span class="cal-num">{cell.date.slice(8)}</span>
+								<span class="cal-marks">
+									{#if cell.holiday}H{/if}{#if cell.payday}P{/if}
+									{#if cell.workedHours}{cell.workedHours}{/if}
+								</span>
+								<span class="cal-assign">{cell.assignmentLabel.slice(0, 1)}</span>
+							</a>
+						{/each}
+					</div>
+					{#if workspace.selected}
+						<div class="day-detail schedule-detail">
+							<p class="meta">{workspace.selected.date}</p>
+							<dl class="day-facts">
+								<div>
+									<dt>Scheduled</dt>
+									<dd>{workspace.selected.scheduled}</dd>
+								</div>
+								<div>
+									<dt>Attendance</dt>
+									<dd>{workspace.selected.attendance}</dd>
+								</div>
+								<div>
+									<dt>Assignment</dt>
+									<dd>{workspace.selected.assignmentLabel}</dd>
+								</div>
+								<div>
+									<dt>Hours</dt>
+									<dd>{workspace.selected.workedHours ?? '—'}</dd>
+								</div>
+							</dl>
+							{#if data.canWriteCycle}
+								<form method="POST" action="?/saveScheduleDay" class="inline-forms">
+									<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+									<input type="hidden" name="date" value={workspace.selected.date} />
+									<button type="submit" name="scheduled" value="scheduled-work">Mark work</button>
+									<button type="submit" name="scheduled" value="scheduled-off">Mark NSD</button>
+								</form>
+								<form method="POST" action="?/saveAttendance" class="inline-forms">
+									<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+									<input type="hidden" name="date" value={workspace.selected.date} />
+									<button type="submit" name="attendance" value="confirmed-off">Day off</button>
+									<button type="submit" name="attendance" value="worked">Worked</button>
+									<button type="submit" name="attendance" value="unknown">Clear</button>
+								</form>
+							{/if}
+							{#if data.canWriteEntries}
+								<p class="meta">
+									<a href={`?view=timecard&day=${workspace.selected.date}`}>Enter tour rings →</a>
+								</p>
+							{/if}
+							{#if form?.cycleError}
+								<p class="form-status-error" role="alert">{form.cycleError}</p>
+							{/if}
+						</div>
+					{/if}
+				</section>
+			{/if}
+
+			{#if activeTab === 'timecard'}
 			<section class="panel compact-dashboard" id="weekly-timecard" aria-label="Weekly dashboard">
 				<div class="compact-head">
 					<div>
 						<p class="kicker">VIRTUAL TIMECARD</p>
 						<h1>Pay period {weekly?.payPeriodNumber} // week {weekly?.payPeriodWeek}</h1>
 						<p class="meta">Sat {weekly?.serviceWeekStart} – Fri {weekly?.serviceWeekEnd}</p>
+						{#if workspace}
+							<p class="meta">
+								Assignment:
+								{workspace.assignmentForWeek.find((row) => row.date === workspace.today)?.label ??
+									workspace.assignmentForWeek[0]?.label ??
+									'—'}
+							</p>
+						{/if}
 					</div>
 					<nav class="week-nav no-print" aria-label="Service week navigation">
 						<a href={prevWeekHref}>Prev</a>
@@ -108,11 +244,11 @@
 				</div>
 				<dl class="stats compact-stats">
 					<div>
-						<dt>Weekly hours</dt>
+						<dt>{weekly?.partialTotals ? 'Partial hours' : 'Weekly hours'}</dt>
 						<dd>{weekly?.weekHours ?? 'Incomplete'}</dd>
 					</div>
 					<div>
-						<dt>Weekly gross</dt>
+						<dt>{weekly?.partialTotals ? 'Partial gross' : 'Weekly gross'}</dt>
 						<dd>{weekly?.weekGross ?? 'Incomplete'}</dd>
 					</div>
 					<div>
@@ -124,6 +260,9 @@
 						<dd>{view.annual ?? 'Needs a finished week'}</dd>
 					</div>
 				</dl>
+				{#if weekly?.partialNote}
+					<p class="partial-note" role="status">{weekly.partialNote}</p>
+				{/if}
 				<div class="threshold no-print">
 					<div class="threshold-bar" role="img" aria-label="Weekly threshold progress with 40, 56 and 60 hour markers">
 						<span class="fill" style={`width:${thresholdWidth(weekly?.thresholds.progressUnits ?? 0)}`}></span>
@@ -156,14 +295,140 @@
 					</thead>
 					<tbody>
 						{#each weekly?.days ?? [] as day (day.date)}
-							<tr>
-								<td>{day.label}</td>
-								<td>{day.start ?? '—'}</td>
-								<td>{day.end ?? '—'}</td>
-								<td>{day.workedHours ?? '—'}</td>
-								<td>{day.cumulativeHours ?? '—'}</td>
-								<td>{day.gross ?? '—'}</td>
+							<tr class="day-summary">
+								<td>
+									<button
+										type="button"
+										class="day-toggle"
+										aria-expanded={expandedDay === day.date}
+										aria-controls={`day-detail-${day.date}`}
+										onclick={() =>
+											(expandedDay = expandedDay === day.date ? '' : day.date)}
+									>
+										{day.label}
+										{#if day.warning}
+											<span class="warn-chip" title={day.warningDetail ?? day.warning}
+												>!</span
+											>
+										{/if}
+									</button>
+								</td>
+								<td>{day.start ?? (day.warning ? '·' : '—')}</td>
+								<td>{day.end ?? (day.warning ? '·' : '—')}</td>
+								<td>{day.workedHours ?? (day.warning ? '·' : '—')}</td>
+								<td>{day.cumulativeHours ?? (day.warning ? '·' : '—')}</td>
+								<td>{day.gross ?? (day.warning ? '·' : '—')}</td>
 							</tr>
+							{#if expandedDay === day.date}
+								<tr class="day-detail-row" id={`day-detail-${day.date}`}>
+									<td colspan="6">
+										<div class="day-detail">
+											{#if day.warning && day.warningDetail}
+												<p class="day-warn" role="status">
+													<span class="warn-chip">!</span>
+													{day.warning}: {day.warningDetail}
+												</p>
+											{/if}
+											<dl class="day-facts">
+												<div>
+													<dt>Begin Tour</dt>
+													<dd>{day.start ?? 'Missing'}</dd>
+												</div>
+												<div>
+													<dt>End Tour</dt>
+													<dd>{day.end ?? 'Missing'}</dd>
+												</div>
+												<div>
+													<dt>Unpaid meal</dt>
+													<dd>
+														{#if day.mealHours === null}
+															—
+														{:else if day.mealHours === '0.00'}
+															None
+														{:else}
+															{day.mealHours}h
+															{#if day.lunchMinutes !== null && day.lunchMinutes !== 0}
+																<span class="meta">({day.lunchMinutes} min field)</span>
+															{/if}
+														{/if}
+													</dd>
+												</div>
+												<div>
+													<dt>Working hours</dt>
+													<dd>{day.workedHours ?? 'Incomplete'}</dd>
+												</div>
+												<div>
+													<dt>Weekly cumulative</dt>
+													<dd>{day.cumulativeHours ?? 'Incomplete'}</dd>
+												</div>
+												<div>
+													<dt>Amazon</dt>
+													<dd>{day.amazon ? 'Yes' : 'No'}</dd>
+												</div>
+											</dl>
+											{#if day.timeline.length > 0}
+												<div
+													class="day-timeline"
+													role="img"
+													aria-label="Daily paid-hour categories with 8, 10, and 12 hour markers"
+												>
+													<div class="day-timeline-track">
+														{#each day.timeline as segment (segment.kind)}
+															<span
+																class={`seg seg-${segment.kind}`}
+																style={`width:${segment.widthPercent}%`}
+																title={`${segment.label} ${segment.hours}`}
+															></span>
+														{/each}
+														<span class="day-mark mark-8" title="8.00">8</span>
+														<span class="day-mark mark-10" title="10.00">10</span>
+														<span class="day-mark mark-12" title="12.00">12</span>
+													</div>
+													<ul class="timeline-legend">
+														<li><span class="swatch seg-straight"></span> Straight</li>
+														<li><span class="swatch seg-overtime"></span> OT</li>
+														<li><span class="swatch seg-penalty"></span> Penalty</li>
+														<li><span class="swatch seg-extended"></span> Extended</li>
+													</ul>
+												</div>
+											{/if}
+											{#if day.premiums.length > 0}
+												<p class="premium-row">
+													Overlapping premiums:
+													{#each day.premiums as premium, index (premium.label)}
+														{index > 0 ? ' · ' : ''}{premium.label} {premium.hours}
+														{#if premium.gross}({premium.gross}){/if}
+													{/each}
+												</p>
+											{/if}
+											{#if day.payLines.length > 0}
+												<table class="pay-lines">
+													<thead>
+														<tr>
+															<th scope="col">Category</th>
+															<th scope="col">Hours</th>
+															<th scope="col">Rate</th>
+															<th scope="col">Gross</th>
+														</tr>
+													</thead>
+													<tbody>
+														{#each day.payLines as line (line.kind + line.rateNote)}
+															<tr>
+																<td>{line.label}</td>
+																<td>{line.hours}</td>
+																<td>{line.rateNote}</td>
+																<td>{line.gross}</td>
+															</tr>
+														{/each}
+													</tbody>
+												</table>
+											{:else if !day.complete && !day.warning}
+												<p class="meta">No calculated pay categories for this day.</p>
+											{/if}
+										</div>
+									</td>
+								</tr>
+							{/if}
 						{/each}
 					</tbody>
 				</table>
@@ -256,20 +521,20 @@
 						{#if unpaidLunch}
 							<div class="lunch-details entry-grid">
 								<div class="field">
-									<label for="entry-lunch-minutes">Lunch minutes</label>
+									<label for="entry-lunch-minutes">Unpaid meal (min or 0.01h)</label>
 									<input
 										id="entry-lunch-minutes"
 										name="lunchMinutes"
 										type="text"
-										inputmode="numeric"
-										placeholder="30"
-										maxlength="3"
+										inputmode="decimal"
+										placeholder="30 or 0.01"
+										maxlength="6"
 										autocomplete="off"
 										required
 									/>
 								</div>
 								<div class="field">
-									<label for="entry-lunch-start">Lunch start (optional)</label>
+									<label for="entry-lunch-start">OL / lunch start (optional)</label>
 									<input
 										id="entry-lunch-start"
 										name="lunchStart"
@@ -293,9 +558,11 @@
 					</form>
 				</section>
 			{/if}
+			{/if}
 
-			<details class="panel no-print">
-				<summary>Expanded payroll details and history</summary>
+			{#if activeTab === 'earnings'}
+			<section class="panel compact-dashboard no-print" aria-label="Earnings">
+				<p class="kicker">EARNINGS</p>
 			{#if view.annual === null}
 				<p class="notice" role="status">
 					No finished service week is documented yet. The current week is not annualized on its own.
@@ -693,7 +960,8 @@
 					</table>
 				{/if}
 			</section>
-			</details>
+			</section>
+			{/if}
 		{/if}
 	{:else}
 		<header class="intro">
@@ -1002,6 +1270,112 @@
 		font-size: var(--font-size-sm);
 	}
 
+	.view-tabs {
+		display: flex;
+		gap: 0.75rem;
+		margin-top: var(--space-md);
+		font-family: var(--font-family-ocr);
+		font-size: var(--font-size-xs);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	.view-tabs a {
+		border-bottom: 1px solid transparent;
+		padding-block-end: 0.15rem;
+		color: var(--text-secondary);
+		text-decoration: none;
+	}
+
+	.view-tabs a.active,
+	.view-tabs a[aria-current='page'] {
+		border-color: var(--neon);
+		color: var(--neon);
+	}
+
+	.cal-grid {
+		display: grid;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		gap: 1px;
+		margin-top: var(--space-sm);
+		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
+		background: color-mix(in oklab, var(--border) 30%, transparent);
+	}
+
+	.cal-dow,
+	.cal-cell {
+		background: var(--panel);
+		padding: 0.25rem;
+		min-block-size: 3.1rem;
+		font-size: var(--font-size-xs);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.cal-dow {
+		min-block-size: auto;
+		text-align: center;
+		font-family: var(--font-family-ocr);
+		color: var(--text-label);
+	}
+
+	.cal-cell {
+		display: grid;
+		grid-template-rows: auto 1fr auto;
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.cal-cell.out {
+		opacity: 0.4;
+	}
+
+	.cal-cell.today {
+		outline: 1px solid var(--neon);
+		outline-offset: -1px;
+	}
+
+	.cal-cell.nsd {
+		background: color-mix(in oklab, var(--panel) 70%, #334);
+	}
+
+	.cal-cell.selected {
+		outline: 1px solid var(--text);
+		outline-offset: -1px;
+	}
+
+	.cal-num {
+		font-family: var(--font-family-ocr);
+	}
+
+	.cal-marks,
+	.cal-assign {
+		font-size: 0.6rem;
+		color: var(--text-secondary);
+	}
+
+	.reminder-list {
+		margin: 0.4rem 0 0;
+		padding-inline-start: 1rem;
+		font-size: var(--font-size-xs);
+		color: var(--text-secondary);
+	}
+
+	.inline-forms {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin-top: 0.45rem;
+	}
+
+	.inline-forms button {
+		margin-top: 0;
+		padding: 0.35rem 0.55rem;
+	}
+
+	.schedule-detail {
+		margin-top: var(--space-sm);
+	}
+
 	.compact-dashboard {
 		margin-top: var(--space-md);
 		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
@@ -1074,6 +1448,188 @@
 	.week-table {
 		margin-top: var(--space-sm);
 		font-size: var(--font-size-xs);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.partial-note {
+		margin: 0.35rem 0 0;
+		color: var(--danger, #f0a000);
+		font-family: var(--font-family-ocr);
+		font-size: var(--font-size-xs);
+	}
+
+	.day-toggle {
+		margin: 0;
+		border: 0;
+		padding: 0;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: none;
+		cursor: pointer;
+		text-align: start;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+
+	.day-toggle:hover,
+	.day-toggle:focus-visible {
+		color: var(--neon);
+		outline: none;
+	}
+
+	.warn-chip {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-inline-size: 0.95rem;
+		block-size: 0.95rem;
+		border: 1px solid var(--danger, #f0a000);
+		color: var(--danger, #f0a000);
+		font-family: var(--font-family-ocr);
+		font-size: 0.65rem;
+		line-height: 1;
+	}
+
+	.day-detail-row td {
+		padding: 0.35rem 0.25rem 0.55rem;
+		border-top: 0;
+	}
+
+	.day-detail {
+		border: 1px solid color-mix(in oklab, var(--border) 28%, transparent);
+		padding: 0.5rem;
+		background: color-mix(in oklab, var(--panel) 80%, transparent);
+	}
+
+	.day-warn {
+		margin: 0 0 0.45rem;
+		color: var(--danger, #f0a000);
+		font-size: var(--font-size-xs);
+	}
+
+	.day-facts {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.35rem 0.75rem;
+		margin: 0;
+	}
+
+	@media (min-width: 40rem) {
+		.day-facts {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+
+	.day-facts dt {
+		margin: 0;
+		color: var(--text-label);
+		font-family: var(--font-family-ocr);
+		font-size: 0.6rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+
+	.day-facts dd {
+		margin: 0;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.day-timeline {
+		margin-top: 0.55rem;
+	}
+
+	.day-timeline-track {
+		position: relative;
+		display: flex;
+		height: 0.85rem;
+		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
+		overflow: hidden;
+	}
+
+	.seg {
+		display: block;
+		height: 100%;
+		min-width: 2px;
+	}
+
+	.seg-straight {
+		background: #2f9e44;
+	}
+
+	.seg-overtime {
+		background: #e6a817;
+	}
+
+	.seg-penalty {
+		background: #d64545;
+	}
+
+	.seg-extended {
+		background: #8b5cf6;
+	}
+
+	.day-mark {
+		position: absolute;
+		top: -0.95rem;
+		font-family: var(--font-family-ocr);
+		font-size: 0.55rem;
+		color: var(--text-secondary);
+		transform: translateX(-50%);
+	}
+
+	.mark-8 {
+		left: calc((8 / 12) * 100%);
+	}
+
+	.mark-10 {
+		left: calc((10 / 12) * 100%);
+	}
+
+	.mark-12 {
+		left: 100%;
+	}
+
+	.timeline-legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.55rem;
+		margin: 0.35rem 0 0;
+		padding: 0;
+		list-style: none;
+		font-family: var(--font-family-ocr);
+		font-size: 0.6rem;
+		color: var(--text-secondary);
+	}
+
+	.swatch {
+		display: inline-block;
+		inline-size: 0.55rem;
+		block-size: 0.55rem;
+		margin-inline-end: 0.2rem;
+		vertical-align: middle;
+	}
+
+	.premium-row {
+		margin: 0.4rem 0 0;
+		font-size: var(--font-size-xs);
+		color: var(--text-secondary);
+	}
+
+	.pay-lines {
+		width: 100%;
+		margin-top: 0.45rem;
+		font-size: var(--font-size-xs);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.pay-lines th,
+	.pay-lines td {
+		padding: 0.2rem 0.3rem;
+		text-align: start;
+		border-bottom: 1px solid color-mix(in oklab, var(--border) 20%, transparent);
 	}
 
 	.compact-totals {
@@ -1084,13 +1640,6 @@
 		font-size: var(--font-size-xs);
 		color: var(--text-secondary);
 		margin-top: var(--space-sm);
-	}
-
-	details > summary {
-		cursor: pointer;
-		font-family: var(--font-family-ocr);
-		font-size: var(--font-size-sm);
-		color: var(--text);
 	}
 
 	.sr-only {

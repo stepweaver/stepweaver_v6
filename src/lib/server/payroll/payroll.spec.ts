@@ -4,7 +4,14 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { JOURNAL_PROPERTY_NAMES } from '$lib/server/journal/normalize';
 import type { NotionFetcher } from '$lib/server/writing/notion';
-import { formatClock, parseClock, unitsFromMinutes, uspsPayPeriod } from './clock';
+import {
+	formatClock,
+	mealUnitsFromLunchMinutes,
+	parseClock,
+	parseLunchLengthInput,
+	unitsFromMinutes,
+	uspsPayPeriod
+} from './clock';
 import { parseTourEntryForm } from './entry-write';
 import { fixturePayrollRecords, PAYROLL_FIXTURE_TODAY } from './fixture';
 import { loadPayroll, PAYROLL_HISTORY_KV_KEY } from './load';
@@ -14,7 +21,7 @@ import { CARRIER_PAY_RULES, parseRateTable, premiumCents, roundDiv } from './par
 import { parseOfficialPayroll, summarizeOfficial } from './history';
 import { dollarsToCents, parsePayRatePages } from './rates';
 import { settleTimeline, type TimelineRecord } from './earnings';
-import { formatUnits, presentProjection } from './present';
+import { formatCents, formatUnits, presentProjection } from './present';
 import { projectEarnings } from './project';
 import { measureShift } from './shift';
 
@@ -122,6 +129,106 @@ describe('USPS decimal clock rings', () => {
 	});
 });
 
+describe('hundredth-hour unpaid meals', () => {
+	const rule = CARRIER_PAY_RULES[1];
+
+	it('maps LiteBlue hour fractions and fractional minutes to meal units', () => {
+		expect(mealUnitsFromLunchMinutes(0.01)).toBe(1);
+		expect(mealUnitsFromLunchMinutes(0.5)).toBe(50);
+		expect(mealUnitsFromLunchMinutes(30)).toBe(50);
+		expect(mealUnitsFromLunchMinutes(0)).toBe(0);
+		expect(parseLunchLengthInput('0.6')).toBe(0.01);
+		expect(parseLunchLengthInput('0.01')).toBe(0.01);
+		expect(parseLunchLengthInput('30')).toBe(30);
+	});
+
+	it('measures BT 09.83 ET 19.81 meal 0.01h as 9.97 working hours', () => {
+		const measured = measureShift(
+			{ date: '2026-03-10', start: '09.83', end: '19.81', lunchMinutes: 0.01, lunchStart: null },
+			rule
+		);
+		// Paid length is known; night placement may stay unknown without OL/IL.
+		expect(measured.paidUnits).toBe(997);
+		expect(formatUnits(measured.paidUnits ?? 0)).toBe('9.97');
+		const pinned = measureShift(
+			{
+				date: '2026-03-10',
+				start: '09.83',
+				end: '19.81',
+				lunchMinutes: 0.01,
+				lunchStart: '12.00'
+			},
+			rule
+		);
+		expect(pinned.status).toBe('complete');
+		expect(pinned.paidUnits).toBe(997);
+	});
+
+	it('measures BT 08.01 ET 16.89 meal 0.01h as 8.87 working hours', () => {
+		const measured = measureShift(
+			{ date: '2026-03-11', start: '08.01', end: '16.89', lunchMinutes: 0.01, lunchStart: null },
+			rule
+		);
+		expect(measured.status).toBe('complete');
+		expect(measured.paidUnits).toBe(887);
+		expect(formatUnits(measured.paidUnits ?? 0)).toBe('8.87');
+	});
+
+	it('measures BT 10.03 ET 16.18 with no unpaid meal as 6.15 working hours', () => {
+		const measured = measureShift(
+			{ date: '2026-03-12', start: '10.03', end: '16.18', lunchMinutes: 0, lunchStart: null },
+			rule
+		);
+		expect(measured.status).toBe('complete');
+		expect(measured.paidUnits).toBe(615);
+		expect(formatUnits(measured.paidUnits ?? 0)).toBe('6.15');
+	});
+
+	it('measures BT 10.02 ET 15.71 with no unpaid meal as 5.69 working hours', () => {
+		const measured = measureShift(
+			{ date: '2026-03-13', start: '10.02', end: '15.71', lunchMinutes: 0, lunchStart: null },
+			rule
+		);
+		expect(measured.status).toBe('complete');
+		expect(measured.paidUnits).toBe(569);
+		expect(formatUnits(measured.paidUnits ?? 0)).toBe('5.69');
+	});
+
+	it('accepts OL and IL decimal rings for meal placement', () => {
+		const measured = measureShift(
+			{
+				date: '2026-03-10',
+				start: '09.83',
+				end: '19.81',
+				lunchMinutes: 0.01,
+				lunchStart: null,
+				outLunch: '12.00',
+				inLunch: '12.01'
+			},
+			rule
+		);
+		expect(measured.status).toBe('complete');
+		expect(measured.paidUnits).toBe(997);
+	});
+
+	it('never invents a 30-minute lunch when unpaid meal is zero', () => {
+		const measured = measureShift(
+			{ date: '2026-03-12', start: '10.03', end: '16.18', lunchMinutes: 0, lunchStart: null },
+			rule
+		);
+		expect(measured.paidUnits).toBe(615);
+	});
+
+	it('keeps legacy HH:mm tours with whole-minute lunches', () => {
+		const measured = measureShift(
+			{ date: '2026-10-07', start: '08:00', end: '16:30', lunchMinutes: 30, lunchStart: null },
+			rule
+		);
+		expect(measured.status).toBe('complete');
+		expect(measured.paidUnits).toBe(800);
+	});
+});
+
 describe('tour entry form', () => {
 	const base = {
 		date: '2026-11-29',
@@ -172,6 +279,31 @@ describe('tour entry form', () => {
 		expect(parseTourEntryForm({ ...base, unpaidLunch: 'yes', lunchMinutes: '' }).ok).toBe(false);
 	});
 
+	it('accepts a LiteBlue 0.01-hour meal and fractional 0.6 minutes', () => {
+		const hours = parseTourEntryForm({
+			...base,
+			date: '2026-03-10',
+			beginTour: '09.83',
+			endTour: '19.81',
+			unpaidLunch: 'yes',
+			lunchMinutes: '0.01'
+		});
+		expect(hours.ok).toBe(true);
+		if (!hours.ok) return;
+		expect(hours.draft.lunchMinutes).toBe(0.01);
+		const fractional = parseTourEntryForm({
+			...base,
+			date: '2026-03-10',
+			beginTour: '09.83',
+			endTour: '19.81',
+			unpaidLunch: 'yes',
+			lunchMinutes: '0.6'
+		});
+		expect(fractional.ok).toBe(true);
+		if (!fractional.ok) return;
+		expect(fractional.draft.lunchMinutes).toBe(0.01);
+	});
+
 	it('rejects a bad date or ring', () => {
 		expect(parseTourEntryForm({ ...base, date: '2026-02-31' }).ok).toBe(false);
 		expect(parseTourEntryForm({ ...base, beginTour: '25.00' }).ok).toBe(false);
@@ -208,6 +340,84 @@ describe('virtual timecard presentation', () => {
 		const presented = presentProjection(projection, '2026-12-06');
 		expect(presented.weeklyDashboard.payPeriodNumber).toBe(26);
 		expect(presented.weeklyDashboard.payPeriodWeek).toBe(2);
+	});
+
+	it('accumulates biweekly gross from both service weeks including the current week', () => {
+		const week1 = worked('2026-11-28', '08.00', '16.00');
+		const week2 = worked('2026-12-05', '08.00', '16.00');
+		const projection = projectEarnings([week1, week2], '2026-12-05', SCHEDULE);
+		const presented = presentProjection(projection, '2026-12-05', [week1, week2]);
+		expect(presented.weeklyDashboard.payPeriodNumber).toBe(26);
+		expect(presented.weeklyDashboard.payPeriodWeek).toBe(2);
+		expect(presented.weeklyDashboard.payPeriodGross).not.toBeNull();
+		const week1View = presentProjection(projection, '2026-11-28', [week1, week2]);
+		expect(week1View.weeklyDashboard.payPeriodGross).toBe(presented.weeklyDashboard.payPeriodGross);
+		const settled = projection.settledWeeks.filter(
+			(week) => week.weekStart === '2026-11-28' || week.weekStart === '2026-12-05'
+		);
+		const expected = settled.reduce((sum, week) => sum + (week.grossCents ?? 0), 0);
+		expect(presented.weeklyDashboard.payPeriodGross).toBe(formatCents(expected));
+	});
+
+	it('exposes expandable day categories that reconcile with the weekly total', () => {
+		const records = [
+			worked('2026-10-07', '08.00', '17.00', 0),
+			worked('2026-10-08', '08.00', '16.00', 0)
+		];
+		const projection = projectEarnings(records, '2026-10-10', SCHEDULE);
+		const presented = presentProjection(projection, '2026-10-07', records);
+		const week = projection.settledWeeks.find((row) => row.weekStart === '2026-10-03');
+		expect(week).toBeTruthy();
+		const dayCats = { straight: 0, overtime: 0, penalty: 0, extended: 0 };
+		for (const day of week!.days) {
+			dayCats.straight += day.categories.straight;
+			dayCats.overtime += day.categories.overtime;
+			dayCats.penalty += day.categories.penalty;
+			dayCats.extended += day.categories.extended;
+		}
+		expect(dayCats.straight).toBe(week!.categories.straight);
+		expect(dayCats.overtime).toBe(week!.categories.overtime);
+		expect(dayCats.penalty).toBe(week!.categories.penalty);
+		expect(dayCats.extended).toBe(week!.categories.extended);
+		const longDay = presented.weeklyDashboard.days.find((day) => day.date === '2026-10-07');
+		expect(longDay?.complete).toBe(true);
+		expect(longDay?.workedHours).toBe('9.00');
+		expect(longDay?.timeline.some((seg) => seg.kind === 'overtime')).toBe(true);
+		expect(longDay?.payLines.some((line) => line.kind === 'overtime')).toBe(true);
+		expect(longDay?.gross).not.toBeNull();
+	});
+
+	it('shows a warning instead of a silent dash for incomplete tours', () => {
+		const records = [worked('2026-10-07', '08.00', null, 0)];
+		const projection = projectEarnings(records, '2026-10-10', SCHEDULE);
+		const presented = presentProjection(projection, '2026-10-07', records);
+		const day = presented.weeklyDashboard.days.find((row) => row.date === '2026-10-07');
+		expect(day?.complete).toBe(false);
+		expect(day?.warning).toBe('Missing ET');
+		expect(day?.warningDetail).toMatch(/End Tour/i);
+		expect(presented.weeklyDashboard.partialTotals).toBe(false);
+	});
+
+	it('labels weekly totals as partial when incomplete shifts are excluded', () => {
+		const records = [
+			worked('2026-10-07', '08.00', '16.00', 0),
+			worked('2026-10-08', '08.00', null, 0)
+		];
+		const projection = projectEarnings(records, '2026-10-10', SCHEDULE);
+		const presented = presentProjection(projection, '2026-10-07', records);
+		expect(presented.weeklyDashboard.partialTotals).toBe(true);
+		expect(presented.weeklyDashboard.partialNote).toMatch(/Partial total/i);
+		expect(presented.weeklyDashboard.weekHours).toBe('8.00');
+	});
+
+	it('presents a 0.01-hour meal from fractional 0.6 lunch minutes', () => {
+		const records = [worked('2026-03-10', '09.83', '19.81', 0.01, '12.00')];
+		const projection = projectEarnings(records, '2026-03-14', SCHEDULE);
+		const presented = presentProjection(projection, '2026-03-10', records);
+		const day = presented.weeklyDashboard.days.find((row) => row.date === '2026-03-10');
+		expect(day?.mealHours).toBe('0.01');
+		expect(day?.workedHours).toBe('9.97');
+		expect(day?.complete).toBe(true);
 	});
 });
 
@@ -660,7 +870,8 @@ describe('notion payroll reader', () => {
 		);
 		expect(page.includes('$lib/server/payroll')).toBe(false);
 		expect(page.includes('Hours Worked')).toBe(false);
-		expect(page.includes('Expanded payroll details and history')).toBe(true);
+		expect(page.includes('?view=earnings')).toBe(true);
+		expect(page.includes('day-timeline')).toBe(true);
 		expect(page.includes('autocomplete="current-password"')).toBe(true);
 		expect(page.includes('?/login')).toBe(true);
 		expect(page.includes('method="POST"')).toBe(true);

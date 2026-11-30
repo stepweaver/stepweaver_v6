@@ -87,3 +87,18 @@ export function payrollRequestFromPlatform(platform: App.Platform | undefined) {
 		historyStore: historyKv ? { get: (key: string) => historyKv.get(key) } : undefined
 	};
 }
+
+/** Private CarrierCycle schedule / hold-down state. Shares PAYROLL_HISTORY_KV. */
+export function carrierCycleRequestFromPlatform(platform: App.Platform | undefined) {
+	const historyKv = platform?.env?.PAYROLL_HISTORY_KV;
+	return {
+		source: readServerEnv(platform, 'JOURNAL_SOURCE'),
+		stateFile: readServerEnv(platform, 'CARRIER_CYCLE_STATE_FILE'),
+		store: historyKv
+			? {
+					get: (key: string) => historyKv.get(key),
+					put: (key: string, value: string) => historyKv.put(key, value)
+				}
+			: undefined
+	};
+}

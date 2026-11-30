@@ -1,6 +1,20 @@
 import { dev } from '$app/environment';
 import { fail, redirect, type Actions, type RequestEvent } from '@sveltejs/kit';
-import { payrollRequestFromPlatform, readServerEnv } from '$lib/server/env';
+import {
+	carrierCycleRequestFromPlatform,
+	payrollRequestFromPlatform,
+	readServerEnv
+} from '$lib/server/env';
+import {
+	applyAttendanceDay,
+	applyHoldDownCreate,
+	applyHoldDownStatus,
+	applyScheduleDay,
+	applyScheduleMode,
+	applyTerminology
+} from '$lib/server/carrier/actions';
+import { loadCarrierCycleState, saveCarrierCycleState } from '$lib/server/carrier/storage';
+import { presentCarrierWorkspace, type WorkspaceTab } from '$lib/carrier/workspace';
 import {
 	csrfAccepted,
 	issueSignedToken,
@@ -35,7 +49,13 @@ type GateForm = {
 	loginError: string;
 	rateError: string;
 	entryError: string;
+	cycleError: string;
 };
+
+function workspaceTab(value: string | null): WorkspaceTab {
+	if (value === 'schedule' || value === 'timecard' || value === 'earnings') return value;
+	return 'timecard';
+}
 
 function nowSeconds(): number {
 	return Math.floor(Date.now() / 1000);
@@ -81,8 +101,25 @@ function rejected(status: number, patch: Partial<GateForm>) {
 	return fail(status, {
 		loginError: patch.loginError ?? '',
 		rateError: patch.rateError ?? '',
-		entryError: patch.entryError ?? ''
+		entryError: patch.entryError ?? '',
+		cycleError: patch.cycleError ?? ''
 	});
+}
+
+function returnTo(event: RequestEvent, path = '/payroll'): never {
+	event.setHeaders(PRIVATE_HEADERS);
+	redirect(303, path);
+}
+
+async function requireOpenGate(event: RequestEvent) {
+	const { accessKey, sessionSecret } = secrets(event);
+	const gate = await resolvePayrollGate({
+		accessKey,
+		sessionSecret,
+		sessionCookie: event.cookies.get(PAYROLL_SESSION_COOKIE),
+		nowSeconds: nowSeconds()
+	});
+	return { gate, sessionSecret, accessKey };
 }
 
 export const load: PageServerLoad = async (event) => {
@@ -108,14 +145,20 @@ export const load: PageServerLoad = async (event) => {
 			gate,
 			csrf,
 			payroll: null,
+			workspace: null,
 			canWriteRates: false,
 			canWriteEntries: false,
+			canWriteCycle: false,
 			entryDefaults: null,
 			notice: null
 		};
 	}
 	const request = payrollRequestFromPlatform(event.platform);
+	const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
 	const selectedWeekStart = event.url.searchParams.get('week')?.trim() || undefined;
+	const tab = workspaceTab(event.url.searchParams.get('view'));
+	const month = event.url.searchParams.get('month')?.trim() || undefined;
+	const selectedDate = event.url.searchParams.get('day')?.trim() || undefined;
 	const payroll = await loadPayroll({
 		...request,
 		devMode: dev,
@@ -123,12 +166,35 @@ export const load: PageServerLoad = async (event) => {
 		selectedWeekStart
 	});
 	const today = localCalendarDay(new Date());
+	const cycleState = await loadCarrierCycleState({
+		...cycleRequest,
+		devMode: dev,
+		authorized: true,
+		allowFixture: dev
+	});
+	const timecardDays =
+		payroll.status === 'ok' || payroll.status === 'empty'
+			? payroll.view.weeklyDashboard.days.map((day) => ({
+					date: day.date,
+					workedHours: day.workedHours
+				}))
+			: [];
+	const workspace = presentCarrierWorkspace({
+		state: cycleState,
+		today,
+		tab,
+		month,
+		selectedDate,
+		timecardDays
+	});
 	return {
 		gate,
 		csrf,
 		payroll,
+		workspace,
 		canWriteRates: Boolean(request.apiKey && request.payRatesDatabaseId),
 		canWriteEntries: Boolean(request.apiKey && request.databaseId),
+		canWriteCycle: Boolean(cycleRequest.store || (dev && cycleRequest.stateFile)),
 		entryDefaults: { date: today, amazon: amazonDeliveryForNewEntry(today, undefined) },
 		notice
 	};
@@ -276,7 +342,7 @@ export const actions: Actions = {
 				beginTour: textField(form, 'beginTour', 8) ?? '',
 				endTour: textField(form, 'endTour', 8) ?? '',
 				unpaidLunch: textField(form, 'unpaidLunch', 3) ?? 'no',
-				lunchMinutes: textField(form, 'lunchMinutes', 4) ?? '',
+				lunchMinutes: textField(form, 'lunchMinutes', 6) ?? '',
 				lunchStart: textField(form, 'lunchStart', 8) ?? '',
 				amazon,
 				miles: textField(form, 'miles', 8) ?? ''
@@ -287,5 +353,190 @@ export const actions: Actions = {
 		event.setHeaders(PRIVATE_HEADERS);
 		const week = textField(form, 'week', 10)?.trim() ?? '';
 		redirect(303, /^\d{4}-\d{2}-\d{2}$/.test(week) ? `/payroll?week=${week}` : '/payroll');
+	},
+	saveScheduleDay: async (event) => {
+		const { gate, sessionSecret } = await requireOpenGate(event);
+		if (gate !== 'open') returnTo(event);
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
+		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
+		const state = await loadCarrierCycleState({
+			...cycleRequest,
+			devMode: dev,
+			authorized: true
+		});
+		const next = applyScheduleDay(state, {
+			date: textField(form, 'date', 10) ?? '',
+			scheduled: textField(form, 'scheduled', 20) ?? ''
+		});
+		if ('error' in next) return rejected(400, { cycleError: next.error });
+		const saved = await saveCarrierCycleState(
+			{ ...cycleRequest, devMode: dev, authorized: true },
+			next
+		);
+		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		const day = textField(form, 'date', 10) ?? '';
+		const month = day.slice(0, 7);
+		returnTo(event, `/payroll?view=schedule&month=${month}&day=${day}`);
+	},
+	saveAttendance: async (event) => {
+		const { gate, sessionSecret } = await requireOpenGate(event);
+		if (gate !== 'open') returnTo(event);
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
+		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
+		const state = await loadCarrierCycleState({
+			...cycleRequest,
+			devMode: dev,
+			authorized: true
+		});
+		const next = applyAttendanceDay(state, {
+			date: textField(form, 'date', 10) ?? '',
+			attendance: textField(form, 'attendance', 20) ?? ''
+		});
+		if ('error' in next) return rejected(400, { cycleError: next.error });
+		const saved = await saveCarrierCycleState(
+			{ ...cycleRequest, devMode: dev, authorized: true },
+			next
+		);
+		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		const day = textField(form, 'date', 10) ?? '';
+		returnTo(event, `/payroll?view=schedule&month=${day.slice(0, 7)}&day=${day}`);
+	},
+	saveScheduleMode: async (event) => {
+		const { gate, sessionSecret } = await requireOpenGate(event);
+		if (gate !== 'open') returnTo(event);
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
+		const mode = textField(form, 'mode', 12) ?? '';
+		if (mode !== 'variable' && mode !== 'fixed' && mode !== 'rotating') {
+			return rejected(400, { cycleError: 'Schedule mode is not recognized.' });
+		}
+		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
+		const state = await loadCarrierCycleState({
+			...cycleRequest,
+			devMode: dev,
+			authorized: true
+		});
+		const next = applyScheduleMode(state, mode, {
+			weeklyDaysOff: textField(form, 'weeklyDaysOff', 32) ?? '',
+			anchorNsd: textField(form, 'anchorNsd', 10) ?? '',
+			direction: textField(form, 'direction', 10) ?? ''
+		});
+		if ('error' in next) return rejected(400, { cycleError: next.error });
+		const saved = await saveCarrierCycleState(
+			{ ...cycleRequest, devMode: dev, authorized: true },
+			next
+		);
+		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		returnTo(event, '/payroll?view=schedule');
+	},
+	saveHoldDown: async (event) => {
+		const { gate, sessionSecret } = await requireOpenGate(event);
+		if (gate !== 'open') returnTo(event);
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
+		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
+		const state = await loadCarrierCycleState({
+			...cycleRequest,
+			devMode: dev,
+			authorized: true
+		});
+		const next = applyHoldDownCreate(state, {
+			id: textField(form, 'id', 40) ?? '',
+			label: textField(form, 'label', 80) ?? '',
+			submittedOn: textField(form, 'submittedOn', 10) ?? '',
+			requestedStart: textField(form, 'requestedStart', 10) ?? '',
+			expectedEnd: textField(form, 'expectedEnd', 10) ?? '',
+			notes: textField(form, 'notes', 400) ?? ''
+		});
+		if ('error' in next) return rejected(400, { cycleError: next.error });
+		const saved = await saveCarrierCycleState(
+			{ ...cycleRequest, devMode: dev, authorized: true },
+			next
+		);
+		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		returnTo(event, '/payroll?view=schedule');
+	},
+	updateHoldDown: async (event) => {
+		const { gate, sessionSecret } = await requireOpenGate(event);
+		if (gate !== 'open') returnTo(event);
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
+		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
+		const state = await loadCarrierCycleState({
+			...cycleRequest,
+			devMode: dev,
+			authorized: true
+		});
+		const next = applyHoldDownStatus(state, {
+			id: textField(form, 'id', 40) ?? '',
+			action: textField(form, 'action', 20) ?? '',
+			confirmedStart: textField(form, 'confirmedStart', 10) ?? '',
+			confirmedEnd: textField(form, 'confirmedEnd', 10) ?? ''
+		});
+		if ('error' in next) return rejected(400, { cycleError: next.error });
+		const saved = await saveCarrierCycleState(
+			{ ...cycleRequest, devMode: dev, authorized: true },
+			next
+		);
+		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		returnTo(event, '/payroll?view=schedule');
+	},
+	saveTerminology: async (event) => {
+		const { gate, sessionSecret } = await requireOpenGate(event);
+		if (gate !== 'open') returnTo(event);
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
+		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
+		const state = await loadCarrierCycleState({
+			...cycleRequest,
+			devMode: dev,
+			authorized: true
+		});
+		const next = applyTerminology(state, textField(form, 'terminology', 12) ?? '');
+		if ('error' in next) return rejected(400, { cycleError: next.error });
+		const saved = await saveCarrierCycleState(
+			{ ...cycleRequest, devMode: dev, authorized: true },
+			next
+		);
+		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		returnTo(event, '/payroll?view=schedule');
 	}
 };

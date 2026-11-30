@@ -1,8 +1,54 @@
-import type { CategoryUnits, TimelineRecord } from './earnings';
+import type { CategoryUnits, DayPayKind, TimelineRecord } from './earnings';
 import type { EarningsProjection } from './project';
 import { addCalendarDays } from '$lib/journal/mileage';
-import { formatClock, parseClock, serviceWeekEnd, serviceWeekStart, uspsPayPeriod } from './clock';
+import {
+	formatClock,
+	mealUnitsFromLunchMinutes,
+	parseClock,
+	serviceWeekEnd,
+	serviceWeekStart,
+	uspsPayPeriod
+} from './clock';
 import { roundDiv } from './parameters';
+
+export type TimelineSegment = {
+	kind: 'straight' | 'overtime' | 'penalty' | 'extended';
+	label: string;
+	hours: string;
+	/** Percent of the 12.00-hour daily scale. */
+	widthPercent: number;
+};
+
+export type DayPayBreakdown = {
+	kind: DayPayKind;
+	label: string;
+	hours: string;
+	gross: string;
+	rateNote: string;
+};
+
+export type DashboardDay = {
+	date: string;
+	label: string;
+	start: string | null;
+	end: string | null;
+	lunchMinutes: number | null;
+	/** Meal length as hundredths of an hour, e.g. 0.01. */
+	mealHours: string | null;
+	workedHours: string | null;
+	cumulativeHours: string | null;
+	gross: string | null;
+	reasons: string[];
+	verified: boolean;
+	complete: boolean;
+	warning: string | null;
+	warningDetail: string | null;
+	amazon: boolean;
+	categories: { label: string; hours: string }[];
+	payLines: DayPayBreakdown[];
+	timeline: TimelineSegment[];
+	premiums: { label: string; hours: string; gross: string | null }[];
+};
 
 export type ChartPoint = {
 	id: string;
@@ -91,46 +137,58 @@ export type PayrollView = {
 		selectedIsCurrent: boolean;
 		weekHours: string | null;
 		weekGross: string | null;
+		/** True when weekHours/weekGross omit incomplete days. */
+		partialTotals: boolean;
+		partialNote: string | null;
 		payPeriodGross: string | null;
 		thresholds: {
 			progressUnits: number;
 			next: { label: string; remaining: string } | null;
 			decemberPenaltyExcluded: boolean;
 		};
-		days: {
-			date: string;
-			label: string;
-			start: string | null;
-			end: string | null;
-			lunchMinutes: number | null;
-			workedHours: string | null;
-			cumulativeHours: string | null;
-			gross: string | null;
-			reasons: string[];
-			verified: boolean;
-		}[];
+		days: DashboardDay[];
 		totals: { label: string; hours: string }[];
 	};
 };
 
 const REASONS: Record<string, string> = {
 	'missing-date': 'a row has no usable date',
-	'missing-start': 'a start time is blank',
-	'missing-end': 'an end time is blank',
+	'missing-start': 'Begin Tour is blank',
+	'missing-end': 'End Tour is blank',
 	'invalid-clock': 'a clock ring is not USPS decimal (10.02) or HH:mm',
 	'missing-lunch': 'lunch minutes are blank',
-	'invalid-lunch': 'lunch minutes are not a whole number',
+	'invalid-lunch': 'meal duration is not a valid hundredth-hour length',
 	'lunch-contradiction': 'a lunch start has no lunch length',
 	'lunch-longer-than-shift': 'lunch is longer than the shift',
 	'lunch-outside-shift': 'lunch falls outside the shift',
-	'lunch-timing-unknown': 'lunch timing could change a premium',
+	'lunch-timing-unknown': 'meal timing is unknown and could change a premium',
 	'overlapping-shifts': 'two shifts overlap',
 	'contradictory-attendance': 'a day is marked both worked and off',
 	'invalid-leave': 'paid leave hours are not usable',
 	'no-pay-rule': 'no pay rule covers a date',
 	'rate-unconfigured': 'no hourly rate covers a date',
-	undocumented: 'the week is not documented'
+	undocumented: 'no tour is on file for this day'
 };
+
+const WARNING_SHORT: Record<string, string> = {
+	'missing-start': 'Missing BT',
+	'missing-end': 'Missing ET',
+	'invalid-clock': 'Invalid ring',
+	'missing-lunch': 'Missing meal',
+	'invalid-lunch': 'Invalid meal',
+	'lunch-timing-unknown': 'Meal timing',
+	'lunch-outside-shift': 'Meal outside tour',
+	'lunch-longer-than-shift': 'Meal too long',
+	'lunch-contradiction': 'Meal conflict',
+	'rate-unconfigured': 'Missing rate',
+	'no-pay-rule': 'No pay rule',
+	'overlapping-shifts': 'Overlap',
+	'contradictory-attendance': 'Conflict',
+	'invalid-leave': 'Invalid leave',
+	undocumented: 'No tour'
+};
+
+const DAY_SCALE_UNITS = 1200;
 
 export function formatCents(cents: number): string {
 	const negative = cents < 0;
@@ -171,6 +229,40 @@ function categories(units: CategoryUnits): { label: string; hours: string }[] {
 			label,
 			hours: formatUnits(value)
 		}));
+}
+
+function timelineSegments(units: CategoryUnits): TimelineSegment[] {
+	const rows: { kind: TimelineSegment['kind']; label: string; value: number }[] = [
+		{ kind: 'straight', label: 'Straight', value: units.straight },
+		{ kind: 'overtime', label: 'Overtime', value: units.overtime },
+		{ kind: 'penalty', label: 'Penalty', value: units.penalty },
+		{ kind: 'extended', label: 'Extended', value: units.extended }
+	];
+	return rows
+		.filter((row) => row.value > 0)
+		.map((row) => ({
+			kind: row.kind,
+			label: row.label,
+			hours: formatUnits(row.value),
+			widthPercent: Math.max(0.5, (row.value / DAY_SCALE_UNITS) * 100)
+		}));
+}
+
+function dayWarning(reasons: readonly string[]): { warning: string | null; detail: string | null } {
+	const actionable = reasons.filter((reason) => reason !== 'undocumented');
+	if (actionable.length === 0) return { warning: null, detail: null };
+	const primary = actionable[0];
+	return {
+		warning: WARNING_SHORT[primary] ?? primary,
+		detail: reasonText(actionable)
+	};
+}
+
+function presentMealHours(lunchMinutes: number | null): string | null {
+	if (lunchMinutes === null) return null;
+	const units = mealUnitsFromLunchMinutes(lunchMinutes);
+	if (units === null) return null;
+	return formatUnits(units);
 }
 
 function weekIndex(weekStart: string): number {
@@ -237,8 +329,12 @@ export function presentProjection(
 		if (current) current.push(record);
 		else sourceByDate.set(record.date, [record]);
 	}
-	const days = [];
+	const days: DashboardDay[] = [];
 	let running = 0;
+	let partialUnits = 0;
+	let partialGross = 0;
+	let incompleteCount = 0;
+	let pricedDayCount = 0;
 	for (let offset = 0; offset < 7; offset += 1) {
 		const date = addCalendarDays(selectedStart, offset);
 		const day = dayByDate.get(date) ?? null;
@@ -253,28 +349,117 @@ export function presentProjection(
 					? shifts.reduce((sum, shift) => sum + (shift.lunchMinutes ?? 0), 0)
 					: null;
 		const units = day?.paidUnits ?? null;
-		if (units !== null) running += units;
+		const reasons = day?.reasons ?? (shifts.length > 0 ? [] : ['undocumented']);
+		const complete =
+			Boolean(day) &&
+			reasons.length === 0 &&
+			day?.paidUnits !== null &&
+			day?.paidUnits !== undefined &&
+			day.grossCents !== null &&
+			day.grossCents !== undefined;
+		if (!complete && (shifts.length > 0 || (day?.reasons.length ?? 0) > 0)) incompleteCount += 1;
+		if (units !== null) {
+			running += units;
+			partialUnits += units;
+		}
+		if (day?.grossCents !== null && day?.grossCents !== undefined) {
+			partialGross += day.grossCents;
+			pricedDayCount += 1;
+		}
+		const cats = day?.categories ?? {
+			straight: 0,
+			overtime: 0,
+			penalty: 0,
+			extended: 0,
+			sunday: 0,
+			night: 0,
+			christmas: 0
+		};
+		const payLines = (day?.payLines ?? []).map((line) => ({
+			kind: line.kind,
+			label: line.label,
+			hours: formatUnits(line.units),
+			gross: formatCents(line.cents),
+			rateNote: line.rateNote
+		}));
+		const warn = dayWarning(reasons);
 		days.push({
 			date,
 			label: dayLabel(date),
 			start: presentClockRing(start),
 			end: presentClockRing(end),
 			lunchMinutes,
+			mealHours: presentMealHours(lunchMinutes),
 			workedHours: units === null ? null : formatUnits(units),
 			cumulativeHours: units === null ? null : formatUnits(running),
-			gross: day?.grossCents === null || day?.grossCents === undefined ? null : formatCents(day.grossCents),
-			reasons: day?.reasons ?? ['undocumented'],
-			verified: day?.verified ?? false
+			gross:
+				day?.grossCents === null || day?.grossCents === undefined
+					? null
+					: formatCents(day.grossCents),
+			reasons,
+			verified: day?.verified ?? false,
+			complete,
+			warning: warn.warning,
+			warningDetail: warn.detail,
+			amazon: day?.amazon ?? shifts.some((shift) => shift.amazon === true),
+			categories: categories(cats),
+			payLines,
+			timeline: timelineSegments(cats),
+			premiums: payLines
+				.filter((line) => line.kind === 'sunday' || line.kind === 'night' || line.kind === 'christmas')
+				.map((line) => ({
+					label: line.label,
+					hours: line.hours,
+					gross: line.gross
+				}))
 		});
 	}
+	const engineHours = selected.paidUnits;
+	const engineGross = selected.grossCents;
+	const hasKnownTotals =
+		(engineHours !== null && engineGross !== null) || partialUnits > 0 || pricedDayCount > 0;
+	/** Incomplete shifts were left out of the engine total — never present that as a full week. */
+	const partialTotals = incompleteCount > 0 && hasKnownTotals;
+	const weekHours =
+		engineHours !== null
+			? formatUnits(engineHours)
+			: partialUnits > 0
+				? formatUnits(partialUnits)
+				: null;
+	const weekGross =
+		engineGross !== null
+			? formatCents(engineGross)
+			: pricedDayCount > 0
+				? formatCents(partialGross)
+				: null;
+	const partialNote = partialTotals
+		? `Partial total — ${incompleteCount} incomplete day${incompleteCount === 1 ? '' : 's'} excluded from weekly gross.`
+		: null;
 	const selectedPeriod = uspsPayPeriod(selectedStart);
-	const payPeriodWeeks = projection.history.filter((week) => {
-		const period = uspsPayPeriod(week.weekStart);
-		return period.year === selectedPeriod.year && period.payPeriod === selectedPeriod.payPeriod;
-	});
-	const payPeriodGross = payPeriodWeeks.reduce((sum, week) => sum + week.grossCents, 0);
+	const payPeriodWeek1 =
+		selectedPeriod.week === 1 ? selectedStart : addCalendarDays(selectedStart, -7);
+	const payPeriodWeekStarts = [payPeriodWeek1, addCalendarDays(payPeriodWeek1, 7)];
+	const historyByStart = new Map(projection.history.map((week) => [week.weekStart, week]));
+	const settledByStart = new Map(projection.settledWeeks.map((week) => [week.weekStart, week]));
+	let payPeriodGrossCents = 0;
+	let payPeriodWeekCount = 0;
+	for (const weekStart of payPeriodWeekStarts) {
+		const verified = historyByStart.get(weekStart);
+		if (verified) {
+			payPeriodGrossCents += verified.grossCents;
+			payPeriodWeekCount += 1;
+			continue;
+		}
+		const settled = settledByStart.get(weekStart);
+		if (settled?.grossCents !== null && settled?.grossCents !== undefined) {
+			payPeriodGrossCents += settled.grossCents;
+			payPeriodWeekCount += 1;
+		}
+	}
+	const payPeriodGross = payPeriodWeekCount === 0 ? null : payPeriodGrossCents;
+	const progressUnits = selected.paidUnits ?? (partialTotals ? partialUnits : 0);
 	const thresholds = [4000, 5600, 6000];
-	const nextThreshold = thresholds.find((value) => (selected.paidUnits ?? 0) < value);
+	const nextThreshold = thresholds.find((value) => progressUnits < value);
 	const decemberPenaltyExcluded = selectedStart.slice(5, 7) === '12';
 	return {
 		annual:
@@ -391,15 +576,20 @@ export function presentProjection(
 			payPeriodNumber: selectedPeriod.payPeriod,
 			payPeriodWeek: selectedPeriod.week,
 			selectedIsCurrent: projection.currentWeek?.weekStart === selectedStart,
-			weekHours: selected.paidUnits === null ? null : formatUnits(selected.paidUnits),
-			weekGross: selected.grossCents === null ? null : formatCents(selected.grossCents),
-			payPeriodGross: payPeriodWeeks.length === 0 ? null : formatCents(payPeriodGross),
+			weekHours,
+			weekGross,
+			partialTotals,
+			partialNote,
+			payPeriodGross: payPeriodGross === null ? null : formatCents(payPeriodGross),
 			thresholds: {
-				progressUnits: selected.paidUnits ?? 0,
+				progressUnits,
 				next:
 					nextThreshold === undefined
 						? null
-						: { label: `${formatUnits(nextThreshold)} hours`, remaining: formatUnits(nextThreshold - (selected.paidUnits ?? 0)) },
+						: {
+								label: `${formatUnits(nextThreshold)} hours`,
+								remaining: formatUnits(nextThreshold - progressUnits)
+							},
 				decemberPenaltyExcluded
 			},
 			days,

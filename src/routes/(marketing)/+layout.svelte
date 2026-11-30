@@ -9,6 +9,7 @@
 
 	let { children } = $props();
 	const consoleRoute = $derived(page.url.pathname === '/terminal');
+	const privateDashboard = $derived(page.url.pathname === '/payroll');
 
 	let main: HTMLElement | undefined;
 	let pageFade: Animation | undefined;
@@ -47,7 +48,9 @@
 
 	{#if !consoleRoute}
 		<Footer />
-		<LambdaChat />
+		{#if !privateDashboard}
+			<LambdaChat />
+		{/if}
 	{/if}
 	<CommandPalette />
 </div>

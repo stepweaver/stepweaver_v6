@@ -4,6 +4,7 @@ import {
 	boundaryFringes,
 	calendarDayOrNull,
 	covers,
+	mealUnitsFromLunchMinutes,
 	nightFringes,
 	christmasRanges,
 	nightRanges,
@@ -18,6 +19,9 @@ export type ShiftInput = {
 	end: string | null;
 	lunchMinutes: number | null;
 	lunchStart: string | null;
+	/** Optional Out-to-Lunch / In-from-Lunch rings. When both parse, they set meal length and placement. */
+	outLunch?: string | null;
+	inLunch?: string | null;
 };
 
 export type TourUnit = {
@@ -158,14 +162,36 @@ export function measureShift(shift: ShiftInput, rule: PremiumRule | null): Shift
 	if (start === null || endClock === null) return blank(date, ['invalid-clock']);
 	const end = endClock <= start ? endClock + UNITS_PER_DAY : endClock;
 	const duration = end - start;
-	if (shift.lunchMinutes === null) return blank(date, ['missing-lunch']);
-	if (!Number.isInteger(shift.lunchMinutes) || shift.lunchMinutes < 0) {
+	const outLunch =
+		shift.outLunch === undefined || shift.outLunch === null ? null : parseClock(shift.outLunch);
+	const inLunch =
+		shift.inLunch === undefined || shift.inLunch === null ? null : parseClock(shift.inLunch);
+	if (shift.outLunch && outLunch === null) return blank(date, ['invalid-clock']);
+	if (shift.inLunch && inLunch === null) return blank(date, ['invalid-clock']);
+	if ((outLunch === null) !== (inLunch === null)) {
 		return blank(date, ['invalid-lunch']);
 	}
-	const mealUnits = Math.round((shift.lunchMinutes * 100) / 60);
-	const lunchStart = shift.lunchStart === null ? null : parseClock(shift.lunchStart);
-	if (shift.lunchStart !== null && lunchStart === null) return blank(date, ['invalid-clock']);
-	if (duration === 0 && shift.lunchMinutes === 0 && lunchStart === null) {
+
+	let mealUnits: number;
+	let lunchStart: number | null;
+	if (outLunch !== null && inLunch !== null) {
+		const mealEnd = inLunch <= outLunch ? inLunch + UNITS_PER_DAY : inLunch;
+		mealUnits = mealEnd - outLunch;
+		if (mealUnits <= 0) return blank(date, ['invalid-lunch']);
+		lunchStart = outLunch;
+		if (shift.lunchMinutes !== null) {
+			const declared = mealUnitsFromLunchMinutes(shift.lunchMinutes);
+			if (declared === null || declared !== mealUnits) return blank(date, ['invalid-lunch']);
+		}
+	} else {
+		if (shift.lunchMinutes === null) return blank(date, ['missing-lunch']);
+		const resolved = mealUnitsFromLunchMinutes(shift.lunchMinutes);
+		if (resolved === null) return blank(date, ['invalid-lunch']);
+		mealUnits = resolved;
+		lunchStart = shift.lunchStart === null ? null : parseClock(shift.lunchStart);
+		if (shift.lunchStart !== null && lunchStart === null) return blank(date, ['invalid-clock']);
+	}
+	if (duration === 0 && mealUnits === 0 && lunchStart === null) {
 		return {
 			date,
 			status: 'complete',
