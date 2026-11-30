@@ -126,18 +126,17 @@ export function weightField(
 }
 
 /**
- * Explicit yes/no wins. When the field is omitted, publish only if miles or weight
- * was recorded so payroll-only rows stay private.
+ * Explicit yes/no wins. A missing field stays private — miles or weight alone
+ * never imply public Field Journal publication. New-entry UI defaults to private;
+ * edits send the current checkbox (unchecked omits the field → private).
+ * Extra args are accepted for call-site compatibility with older helpers.
  */
-export function publishPublicField(
-	raw: string | undefined,
-	miles: number | null,
-	weightLbs: number | null
-): boolean {
+export function publishPublicField(raw: string | undefined, ..._unused: unknown[]): boolean {
+	void _unused;
 	const trimmed = (raw ?? '').trim().toLowerCase();
 	if (trimmed === 'yes' || trimmed === 'on' || trimmed === 'true') return true;
 	if (trimmed === 'no' || trimmed === 'off' || trimmed === 'false') return false;
-	return miles !== null || weightLbs !== null;
+	return false;
 }
 
 /**

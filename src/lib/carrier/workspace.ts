@@ -53,10 +53,6 @@ export type CarrierWorkspaceView = {
 	assignmentForWeek: { date: string; status: AssignmentDayStatus; label: string }[];
 };
 
-function monthParts(isoDate: string): { year: number; month: number } {
-	return { year: Number(isoDate.slice(0, 4)), month: Number(isoDate.slice(5, 7)) };
-}
-
 function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
 	const index = year * 12 + (month - 1) + delta;
 	return { year: Math.floor(index / 12), month: (index % 12) + 1 };
@@ -77,7 +73,6 @@ export function presentCarrierWorkspace(options: {
 	timecardDays?: readonly { date: string; workedHours: string | null }[];
 }): CarrierWorkspaceView {
 	const tab = options.tab ?? 'timecard';
-	const todayParts = monthParts(options.today);
 	const monthSource =
 		options.month && /^\d{4}-\d{2}$/.test(options.month)
 			? options.month

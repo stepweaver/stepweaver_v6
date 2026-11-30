@@ -146,7 +146,7 @@ export function applyHoldDownStatus(
 	const index = state.holdDowns.findIndex((row) => row.id === fields.id);
 	if (index < 0) return { error: 'That hold-down request was not found.' };
 	const current = state.holdDowns[index];
-	let next = current;
+	let next: typeof current;
 	if (fields.action === 'award') {
 		const start = calendarDay(fields.confirmedStart) ?? current.requestedStart;
 		const end = fields.confirmedEnd.trim() ? calendarDay(fields.confirmedEnd) : null;

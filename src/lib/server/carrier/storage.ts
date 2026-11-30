@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { dev } from '$app/environment';
 import {
 	emptyCarrierCycleState,
@@ -26,35 +27,123 @@ export type CarrierCycleRequest = {
 	authorized?: boolean;
 };
 
-export async function loadCarrierCycleState(
+/**
+ * Distinguishes bootstrap, corrupt data, and storage failure.
+ * Mutation paths must not write after corrupt or unavailable.
+ * Missing may bootstrap from empty. Display paths may still soften failures.
+ */
+export type CarrierCycleReadResult =
+	| { status: 'ok'; state: CarrierCycleState }
+	| { status: 'missing'; state: CarrierCycleState }
+	| { status: 'corrupt'; error: string }
+	| { status: 'unavailable'; error: string }
+	| { status: 'unauthorized'; state: CarrierCycleState };
+
+const CORRUPT_MESSAGE =
+	'Carrier schedule state is unreadable. Existing data was not changed. Reload and try again.';
+const UNAVAILABLE_MESSAGE =
+	'Carrier schedule storage is unavailable. Existing data was not changed. Try again shortly.';
+
+function atomicWriteFile(path: string, payload: string): void {
+	mkdirSync(dirname(path), { recursive: true });
+	const temp = `${path}.${process.pid}.${randomUUID()}.tmp`;
+	try {
+		writeFileSync(temp, payload, 'utf8');
+		try {
+			renameSync(temp, path);
+		} catch {
+			// Windows cannot always rename over an existing file.
+			unlinkSync(path);
+			renameSync(temp, path);
+		}
+	} catch (error) {
+		try {
+			unlinkSync(temp);
+		} catch {
+			/* Best-effort cleanup of a partial temp file. */
+		}
+		throw error;
+	}
+}
+
+/**
+ * Strict read for mutation paths. Does not invent empty state after a failed parse
+ * or thrown storage error.
+ */
+export async function readCarrierCycleState(
 	request: CarrierCycleRequest = {}
-): Promise<CarrierCycleState> {
-	if (request.authorized !== true) return emptyCarrierCycleState();
+): Promise<CarrierCycleReadResult> {
+	if (request.authorized !== true) {
+		return { status: 'unauthorized', state: emptyCarrierCycleState() };
+	}
 	const source = request.source?.trim().toLowerCase();
 	const allowFixture = request.allowFixture ?? dev;
 	if (source === 'fixture') {
-		return allowFixture ? fixtureCarrierCycleState() : emptyCarrierCycleState();
+		return allowFixture
+			? { status: 'ok', state: fixtureCarrierCycleState() }
+			: { status: 'missing', state: emptyCarrierCycleState() };
 	}
 	const devMode = request.devMode ?? dev;
 	const file = request.stateFile?.trim();
 	if (devMode && file) {
+		const path = resolve(file);
 		try {
-			const parsed = parseCarrierCycleState(readFileSync(resolve(file), 'utf8'));
-			return parsed ?? emptyCarrierCycleState();
-		} catch {
-			return emptyCarrierCycleState();
+			const raw = readFileSync(path, 'utf8');
+			const parsed = parseCarrierCycleState(raw);
+			if (!parsed) return { status: 'corrupt', error: CORRUPT_MESSAGE };
+			return { status: 'ok', state: parsed };
+		} catch (error) {
+			const code =
+				error && typeof error === 'object' && 'code' in error
+					? String((error as { code?: unknown }).code)
+					: '';
+			if (code === 'ENOENT') return { status: 'missing', state: emptyCarrierCycleState() };
+			return { status: 'unavailable', error: UNAVAILABLE_MESSAGE };
 		}
 	}
 	if (request.store) {
 		try {
 			const stored = await request.store.get(CARRIER_CYCLE_KV_KEY);
-			if (stored === null) return emptyCarrierCycleState();
-			return parseCarrierCycleState(stored) ?? emptyCarrierCycleState();
+			if (stored === null) return { status: 'missing', state: emptyCarrierCycleState() };
+			const parsed = parseCarrierCycleState(stored);
+			if (!parsed) return { status: 'corrupt', error: CORRUPT_MESSAGE };
+			return { status: 'ok', state: parsed };
 		} catch {
-			return emptyCarrierCycleState();
+			return { status: 'unavailable', error: UNAVAILABLE_MESSAGE };
 		}
 	}
+	return { status: 'missing', state: emptyCarrierCycleState() };
+}
+
+/**
+ * Soft read for display. Missing, corrupt, and unavailable all surface as empty
+ * so the page still renders. Mutations must use `readCarrierCycleState` instead.
+ */
+export async function loadCarrierCycleState(
+	request: CarrierCycleRequest = {}
+): Promise<CarrierCycleState> {
+	const result = await readCarrierCycleState(request);
+	if (result.status === 'ok' || result.status === 'missing' || result.status === 'unauthorized') {
+		return result.state;
+	}
 	return emptyCarrierCycleState();
+}
+
+/**
+ * Loads state for a mutation. Corrupt or unavailable reads fail closed with zero writes.
+ * Missing bootstraps from empty once.
+ */
+export async function loadCarrierCycleStateForMutation(
+	request: CarrierCycleRequest
+): Promise<{ ok: true; state: CarrierCycleState } | { ok: false; error: string }> {
+	const result = await readCarrierCycleState(request);
+	if (result.status === 'ok' || result.status === 'missing') {
+		return { ok: true, state: result.state };
+	}
+	if (result.status === 'unauthorized') {
+		return { ok: false, error: 'Not authorized.' };
+	}
+	return { ok: false, error: result.error };
 }
 
 export async function saveCarrierCycleState(
@@ -73,9 +162,7 @@ export async function saveCarrierCycleState(
 	const file = request.stateFile?.trim();
 	if (devMode && file) {
 		try {
-			const path = resolve(file);
-			mkdirSync(dirname(path), { recursive: true });
-			writeFileSync(path, payload, 'utf8');
+			atomicWriteFile(resolve(file), payload);
 			return { ok: true };
 		} catch {
 			return { ok: false, error: 'Could not write local carrier state.' };

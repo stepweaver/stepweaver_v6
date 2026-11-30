@@ -59,7 +59,6 @@
 	let entryMiles = $state('');
 	let entryWeight = $state('');
 	let publishPublic = $state(false);
-	let publishTouched = $state(false);
 	let seededDefaults = $state(false);
 	let expandedDay = $state('');
 
@@ -70,11 +69,6 @@
 		return new Date(Date.UTC(year, month - 1, day)).getUTCDay() === 0;
 	}
 
-	function syncPublishDefault() {
-		if (publishTouched) return;
-		publishPublic = entryMiles.trim() !== '' || entryWeight.trim() !== '';
-	}
-
 	function onEntryDateInput(event: Event) {
 		const value = (event.currentTarget as HTMLInputElement).value;
 		entryDate = value;
@@ -83,16 +77,13 @@
 
 	function onEntryMilesInput(event: Event) {
 		entryMiles = (event.currentTarget as HTMLInputElement).value;
-		syncPublishDefault();
 	}
 
 	function onEntryWeightInput(event: Event) {
 		entryWeight = (event.currentTarget as HTMLInputElement).value;
-		syncPublishDefault();
 	}
 
 	function onPublishToggle(event: Event) {
-		publishTouched = true;
 		publishPublic = (event.currentTarget as HTMLInputElement).checked;
 	}
 
@@ -602,8 +593,8 @@
 							<h2 id="add-tour">Add a tour</h2>
 							<p class="meta">
 								Enter rings as USPS decimals, for example 10.02 and 15.71. Adds one Carrier's Log
-								row. Leave miles and weight blank when not recorded. Payroll-only tours stay private
-								unless you include them in the Field Journal.
+								row. Leave miles and weight blank when not recorded. New tours stay private unless
+								you opt into the public Field Journal.
 							</p>
 							<input type="hidden" name="csrf" value={data.csrf ?? ''} />
 							<input type="hidden" name="week" value={weekly?.serviceWeekStart ?? ''} />

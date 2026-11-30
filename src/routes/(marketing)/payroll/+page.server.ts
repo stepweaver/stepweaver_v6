@@ -13,7 +13,11 @@ import {
 	applyScheduleMode,
 	applyTerminology
 } from '$lib/server/carrier/actions';
-import { loadCarrierCycleState, saveCarrierCycleState } from '$lib/server/carrier/storage';
+import {
+	loadCarrierCycleState,
+	loadCarrierCycleStateForMutation,
+	saveCarrierCycleState
+} from '$lib/server/carrier/storage';
 import { presentCarrierWorkspace, type WorkspaceTab } from '$lib/carrier/workspace';
 import {
 	csrfAccepted,
@@ -380,12 +384,13 @@ export const actions: Actions = {
 		);
 		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
 		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const state = await loadCarrierCycleState({
+		const loaded = await loadCarrierCycleStateForMutation({
 			...cycleRequest,
 			devMode: dev,
 			authorized: true
 		});
-		const next = applyScheduleDay(state, {
+		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
+		const next = applyScheduleDay(loaded.state, {
 			date: textField(form, 'date', 10) ?? '',
 			scheduled: textField(form, 'scheduled', 20) ?? ''
 		});
@@ -411,12 +416,13 @@ export const actions: Actions = {
 		);
 		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
 		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const state = await loadCarrierCycleState({
+		const loaded = await loadCarrierCycleStateForMutation({
 			...cycleRequest,
 			devMode: dev,
 			authorized: true
 		});
-		const next = applyAttendanceDay(state, {
+		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
+		const next = applyAttendanceDay(loaded.state, {
 			date: textField(form, 'date', 10) ?? '',
 			attendance: textField(form, 'attendance', 20) ?? ''
 		});
@@ -445,12 +451,13 @@ export const actions: Actions = {
 			return rejected(400, { cycleError: 'Schedule mode is not recognized.' });
 		}
 		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const state = await loadCarrierCycleState({
+		const loaded = await loadCarrierCycleStateForMutation({
 			...cycleRequest,
 			devMode: dev,
 			authorized: true
 		});
-		const next = applyScheduleMode(state, mode, {
+		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
+		const next = applyScheduleMode(loaded.state, mode, {
 			weeklyDaysOff: textField(form, 'weeklyDaysOff', 32) ?? '',
 			anchorNsd: textField(form, 'anchorNsd', 10) ?? '',
 			direction: textField(form, 'direction', 10) ?? ''
@@ -475,12 +482,13 @@ export const actions: Actions = {
 		);
 		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
 		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const state = await loadCarrierCycleState({
+		const loaded = await loadCarrierCycleStateForMutation({
 			...cycleRequest,
 			devMode: dev,
 			authorized: true
 		});
-		const next = applyHoldDownCreate(state, {
+		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
+		const next = applyHoldDownCreate(loaded.state, {
 			id: textField(form, 'id', 40) ?? '',
 			label: textField(form, 'label', 80) ?? '',
 			submittedOn: textField(form, 'submittedOn', 10) ?? '',
@@ -508,12 +516,13 @@ export const actions: Actions = {
 		);
 		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
 		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const state = await loadCarrierCycleState({
+		const loaded = await loadCarrierCycleStateForMutation({
 			...cycleRequest,
 			devMode: dev,
 			authorized: true
 		});
-		const next = applyHoldDownStatus(state, {
+		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
+		const next = applyHoldDownStatus(loaded.state, {
 			id: textField(form, 'id', 40) ?? '',
 			action: textField(form, 'action', 20) ?? '',
 			confirmedStart: textField(form, 'confirmedStart', 10) ?? '',
@@ -539,12 +548,13 @@ export const actions: Actions = {
 		);
 		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
 		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const state = await loadCarrierCycleState({
+		const loaded = await loadCarrierCycleStateForMutation({
 			...cycleRequest,
 			devMode: dev,
 			authorized: true
 		});
-		const next = applyTerminology(state, textField(form, 'terminology', 12) ?? '');
+		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
+		const next = applyTerminology(loaded.state, textField(form, 'terminology', 12) ?? '');
 		if ('error' in next) return rejected(400, { cycleError: next.error });
 		const saved = await saveCarrierCycleState(
 			{ ...cycleRequest, devMode: dev, authorized: true },

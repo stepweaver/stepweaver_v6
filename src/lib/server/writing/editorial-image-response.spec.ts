@@ -194,4 +194,30 @@ describe('writing image response', () => {
 		expect(logged).not.toContain('Signature=abc');
 		error.mockRestore();
 	});
+
+	it('uses one deadline across redirect hops and body consumption', async () => {
+		const controller = new AbortController();
+		const signals: AbortSignal[] = [];
+		const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+			signals.push(init?.signal as AbortSignal);
+			const url = String(input);
+			if (url.startsWith('https://file.notion.so/')) {
+				return new Response(null, {
+					status: 302,
+					headers: { Location: NOTION_FILE }
+				});
+			}
+			controller.abort();
+			return imageResponse(PNG);
+		});
+
+		const result = await fetchNotionEditorialFile(FILE_NOTION, fetchImpl, {
+			signal: controller.signal
+		});
+		expect(result).toEqual({ ok: false, reason: 'unavailable' });
+		expect(fetchImpl).toHaveBeenCalledTimes(2);
+		expect(signals).toHaveLength(2);
+		expect(signals[0]).toBe(signals[1]);
+		expect(signals[0]?.aborted).toBe(true);
+	});
 });

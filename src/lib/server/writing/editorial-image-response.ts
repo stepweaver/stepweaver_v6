@@ -6,6 +6,8 @@ import {
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
+/** One deadline for redirects plus body consumption. Not reset per hop. */
+const PROXY_DEADLINE_MS = 8_000;
 const IMAGE_TYPES = new Set([
 	'image/jpeg',
 	'image/png',
@@ -109,30 +111,61 @@ function imageMagicMatches(type: string, bytes: Uint8Array): boolean {
 	return false;
 }
 
-async function readLimitedBody(response: Response): Promise<Uint8Array | null> {
+async function cancelReader(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<void> {
+	try {
+		await reader.cancel();
+	} catch {
+		/* Best-effort stream cleanup. */
+	}
+}
+
+async function readLimitedBody(
+	response: Response,
+	deadline: AbortSignal
+): Promise<Uint8Array | null> {
+	if (deadline.aborted) {
+		try {
+			await response.body?.cancel();
+		} catch {
+			/* Deadline already closed the upstream. */
+		}
+		return null;
+	}
 	if (!response.body?.getReader) {
 		const buffer = await response.arrayBuffer();
+		if (deadline.aborted) return null;
 		if (buffer.byteLength < 12 || buffer.byteLength > MAX_IMAGE_BYTES) return null;
 		return new Uint8Array(buffer);
 	}
 	const reader = response.body.getReader();
+	const onAbort = () => {
+		void cancelReader(reader);
+	};
+	deadline.addEventListener('abort', onAbort, { once: true });
 	const chunks: Uint8Array[] = [];
 	let total = 0;
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		total += value.byteLength;
-		if (total > MAX_IMAGE_BYTES) {
-			try {
-				await reader.cancel();
-			} catch {
-				/* Oversized body is discarded either way. */
+	try {
+		while (true) {
+			if (deadline.aborted) {
+				await cancelReader(reader);
+				return null;
 			}
-			return null;
+			const { done, value } = await reader.read();
+			if (done) break;
+			total += value.byteLength;
+			if (total > MAX_IMAGE_BYTES) {
+				await cancelReader(reader);
+				return null;
+			}
+			chunks.push(value);
 		}
-		chunks.push(value);
+	} catch {
+		await cancelReader(reader);
+		return null;
+	} finally {
+		deadline.removeEventListener('abort', onAbort);
 	}
-	if (total < 12) return null;
+	if (deadline.aborted || total < 12) return null;
 	const bytes = new Uint8Array(total);
 	let offset = 0;
 	for (const chunk of chunks) {
@@ -200,15 +233,27 @@ export type NotionFileFetchResult =
  *
  * Workers reject `redirect: 'error'` before the request is sent. Use `manual`
  * and follow only allowlisted Location targets so a 3xx still fails closed.
+ * One AbortSignal covers every redirect hop and body read.
  */
 export async function fetchNotionEditorialFile(
 	url: string,
-	fetchImpl: typeof fetch = fetch
+	fetchImpl: typeof fetch = fetch,
+	options: { signal?: AbortSignal; timeoutMs?: number } = {}
 ): Promise<NotionFileFetchResult> {
 	let target = notionFileFetchUrl(url);
 	if (!target) return { ok: false, reason: 'rejected' };
 
+	const deadline = options.signal ?? AbortSignal.timeout(options.timeoutMs ?? PROXY_DEADLINE_MS);
+
 	for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+		if (deadline.aborted) {
+			logEditorialFetch({
+				reason: 'unavailable',
+				host: hostOf(target),
+				errorType: 'TimeoutError'
+			});
+			return { ok: false, reason: 'unavailable' };
+		}
 		let response: Response;
 		try {
 			response = await fetchImpl(target, {
@@ -216,7 +261,7 @@ export async function fetchNotionEditorialFile(
 				headers: {
 					Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/svg+xml'
 				},
-				signal: AbortSignal.timeout(8000)
+				signal: deadline
 			});
 		} catch (error) {
 			logEditorialFetch({
@@ -257,8 +302,18 @@ export async function fetchNotionEditorialFile(
 			logEditorialFetch({ reason: 'invalid', status: response.status, host: hostOf(target) });
 			return { ok: false, reason: 'invalid' };
 		}
-		const bytes = await readLimitedBody(response);
-		if (!bytes || !imageMagicMatches(type, bytes)) {
+		const bytes = await readLimitedBody(response, deadline);
+		if (!bytes) {
+			const reason = deadline.aborted ? 'unavailable' : 'invalid';
+			logEditorialFetch({
+				reason,
+				status: response.status,
+				host: hostOf(target),
+				...(deadline.aborted ? { errorType: 'TimeoutError' } : {})
+			});
+			return { ok: false, reason };
+		}
+		if (!imageMagicMatches(type, bytes)) {
 			logEditorialFetch({ reason: 'invalid', status: response.status, host: hostOf(target) });
 			return { ok: false, reason: 'invalid' };
 		}

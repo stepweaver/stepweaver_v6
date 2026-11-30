@@ -31,6 +31,14 @@ Hold-down requests are date ranges and should **not** be duplicated onto every j
 
 No new KV namespace is required for Phase 1. A dedicated `CARRIER_CYCLE_KV` binding remains optional later.
 
+## Mutation safety
+
+- Mutation paths distinguish **missing**, **corrupt**, and **unavailable** reads.
+- A corrupt or unavailable read returns a recoverable action error and **writes nothing**.
+- Missing state may bootstrap once from empty. Fixture source stays read-only.
+- Local file fallback writes are atomic (temp file + rename).
+- KV remains last-write-wins across Workers. A second KV read or in-memory mutex cannot provide cross-isolate atomicity. A Durable Object single-writer (see `LambdaDailyBudget`) would remove that concurrency risk; shipping it needs a binding, migration plan, and safe one-time bootstrap from legacy KV — an operational cutover outside this failed-read fix.
+
 ## Privacy
 
 - Schedule, attendance, and hold-downs are private and session-gated.
