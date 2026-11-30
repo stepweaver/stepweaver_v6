@@ -35,6 +35,12 @@ export type TimelineRecord =
 			 * never feeds clock rings, categories, or gross.
 			 */
 			privateNote?: string | null;
+			/** Optional Miles Walked. Null means missing — never treat as zero. */
+			miles?: number | null;
+			/** Optional Weight Lbs weigh-in. Null means missing — never treat as zero. */
+			weightLbs?: number | null;
+			/** Publish Public checkbox for the Field Journal. */
+			publishPublic?: boolean;
 	  }
 	| {
 			kind: 'paid-leave';

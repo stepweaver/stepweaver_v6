@@ -238,7 +238,9 @@ describe('tour entry form', () => {
 		lunchMinutes: '',
 		lunchStart: '',
 		amazon: undefined as string | undefined,
-		miles: ''
+		miles: '',
+		weightLbs: '',
+		publishPublic: undefined as string | undefined
 	};
 
 	it('stores decimal rings and a zero lunch when there is no unpaid lunch', () => {
@@ -252,7 +254,9 @@ describe('tour entry form', () => {
 			lunchMinutes: 0,
 			lunchStart: null,
 			amazon: false,
-			miles: null
+			miles: null,
+			weightLbs: null,
+			publishPublic: false
 		});
 	});
 
@@ -271,12 +275,46 @@ describe('tour entry form', () => {
 			unpaidLunch: 'yes',
 			lunchMinutes: '30',
 			amazon: 'on',
-			miles: '3.5'
+			miles: '3.5',
+			publishPublic: 'yes'
 		});
 		expect(lunch.ok).toBe(true);
 		if (!lunch.ok) return;
-		expect(lunch.draft).toMatchObject({ lunchMinutes: 30, amazon: true, miles: 3.5 });
+		expect(lunch.draft).toMatchObject({
+			lunchMinutes: 30,
+			amazon: true,
+			miles: 3.5,
+			publishPublic: true
+		});
 		expect(parseTourEntryForm({ ...base, unpaidLunch: 'yes', lunchMinutes: '' }).ok).toBe(false);
+	});
+
+	it('defaults Field Journal publication when miles or weight is entered', () => {
+		const withMiles = parseTourEntryForm({ ...base, miles: '3.5' });
+		expect(withMiles.ok).toBe(true);
+		if (withMiles.ok) expect(withMiles.draft.publishPublic).toBe(true);
+		const withWeight = parseTourEntryForm({ ...base, weightLbs: '200.5' });
+		expect(withWeight.ok).toBe(true);
+		if (withWeight.ok) {
+			expect(withWeight.draft.weightLbs).toBe(200.5);
+			expect(withWeight.draft.publishPublic).toBe(true);
+		}
+		const optedOut = parseTourEntryForm({
+			...base,
+			miles: '3.5',
+			weightLbs: '200',
+			publishPublic: 'no'
+		});
+		expect(optedOut.ok).toBe(true);
+		if (optedOut.ok) expect(optedOut.draft.publishPublic).toBe(false);
+		const blank = parseTourEntryForm({ ...base, miles: '', weightLbs: '' });
+		expect(blank.ok).toBe(true);
+		if (blank.ok) {
+			expect(blank.draft.miles).toBeNull();
+			expect(blank.draft.weightLbs).toBeNull();
+			expect(blank.draft.publishPublic).toBe(false);
+		}
+		expect(parseTourEntryForm({ ...base, weightLbs: '0' }).ok).toBe(false);
 	});
 
 	it('accepts a LiteBlue 0.01-hour meal and fractional 0.6 minutes', () => {
@@ -472,6 +510,41 @@ describe('virtual timecard presentation', () => {
 				start: '13.00'
 			}
 		]);
+		expect(day?.fieldJournal).toEqual({
+			pageId: '11111111-1111-1111-1111-111111111111',
+			miles: null,
+			weightLbs: null,
+			publishPublic: false
+		});
+	});
+
+	it('presents Field Journal fields from the first Notion-backed shift', () => {
+		const records: TimelineRecord[] = [
+			{
+				kind: 'shift',
+				date: '2026-11-28',
+				start: '08.00',
+				end: '12.00',
+				lunchMinutes: 0,
+				lunchStart: null,
+				pageId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+				miles: 4.25,
+				weightLbs: 201.5,
+				publishPublic: true
+			}
+		];
+		const presented = presentProjection(
+			projectEarnings(records, '2026-11-28', SCHEDULE),
+			'2026-11-28',
+			records
+		);
+		const day = presented.weeklyDashboard.days.find((row) => row.date === '2026-11-28');
+		expect(day?.fieldJournal).toEqual({
+			pageId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+			miles: 4.25,
+			weightLbs: 201.5,
+			publishPublic: true
+		});
 	});
 });
 
@@ -752,7 +825,7 @@ describe('weekly premiums and projection', () => {
 });
 
 describe('notion payroll reader', () => {
-	it('asks only for the clock columns, private notes, and ignores legacy hour fields', () => {
+	it('asks for clock columns, private notes, and Field Journal fields, and ignores legacy hour fields', () => {
 		expect([...PAYROLL_PROPERTY_NAMES]).toEqual([
 			'Date',
 			'Start Time',
@@ -760,7 +833,16 @@ describe('notion payroll reader', () => {
 			'Lunch Minutes',
 			'Lunch Start',
 			'Amazon Delivery',
-			'Private Note'
+			'Private Note',
+			'Miles Walked',
+			'Weight Lbs',
+			'Publish Public'
+		]);
+		expect(JOURNAL_PROPERTY_NAMES).toEqual([
+			'Date',
+			'Miles Walked',
+			'Publish Public',
+			'Weight Lbs'
 		]);
 		expect(JOURNAL_PROPERTY_NAMES).not.toContain('Start Time');
 		expect(JOURNAL_PROPERTY_NAMES).not.toContain('Hours Worked');
@@ -777,6 +859,9 @@ describe('notion payroll reader', () => {
 					'Lunch Minutes': { number: 0 },
 					'Lunch Start': { rich_text: [] },
 					'Private Note': { rich_text: [{ plain_text: 'Synthetic steward note.' }] },
+					'Miles Walked': { number: null },
+					'Weight Lbs': { number: 205.2 },
+					'Publish Public': { checkbox: true },
 					'Hours Worked': { number: 1 },
 					'Night Hours': { number: 5 }
 				}
@@ -785,7 +870,10 @@ describe('notion payroll reader', () => {
 		expect(parsed.records[0]).toMatchObject({
 			kind: 'shift',
 			pageId: 'page-with-note',
-			privateNote: 'Synthetic steward note.'
+			privateNote: 'Synthetic steward note.',
+			miles: null,
+			weightLbs: 205.2,
+			publishPublic: true
 		});
 		const projection = projectEarnings(parsed.records, '2026-10-17', SCHEDULE);
 		expect(projection.history[0]?.paidUnits).toBe(800);
@@ -810,7 +898,10 @@ describe('notion payroll reader', () => {
 					'Amazon Delivery': { id: 'amazon-id', type: 'checkbox' },
 					'Hours Worked': { id: 'legacy-hours', type: 'number' },
 					'Night Hours': { id: 'legacy-night', type: 'number' },
-					'Private Note': { id: 'private-note', type: 'rich_text' }
+					'Private Note': { id: 'private-note', type: 'rich_text' },
+					'Miles Walked': { id: 'miles-id', type: 'number' },
+					'Weight Lbs': { id: 'weight-id', type: 'number' },
+					'Publish Public': { id: 'public-id', type: 'checkbox' }
 				}
 			});
 		};
@@ -831,6 +922,9 @@ describe('notion payroll reader', () => {
 		expect(query).toContain('filter_properties=lunch-start-id');
 		expect(query).toContain('filter_properties=amazon-id');
 		expect(query).toContain('filter_properties=private-note');
+		expect(query).toContain('filter_properties=miles-id');
+		expect(query).toContain('filter_properties=weight-id');
+		expect(query).toContain('filter_properties=public-id');
 		expect(query).not.toContain('legacy-hours');
 		expect(query).not.toContain('legacy-night');
 	});

@@ -18,6 +18,8 @@ export type TourEntryDraft = {
 	lunchStart: string | null;
 	amazon: boolean;
 	miles: number | null;
+	weightLbs: number | null;
+	publishPublic: boolean;
 };
 
 export type TourEntryWriteResult = { ok: true } | { ok: false; error: string };
@@ -86,7 +88,10 @@ function lunchMinutesField(
 	return { ok: true, minutes };
 }
 
-function milesField(
+/**
+ * Empty stays missing. Typed 0 is a real zero. Never coerce blank to 0.
+ */
+export function milesField(
 	value: string
 ): { ok: true; miles: number | null } | { ok: false; error: string } {
 	const trimmed = value.trim();
@@ -102,8 +107,43 @@ function milesField(
 }
 
 /**
+ * Empty stays missing. Zero and negative are rejected — they are not weigh-ins.
+ * Never coerce blank to 0.
+ */
+export function weightField(
+	value: string
+): { ok: true; weightLbs: number | null } | { ok: false; error: string } {
+	const trimmed = value.trim();
+	if (!trimmed) return { ok: true, weightLbs: null };
+	if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
+		return { ok: false, error: 'Weight needs pounds with up to two decimals.' };
+	}
+	const weightLbs = Number(trimmed);
+	if (!Number.isFinite(weightLbs) || weightLbs <= 0 || weightLbs > 999) {
+		return { ok: false, error: 'Weight needs a positive amount up to 999 lb.' };
+	}
+	return { ok: true, weightLbs };
+}
+
+/**
+ * Explicit yes/no wins. When the field is omitted, publish only if miles or weight
+ * was recorded so payroll-only rows stay private.
+ */
+export function publishPublicField(
+	raw: string | undefined,
+	miles: number | null,
+	weightLbs: number | null
+): boolean {
+	const trimmed = (raw ?? '').trim().toLowerCase();
+	if (trimmed === 'yes' || trimmed === 'on' || trimmed === 'true') return true;
+	if (trimmed === 'no' || trimmed === 'off' || trimmed === 'false') return false;
+	return miles !== null || weightLbs !== null;
+}
+
+/**
  * Validates a daily tour form. New rows always store LiteBlue decimal rings.
  * Unpaid lunch is explicit: the no-lunch state writes 0 minutes and never invents a meal.
+ * Empty miles and weight stay null — they are never stored as zero.
  */
 export function parseTourEntryForm(fields: {
 	date: string;
@@ -114,6 +154,8 @@ export function parseTourEntryForm(fields: {
 	lunchStart: string;
 	amazon: string | undefined;
 	miles: string;
+	weightLbs: string;
+	publishPublic: string | undefined;
 }): { ok: true; draft: TourEntryDraft } | { ok: false; error: string } {
 	const date = calendarDay(fields.date);
 	if (!date) return { ok: false, error: 'Date needs a real calendar day.' };
@@ -134,6 +176,8 @@ export function parseTourEntryForm(fields: {
 	}
 	const miles = milesField(fields.miles);
 	if (!miles.ok) return miles;
+	const weight = weightField(fields.weightLbs);
+	if (!weight.ok) return weight;
 	const draft: TourEntryDraft = {
 		date,
 		beginTour: begin.ring,
@@ -141,7 +185,9 @@ export function parseTourEntryForm(fields: {
 		lunchMinutes: lunch.minutes,
 		lunchStart,
 		amazon: fields.amazon === 'on' || fields.amazon === 'true',
-		miles: miles.miles
+		miles: miles.miles,
+		weightLbs: weight.weightLbs,
+		publishPublic: publishPublicField(fields.publishPublic, miles.miles, weight.weightLbs)
 	};
 	const measured = measureShift(
 		{
@@ -185,10 +231,13 @@ export function tourEntryCreateBody(
 		'Lunch Minutes': { number: draft.lunchMinutes },
 		'Lunch Start': { rich_text: richText(draft.lunchStart ?? '') },
 		'Amazon Delivery': { checkbox: draft.amazon },
-		'Publish Public': { checkbox: false }
+		'Publish Public': { checkbox: draft.publishPublic }
 	};
 	if (draft.miles !== null) {
 		properties['Miles Walked'] = { number: draft.miles };
+	}
+	if (draft.weightLbs !== null) {
+		properties['Weight Lbs'] = { number: draft.weightLbs };
 	}
 	return {
 		parent: parent.dataSourceId
@@ -231,6 +280,8 @@ export async function appendTourEntry(options: {
 		lunchStart: string;
 		amazon: string | undefined;
 		miles: string;
+		weightLbs: string;
+		publishPublic: string | undefined;
 	};
 }): Promise<TourEntryWriteResult> {
 	const parsed = parseTourEntryForm(options.fields);

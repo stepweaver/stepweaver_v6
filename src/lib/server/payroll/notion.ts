@@ -1,10 +1,13 @@
 import type { TimelineRecord } from './earnings';
 
 /**
- * Clock-ring columns, work-type checkbox, and private incident notes.
+ * Clock-ring columns, work-type checkbox, private incident notes, and Field Journal
+ * fields used only on the signed-in CarrierCycle page.
  * Hours Worked and Night Hours are not read.
  * A missing or false Amazon Delivery checkbox stays false. Sunday does not fill it in.
  * Private Note is documentation only — never an input to pay calculations.
+ * Miles Walked, Weight Lbs, and Publish Public stay off the public Field Journal
+ * response; individual weigh-ins are never sent to the public page.
  */
 export const PAYROLL_PROPERTY_NAMES = [
 	'Date',
@@ -13,7 +16,10 @@ export const PAYROLL_PROPERTY_NAMES = [
 	'Lunch Minutes',
 	'Lunch Start',
 	'Amazon Delivery',
-	'Private Note'
+	'Private Note',
+	'Miles Walked',
+	'Weight Lbs',
+	'Publish Public'
 ] as const;
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -80,7 +86,10 @@ export function parsePayrollPages(pages: readonly unknown[]): {
 			lunchStart: richValue(properties['Lunch Start']),
 			amazon: checkboxValue(properties['Amazon Delivery']),
 			pageId,
-			privateNote: richValue(properties['Private Note'])
+			privateNote: richValue(properties['Private Note']),
+			miles: numberValue(properties['Miles Walked']),
+			weightLbs: numberValue(properties['Weight Lbs']),
+			publishPublic: checkboxValue(properties['Publish Public'])
 		});
 	}
 	return { records, undated };

@@ -55,6 +55,16 @@ export type DashboardDay = {
 	privateNotes: { pageId: string | null; text: string; start: string | null }[];
 	/** True when any shift on this day has a non-empty Private Note. */
 	hasPrivateNote: boolean;
+	/**
+	 * Field Journal fields for the first Notion-backed shift on this day.
+	 * Used only on the signed-in page. Individual weigh-ins stay private.
+	 */
+	fieldJournal: {
+		pageId: string;
+		miles: number | null;
+		weightLbs: number | null;
+		publishPublic: boolean;
+	} | null;
 };
 
 export type ChartPoint = {
@@ -398,6 +408,24 @@ export function presentProjection(
 				start: presentClockRing(shift.start)
 			}))
 			.filter((note) => note.pageId !== null || note.text.length > 0);
+		const journalShift = shifts.find(
+			(shift) => typeof shift.pageId === 'string' && shift.pageId.trim()
+		);
+		const fieldJournal = journalShift
+			? {
+					pageId: journalShift.pageId!.trim(),
+					miles:
+						typeof journalShift.miles === 'number' && Number.isFinite(journalShift.miles)
+							? journalShift.miles
+							: null,
+					weightLbs:
+						typeof journalShift.weightLbs === 'number' &&
+						Number.isFinite(journalShift.weightLbs)
+							? journalShift.weightLbs
+							: null,
+					publishPublic: journalShift.publishPublic === true
+				}
+			: null;
 		days.push({
 			date,
 			label: dayLabel(date),
@@ -428,7 +456,8 @@ export function presentProjection(
 					gross: line.gross
 				})),
 			privateNotes,
-			hasPrivateNote: shifts.some((shift) => Boolean(shift.privateNote?.trim()))
+			hasPrivateNote: shifts.some((shift) => Boolean(shift.privateNote?.trim())),
+			fieldJournal
 		});
 	}
 	const engineHours = selected.paidUnits;

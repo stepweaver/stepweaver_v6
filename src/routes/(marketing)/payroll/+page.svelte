@@ -57,6 +57,10 @@
 	let entryDate = $state('');
 	let amazonChecked = $state(false);
 	let unpaidLunch = $state(false);
+	let entryMiles = $state('');
+	let entryWeight = $state('');
+	let publishPublic = $state(false);
+	let publishTouched = $state(false);
 	let seededDefaults = $state(false);
 	let expandedDay = $state('');
 
@@ -67,10 +71,37 @@
 		return new Date(Date.UTC(year, month - 1, day)).getUTCDay() === 0;
 	}
 
+	function syncPublishDefault() {
+		if (publishTouched) return;
+		publishPublic = entryMiles.trim() !== '' || entryWeight.trim() !== '';
+	}
+
 	function onEntryDateInput(event: Event) {
 		const value = (event.currentTarget as HTMLInputElement).value;
 		entryDate = value;
 		amazonChecked = sundayDefault(value);
+	}
+
+	function onEntryMilesInput(event: Event) {
+		entryMiles = (event.currentTarget as HTMLInputElement).value;
+		syncPublishDefault();
+	}
+
+	function onEntryWeightInput(event: Event) {
+		entryWeight = (event.currentTarget as HTMLInputElement).value;
+		syncPublishDefault();
+	}
+
+	function onPublishToggle(event: Event) {
+		publishTouched = true;
+		publishPublic = (event.currentTarget as HTMLInputElement).checked;
+	}
+
+	/** Form value for an optional number. Null stays blank — never stringified as 0. */
+	function optionalNumberValue(value: number | null): string {
+		if (value === null || value === undefined) return '';
+		if (!Number.isFinite(value)) return '';
+		return String(value);
 	}
 
 	$effect(() => {
@@ -430,6 +461,72 @@
 											{:else if !day.complete && !day.warning}
 												<p class="meta">No calculated pay categories for this day.</p>
 											{/if}
+											{#if data.canWriteEntries && day.fieldJournal}
+												<section class="field-journal-edit" aria-label="Field Journal">
+													<h3 class="private-notes-heading">Field Journal.</h3>
+													<p class="meta">
+														Updates miles, weight, and publication on this tour row. Clock rings
+														and private notes stay as they are. Leave a field blank when it was
+														not recorded.
+													</p>
+													<form
+														method="POST"
+														action="?/saveFieldJournal"
+														class="entry-form field-journal-form"
+														autocomplete="off"
+													>
+														<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+														<input type="hidden" name="pageId" value={day.fieldJournal.pageId} />
+														{#if weekly}
+															<input
+																type="hidden"
+																name="week"
+																value={weekly.serviceWeekStart}
+															/>
+														{/if}
+														<div class="entry-grid journal-fields">
+															<div class="field">
+																<label for={`journal-miles-${day.date}`}>Miles walked</label>
+																<input
+																	id={`journal-miles-${day.date}`}
+																	name="miles"
+																	type="text"
+																	inputmode="decimal"
+																	value={optionalNumberValue(day.fieldJournal.miles)}
+																	maxlength="8"
+																	autocomplete="off"
+																/>
+															</div>
+															<div class="field">
+																<label for={`journal-weight-${day.date}`}>Weight lbs</label>
+																<input
+																	id={`journal-weight-${day.date}`}
+																	name="weightLbs"
+																	type="text"
+																	inputmode="decimal"
+																	value={optionalNumberValue(day.fieldJournal.weightLbs)}
+																	maxlength="8"
+																	autocomplete="off"
+																/>
+															</div>
+														</div>
+														<label class="check" for={`journal-publish-${day.date}`}>
+															<input
+																id={`journal-publish-${day.date}`}
+																name="publishPublic"
+																type="checkbox"
+																value="yes"
+																checked={day.fieldJournal.publishPublic}
+															/>
+															<span>Include in public Field Journal</span>
+														</label>
+														{#if form?.journalError}
+															<p class="form-status-error" role="alert">{form.journalError}</p>
+														{/if}
+														<button type="submit">Save Field Journal</button>
+													</form>
+												</section>
+											{/if}
 											{#if day.privateNotes.length > 0}
 												<section class="private-notes" aria-label="Private Notes">
 													<h3 class="private-notes-heading">Private Notes.</h3>
@@ -505,11 +602,17 @@
 						<h2 id="add-tour">Add a tour</h2>
 						<p class="meta">
 							Enter rings as USPS decimals, for example 10.02 and 15.71. Adds one Carrier's Log row.
-							Older rows stay as they are.
+							Leave miles and weight blank when not recorded. Payroll-only tours stay private unless
+							you include them in the Field Journal.
 						</p>
 						<input type="hidden" name="csrf" value={data.csrf ?? ''} />
 						<input type="hidden" name="week" value={weekly?.serviceWeekStart ?? ''} />
 						<input type="hidden" name="unpaidLunch" value={unpaidLunch ? 'yes' : 'no'} />
+						<input
+							type="hidden"
+							name="publishPublic"
+							value={publishPublic ? 'yes' : 'no'}
+						/>
 						<div class="entry-grid">
 							<div class="field">
 								<label for="entry-date">Date</label>
@@ -548,18 +651,44 @@
 									required
 								/>
 							</div>
+						</div>
+						<div class="entry-grid journal-fields">
 							<div class="field">
-								<label for="entry-miles">Miles walked</label>
+								<label for="entry-miles">Miles walked (optional)</label>
 								<input
 									id="entry-miles"
 									name="miles"
 									type="text"
 									inputmode="decimal"
+									value={entryMiles}
+									oninput={onEntryMilesInput}
+									maxlength="8"
+									autocomplete="off"
+								/>
+							</div>
+							<div class="field">
+								<label for="entry-weight">Weight lbs (optional)</label>
+								<input
+									id="entry-weight"
+									name="weightLbs"
+									type="text"
+									inputmode="decimal"
+									value={entryWeight}
+									oninput={onEntryWeightInput}
 									maxlength="8"
 									autocomplete="off"
 								/>
 							</div>
 						</div>
+						<label class="check" for="entry-publish">
+							<input
+								id="entry-publish"
+								type="checkbox"
+								checked={publishPublic}
+								onchange={onPublishToggle}
+							/>
+							<span>Include in public Field Journal</span>
+						</label>
 						<label class="check" for="entry-amazon">
 							<input
 								id="entry-amazon"
@@ -1800,12 +1929,23 @@
 
 	@media (min-width: 40rem) {
 		.entry-grid {
-			grid-template-columns: repeat(4, 1fr);
+			grid-template-columns: repeat(3, 1fr);
 		}
 
+		.entry-grid.journal-fields,
 		.lunch-details.entry-grid {
 			grid-template-columns: repeat(2, 1fr);
 		}
+	}
+
+	.field-journal-edit {
+		margin-top: var(--space-sm);
+		border-inline-start: 2px solid var(--neon);
+		padding-inline-start: 0.75rem;
+	}
+
+	.field-journal-form {
+		margin-top: var(--space-sm);
 	}
 
 	.check {

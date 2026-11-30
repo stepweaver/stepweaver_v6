@@ -32,6 +32,8 @@ import {
 import { localCalendarDay } from '$lib/journal/mileage';
 import { amazonDeliveryForNewEntry } from '$lib/server/payroll/amazon';
 import { appendTourEntry } from '$lib/server/payroll/entry-write';
+import { updateFieldJournalEntry } from '$lib/server/payroll/journal-write';
+import { invalidatePublicMileageCache } from '$lib/server/journal/load';
 import { loadPayroll } from '$lib/server/payroll/load';
 import { updatePrivateNote } from '$lib/server/payroll/note-write';
 import { appendPayRate } from '$lib/server/payroll/rate-write';
@@ -51,6 +53,7 @@ type GateForm = {
 	rateError: string;
 	entryError: string;
 	noteError: string;
+	journalError: string;
 	cycleError: string;
 };
 
@@ -105,6 +108,7 @@ function rejected(status: number, patch: Partial<GateForm>) {
 		rateError: patch.rateError ?? '',
 		entryError: patch.entryError ?? '',
 		noteError: patch.noteError ?? '',
+		journalError: patch.journalError ?? '',
 		cycleError: patch.cycleError ?? ''
 	});
 }
@@ -143,7 +147,9 @@ export const load: PageServerLoad = async (event) => {
 				? 'The tour is on file. Older rows were not changed.'
 				: noticeKind === 'note-saved'
 					? 'The private note is on file. Clock rings were not changed.'
-					: null;
+					: noticeKind === 'journal-saved'
+						? 'Field Journal fields are on file. Clock rings and private notes were not changed.'
+						: null;
 	if (notice) event.cookies.delete(PAYROLL_NOTICE_COOKIE, { path: PAYROLL_COOKIE_PATH });
 	if (gate !== 'open') {
 		return {
@@ -350,10 +356,13 @@ export const actions: Actions = {
 				lunchMinutes: textField(form, 'lunchMinutes', 6) ?? '',
 				lunchStart: textField(form, 'lunchStart', 8) ?? '',
 				amazon,
-				miles: textField(form, 'miles', 8) ?? ''
+				miles: textField(form, 'miles', 8) ?? '',
+				weightLbs: textField(form, 'weightLbs', 8) ?? '',
+				publishPublic: textField(form, 'publishPublic', 3) ?? undefined
 			}
 		});
 		if (!saved.ok) return rejected(400, { entryError: saved.error });
+		await invalidatePublicMileageCache(request.databaseId, request.cache);
 		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'entry-added', payrollCookieOptions(60));
 		event.setHeaders(PRIVATE_HEADERS);
 		const week = textField(form, 'week', 10)?.trim() ?? '';
@@ -585,6 +594,58 @@ export const actions: Actions = {
 		});
 		if (!saved.ok) return rejected(400, { noteError: saved.error });
 		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'note-saved', payrollCookieOptions(60));
+		event.setHeaders(PRIVATE_HEADERS);
+		redirect(
+			303,
+			/^\d{4}-\d{2}-\d{2}$/.test(week)
+				? `/payroll?view=timecard&week=${week}`
+				: '/payroll?view=timecard'
+		);
+	},
+	saveFieldJournal: async (event) => {
+		const { accessKey, sessionSecret } = secrets(event);
+		const gate = await resolvePayrollGate({
+			accessKey,
+			sessionSecret,
+			sessionCookie: event.cookies.get(PAYROLL_SESSION_COOKIE),
+			nowSeconds: nowSeconds()
+		});
+		if (gate !== 'open') {
+			event.setHeaders(PRIVATE_HEADERS);
+			redirect(303, '/payroll');
+		}
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) return rejected(403, { journalError: 'The form expired. Reload and try again.' });
+		const request = payrollRequestFromPlatform(event.platform);
+		if (!request.apiKey || !request.databaseId) {
+			return rejected(503, {
+				journalError: "The Carrier's Log is not configured. Field Journal was not updated."
+			});
+		}
+		const week = textField(form, 'week', 10)?.trim() ?? '';
+		const publishRaw = textField(form, 'publishPublic', 3);
+		const saved = await updateFieldJournalEntry({
+			fetcher: (url, init) => fetch(url, { ...init, redirect: 'manual' }),
+			apiKey: request.apiKey,
+			databaseId: request.databaseId,
+			fields: {
+				pageId: textField(form, 'pageId', 64) ?? '',
+				miles: textField(form, 'miles', 8) ?? '',
+				weightLbs: textField(form, 'weightLbs', 8) ?? '',
+				// Unchecked checkboxes are omitted from FormData — treat that as an explicit opt-out.
+				publishPublic: publishRaw === 'yes' ? 'yes' : 'no',
+				week
+			}
+		});
+		if (!saved.ok) return rejected(400, { journalError: saved.error });
+		await invalidatePublicMileageCache(request.databaseId, request.cache);
+		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'journal-saved', payrollCookieOptions(60));
 		event.setHeaders(PRIVATE_HEADERS);
 		redirect(
 			303,

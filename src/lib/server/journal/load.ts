@@ -8,7 +8,14 @@ import {
 	type MileageRejection
 } from '$lib/journal/mileage';
 import { publishedWeightChange } from '$lib/journal/weight';
-import { cachedWriting, FRESH_MS, within, type CacheOptions } from '$lib/server/writing/cache';
+import {
+	cachedWriting,
+	FRESH_MS,
+	invalidateWriting,
+	within,
+	type CacheOptions,
+	type WritingKV
+} from '$lib/server/writing/cache';
 import {
 	NotionIncompleteError,
 	NotionRequestError,
@@ -53,6 +60,16 @@ export type JournalRequest = CacheOptions & {
 
 export function journalCacheKey(databaseId: string): string {
 	return `journal:v1:${databaseId.trim()}:public-mileage`;
+}
+
+/** Drop the public mileage snapshot after a Carrier's Log write that may change it. */
+export async function invalidatePublicMileageCache(
+	databaseId: string,
+	cache?: WritingKV
+): Promise<void> {
+	const id = databaseId.trim();
+	if (!id) return;
+	await invalidateWriting(journalCacheKey(id), cache);
 }
 
 function isRecord(value: unknown): value is MileageRecord {

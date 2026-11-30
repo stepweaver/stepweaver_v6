@@ -2,6 +2,7 @@
 export interface WritingKV {
 	get(key: string): Promise<string | null>;
 	put(key: string, value: string, options: { expirationTtl: number }): Promise<unknown>;
+	delete?(key: string): Promise<unknown>;
 }
 
 export type CacheOptions = {
@@ -37,6 +38,34 @@ export function clearCache(): void {
 	memory.clear();
 	refreshing.clear();
 	retryAfter.clear();
+}
+
+/** Drop one key from the in-memory writing cache for this isolate. */
+export function forgetWriting(key: string): void {
+	memory.delete(key);
+	refreshing.delete(key);
+	retryAfter.delete(key);
+}
+
+/**
+ * Forget a key in this isolate and clear it from KV when possible.
+ * Used after Carrier's Log writes that can change the public Field Journal.
+ */
+export async function invalidateWriting(key: string, cache?: WritingKV): Promise<void> {
+	forgetWriting(key);
+	if (!cache) return;
+	try {
+		if (typeof cache.delete === 'function') {
+			await within(cache.delete(key), 2_000);
+			return;
+		}
+		await within(
+			cache.put(key, JSON.stringify({ at: 0, value: null }), { expirationTtl: 60 }),
+			2_000
+		);
+	} catch {
+		console.error('Writing cache invalidate failed');
+	}
 }
 
 export async function within<T>(promise: Promise<T>, ms: number): Promise<T> {

@@ -74,15 +74,13 @@ test('stays readable on a phone', async ({ page }) => {
 	expect(stillFits).toBe(true);
 });
 
-test('opens from the writing archive and links back to the tag', async ({ page }) => {
+test('opens from the writing archive', async ({ page }) => {
 	await page.goto('/writing');
 	await expect(page.getByText('12.5')).toHaveCount(0);
 	await expect(page.getByText('miles recorded')).toHaveCount(0);
 	await page.getByRole('link', { name: 'Field Journal', exact: true }).click();
 	await expect(page).toHaveURL('/field-journal');
-	await page.getByRole('link', { name: 'Notes tagged Field Journal' }).click();
-	await expect(page).toHaveURL(/\/writing\?tag=Field(?:\+|%20)Journal/);
-	await expect(page.getByText('No published notes use that tag.')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'The Long Walk' })).toBeVisible();
 });
 
 test('publishes field journal metadata and keeps mileage off other routes', async ({

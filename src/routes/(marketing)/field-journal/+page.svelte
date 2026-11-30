@@ -163,10 +163,6 @@
 			{/if}
 		</section>
 	{/if}
-
-	<p class="writing-link">
-		<a href="/writing?tag=Field%20Journal">Notes tagged Field Journal</a>
-	</p>
 </div>
 
 <style>
@@ -178,8 +174,7 @@
 	}
 
 	.kicker,
-	.meta,
-	.writing-link a {
+	.meta {
 		font-family: var(--font-family-ocr);
 	}
 
@@ -311,15 +306,5 @@
 	.fill {
 		block-size: 100%;
 		background: var(--neon);
-	}
-
-	.writing-link {
-		margin-top: var(--space-xl);
-	}
-
-	.writing-link a {
-		color: var(--neon);
-		font-size: var(--font-size-xs);
-		letter-spacing: 0.04em;
 	}
 </style>
