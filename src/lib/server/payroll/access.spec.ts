@@ -4,7 +4,7 @@ import {
 	csrfAccepted,
 	issueSignedToken,
 	passphraseMatches,
-	PAYROLL_LOGIN_LIMIT,
+	PAYROLL_DEV_LOGIN_LIMIT,
 	PAYROLL_LOGIN_WINDOW_MS,
 	PAYROLL_SESSION_SECONDS,
 	payrollLoginDecision,
@@ -97,7 +97,7 @@ describe('payroll access gateway', () => {
 	});
 
 	it('limits login attempts and fails closed in production without the binding', async () => {
-		for (let attempt = 0; attempt < PAYROLL_LOGIN_LIMIT; attempt += 1) {
+		for (let attempt = 0; attempt < PAYROLL_DEV_LOGIN_LIMIT; attempt += 1) {
 			expect(
 				await payrollLoginDecision({
 					devMode: true,

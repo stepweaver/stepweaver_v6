@@ -1398,6 +1398,11 @@
 		margin-bottom: var(--space-md);
 	}
 
+	.field {
+		/* Grid/flex min-size:auto otherwise locks to WebKit date intrinsic width. */
+		min-inline-size: 0;
+	}
+
 	.field label {
 		display: block;
 		margin-bottom: 0.5rem;
@@ -1415,7 +1420,10 @@
 
 	.field input {
 		box-sizing: border-box;
-		width: 100%;
+		display: block;
+		inline-size: 100%;
+		max-inline-size: 100%;
+		min-inline-size: 0;
 		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
 		border-radius: 0;
 		background: var(--panel);
@@ -1423,6 +1431,22 @@
 		color: var(--text);
 		font-family: var(--font-family-ibm);
 		font-size: var(--font-size-sm);
+	}
+
+	.field input[type='date'] {
+		text-align: start;
+	}
+
+	.field input[type='date']::-webkit-date-and-time-value {
+		/* Safari centers the value by default; match sibling text inputs. */
+		text-align: start;
+		margin-inline: 0;
+	}
+
+	.field input[type='date']::-webkit-datetime-edit {
+		padding-block: 0;
+		padding-inline: 0;
+		min-inline-size: 0;
 	}
 
 	.field input:focus {
@@ -1573,9 +1597,12 @@
 	}
 
 	.compact-dashboard {
+		min-inline-size: 0;
+		max-inline-size: 100%;
 		margin-top: var(--space-md);
 		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
 		padding: 0.65rem;
+		overflow-x: auto;
 	}
 
 	.compact-head {
@@ -1642,6 +1669,8 @@
 	}
 
 	.week-table {
+		inline-size: 100%;
+		max-inline-size: 100%;
 		margin-top: var(--space-sm);
 		font-size: var(--font-size-xs);
 		font-variant-numeric: tabular-nums;
@@ -1933,6 +1962,7 @@
 		display: grid;
 		gap: var(--space-sm);
 		margin-top: var(--space-sm);
+		min-inline-size: 0;
 	}
 
 	.entry-grid .field + .field {

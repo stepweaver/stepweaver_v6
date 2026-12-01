@@ -141,10 +141,11 @@
 
 		.scheme-toggle {
 			justify-content: center;
-			inline-size: 2.5rem;
-			block-size: 2.5rem;
+			inline-size: var(--touch-target);
+			block-size: var(--touch-target);
 			padding: 0;
 			color: var(--neon);
+			touch-action: manipulation;
 		}
 
 		.scheme-mark {

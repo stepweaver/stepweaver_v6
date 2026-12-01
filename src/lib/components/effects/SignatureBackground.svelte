@@ -246,6 +246,8 @@
 		align-items: center;
 		justify-content: flex-start;
 		overflow: hidden;
+		/* Keep the oversized signature canvas from expanding page scroll width. */
+		contain: paint;
 	}
 
 	.circuit-canvas {
@@ -263,8 +265,9 @@
 		transform-origin: center;
 	}
 
+	/* Decorative only. Stay under sticky chrome so Safari hit-testing is reliable. */
 	.scanlines {
-		z-index: 9999;
+		z-index: 1;
 		background: repeating-linear-gradient(
 			0deg,
 			transparent,

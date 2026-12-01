@@ -51,7 +51,9 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	await expect(page.getByText('Private Notes.')).toHaveCount(0);
 	await noteDay.click();
 	await expect(page.getByText('Private Notes.')).toBeVisible();
-	await expect(page.getByText('Fixture private note for steward review.')).toBeVisible();
+	await expect(page.getByRole('textbox', { name: /Tour 8\.00/ })).toHaveValue(
+		'Fixture private note for steward review.'
+	);
 
 	await page.getByRole('button', { name: 'Log out' }).click();
 	await expect(page.getByRole('heading', { name: 'Carrier payroll' })).toBeVisible();

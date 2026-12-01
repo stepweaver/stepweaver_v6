@@ -45,6 +45,11 @@ import type { PageServerLoad } from './$types';
 
 export const prerender = false;
 
+/** Secure cookies on production HTTPS; plain HTTP local/e2e must stay readable in WebKit. */
+function cookieOptions(maxAge: number) {
+	return payrollCookieOptions(maxAge, !dev);
+}
+
 const PRIVATE_HEADERS = {
 	'cache-control': 'private, no-store',
 	'cdn-cache-control': 'no-store',
@@ -102,7 +107,7 @@ async function csrfToken(
 		return current ?? null;
 	}
 	const next = await issueSignedToken(sessionSecret, now, PAYROLL_SESSION_SECONDS);
-	event.cookies.set(PAYROLL_CSRF_COOKIE, next, payrollCookieOptions(PAYROLL_SESSION_SECONDS));
+	event.cookies.set(PAYROLL_CSRF_COOKIE, next, cookieOptions(PAYROLL_SESSION_SECONDS));
 	return next;
 }
 
@@ -245,7 +250,7 @@ export const actions: Actions = {
 		event.cookies.set(
 			PAYROLL_SESSION_COOKIE,
 			await issueSignedToken(sessionSecret, nowSeconds(), PAYROLL_SESSION_SECONDS),
-			payrollCookieOptions(PAYROLL_SESSION_SECONDS)
+			cookieOptions(PAYROLL_SESSION_SECONDS)
 		);
 		event.setHeaders(PRIVATE_HEADERS);
 		redirect(303, '/payroll');
@@ -310,7 +315,7 @@ export const actions: Actions = {
 			}
 		});
 		if (!saved.ok) return rejected(400, { rateError: saved.error });
-		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'rate-added', payrollCookieOptions(60));
+		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'rate-added', cookieOptions(60));
 		event.setHeaders(PRIVATE_HEADERS);
 		redirect(303, '/payroll');
 	},
@@ -367,7 +372,7 @@ export const actions: Actions = {
 		});
 		if (!saved.ok) return rejected(400, { entryError: saved.error });
 		await invalidatePublicMileageCache(request.databaseId, request.cache);
-		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'entry-added', payrollCookieOptions(60));
+		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'entry-added', cookieOptions(60));
 		event.setHeaders(PRIVATE_HEADERS);
 		const week = textField(form, 'week', 10)?.trim() ?? '';
 		redirect(303, /^\d{4}-\d{2}-\d{2}$/.test(week) ? `/payroll?week=${week}` : '/payroll');
@@ -603,7 +608,7 @@ export const actions: Actions = {
 			}
 		});
 		if (!saved.ok) return rejected(400, { noteError: saved.error });
-		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'note-saved', payrollCookieOptions(60));
+		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'note-saved', cookieOptions(60));
 		event.setHeaders(PRIVATE_HEADERS);
 		redirect(
 			303,
@@ -655,7 +660,7 @@ export const actions: Actions = {
 		});
 		if (!saved.ok) return rejected(400, { journalError: saved.error });
 		await invalidatePublicMileageCache(request.databaseId, request.cache);
-		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'journal-saved', payrollCookieOptions(60));
+		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'journal-saved', cookieOptions(60));
 		event.setHeaders(PRIVATE_HEADERS);
 		redirect(
 			303,

@@ -7,6 +7,8 @@ export const PAYROLL_COOKIE_PATH = '/payroll';
 /** Absolute session lifetime. A stolen cookie is not revoked before this. */
 export const PAYROLL_SESSION_SECONDS = 8 * 60 * 60;
 export const PAYROLL_LOGIN_LIMIT = 5;
+/** Shared local/e2e vite processes post many logins; production still uses the binding or fails closed. */
+export const PAYROLL_DEV_LOGIN_LIMIT = 100;
 export const PAYROLL_LOGIN_WINDOW_MS = 60_000;
 
 const TEXT = new TextEncoder();
@@ -17,11 +19,12 @@ export type PayrollLimiter = {
 	limit(options: { key: string }): Promise<{ success: boolean }>;
 };
 
-export function payrollCookieOptions(maxAge: number) {
+export function payrollCookieOptions(maxAge: number, secure = true) {
 	return {
 		path: PAYROLL_COOKIE_PATH,
 		httpOnly: true,
-		secure: true,
+		// WebKit/Safari will not persist Secure cookies on http://localhost.
+		secure,
 		sameSite: 'strict' as const,
 		maxAge
 	};
@@ -167,7 +170,7 @@ export async function payrollLoginDecision(options: {
 		if (!options.devMode) return 'unavailable';
 		return allowMemoryRateLimit(
 			`payroll-login:${options.clientAddress}`,
-			PAYROLL_LOGIN_LIMIT,
+			options.devMode ? PAYROLL_DEV_LOGIN_LIMIT : PAYROLL_LOGIN_LIMIT,
 			PAYROLL_LOGIN_WINDOW_MS,
 			options.now ?? Date.now()
 		)

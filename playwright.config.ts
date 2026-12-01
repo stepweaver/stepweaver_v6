@@ -14,10 +14,12 @@ const isolated = {
 	GROQ_MODEL: '',
 	OPENAI_MODEL: '',
 	LAMBDA_CHAT: '',
-	NOTION_API_KEY: '',
+	// Non-empty so payroll write forms render for layout tests. JOURNAL_SOURCE /
+	// WRITING_SOURCE stay on fixture so these values never reach live Notion reads.
+	NOTION_API_KEY: 'e2e-layout-key',
 	NOTION_BLOG_DB_ID: '',
-	NOTION_CARRIER_JOURNAL_DB_ID: '',
-	NOTION_CARRIER_PAY_RATES_DB_ID: '',
+	NOTION_CARRIER_JOURNAL_DB_ID: 'e2e-layout-journal',
+	NOTION_CARRIER_PAY_RATES_DB_ID: 'e2e-layout-rates',
 	PAYROLL_ACCESS_KEY: 'e2e-payroll-passphrase',
 	PAYROLL_SESSION_SECRET: 'e2e-payroll-session-secret-32bytes',
 	PAYROLL_HISTORY: '',
@@ -53,6 +55,15 @@ export default defineConfig({
 			name: 'site',
 			testIgnore: '**/field-journal-unavailable.e2e.ts',
 			use: { baseURL: 'http://localhost:4173' }
+		},
+		{
+			name: 'mobile-webkit',
+			testMatch: '**/mobile-form-navigation.e2e.ts',
+			use: {
+				baseURL: 'http://localhost:4173',
+				browserName: 'webkit',
+				hasTouch: true
+			}
 		},
 		{
 			name: 'journal-unavailable',

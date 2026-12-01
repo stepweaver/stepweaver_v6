@@ -331,15 +331,17 @@
 <style>
 	.palette-trigger {
 		position: fixed;
-		inset-block-end: var(--space-md);
-		inset-inline-start: var(--space-md);
+		inset-block-end: max(var(--space-md), env(safe-area-inset-bottom, 0px));
+		inset-inline-start: max(var(--space-md), env(safe-area-inset-left, 0px));
 		z-index: 30;
+		min-block-size: var(--touch-target);
 		border: 1px solid var(--border-muted);
 		background: var(--surface);
 		color: var(--text-muted);
 		padding: 0.4rem 0.6rem;
 		font-family: var(--font-family-ocr);
 		font-size: var(--font-size-xs);
+		touch-action: manipulation;
 	}
 
 	@media (width < 64rem) {

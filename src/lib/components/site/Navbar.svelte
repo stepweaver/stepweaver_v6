@@ -87,6 +87,10 @@
 
 <style>
 	.site-header {
+		position: sticky;
+		inset-block-start: 0;
+		z-index: 40;
+		padding-block-start: env(safe-area-inset-top, 0px);
 		background: var(--canvas);
 		border-block-end: 1px solid var(--border-muted);
 	}
@@ -100,7 +104,8 @@
 		max-inline-size: var(--content-width-wide);
 		min-block-size: var(--nav-height);
 		margin-inline: auto;
-		padding-inline: var(--space-lg);
+		padding-inline: max(var(--space-lg), env(safe-area-inset-left, 0px))
+			max(var(--space-lg), env(safe-area-inset-right, 0px));
 	}
 
 	.header-tools {
@@ -114,20 +119,25 @@
 		display: none;
 		align-items: center;
 		justify-content: center;
-		block-size: 2.5rem;
+		min-inline-size: var(--touch-target);
+		min-block-size: var(--touch-target);
 		padding-inline: 0.45rem;
 		border: 1px solid color-mix(in oklch, var(--border) 30%, transparent);
 		color: var(--text-muted);
 		font-family: var(--font-family-ocr);
 		font-size: var(--font-size-xs);
+		touch-action: manipulation;
 	}
 
 	.site-logo {
+		min-inline-size: 0;
 		font-family: var(--font-family-ocr);
 		font-size: var(--font-size-sm);
 		color: var(--neon);
 		letter-spacing: var(--letter-spacing-wide);
 		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.desktop-nav {
@@ -153,10 +163,11 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		inline-size: 2.5rem;
-		block-size: 2.5rem;
+		inline-size: var(--touch-target);
+		block-size: var(--touch-target);
 		color: var(--neon);
 		border: 1px solid color-mix(in oklch, var(--border) 30%, transparent);
+		touch-action: manipulation;
 	}
 
 	.menu-close {
@@ -208,7 +219,8 @@
 		.site-header-inner {
 			flex-wrap: nowrap;
 			gap: var(--space-sm);
-			padding-inline: var(--space-md);
+			padding-inline: max(var(--space-md), env(safe-area-inset-left, 0px))
+				max(var(--space-md), env(safe-area-inset-right, 0px));
 		}
 
 		.header-tools {
