@@ -18,5 +18,15 @@
 
 		--border: var(--neon);
 		--border-muted: color-mix(in oklch, var(--neon) 20%, transparent);
+
+		/* Pay-tier semantics (timecard / Field Journal). Fixed hues for pay meaning. */
+		--pay-straight: #24bf91;
+		--pay-overtime: #eab54d;
+		--pay-penalty: #f97316;
+		--pay-threshold-60: #f05252;
+		--pay-straight-muted: color-mix(in oklab, var(--pay-straight) 28%, transparent);
+		--pay-overtime-muted: color-mix(in oklab, var(--pay-overtime) 28%, transparent);
+		--pay-penalty-muted: color-mix(in oklab, var(--pay-penalty) 28%, transparent);
+		--pay-threshold-60-muted: color-mix(in oklab, var(--pay-threshold-60) 28%, transparent);
 	}
 }

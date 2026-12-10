@@ -36,6 +36,13 @@
 		};
 	});
 
+	function onKey(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !open) return;
+		if (document.querySelector('.palette')) return;
+		event.preventDefault();
+		minimize();
+	}
+
 	async function send() {
 		const message = draft.trim();
 		if (!message || sending) return;
@@ -91,6 +98,8 @@
 	}
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <button
 	type="button"
 	class="open"
@@ -137,8 +146,8 @@
 	.open,
 	.chat {
 		position: fixed;
-		inset-inline-end: max(0.75rem, env(safe-area-inset-right));
-		inset-block-end: max(0.75rem, env(safe-area-inset-bottom));
+		inset-inline-end: max(var(--space-sm), env(safe-area-inset-right));
+		inset-block-end: max(var(--space-sm), env(safe-area-inset-bottom));
 		z-index: 25;
 		border: 1px solid var(--border-muted);
 		border-radius: 0;
@@ -150,7 +159,7 @@
 	.open,
 	button,
 	input {
-		min-block-size: 2.75rem;
+		min-block-size: var(--touch-target);
 		border: 1px solid var(--border-muted);
 		border-radius: 0;
 		background: transparent;
@@ -160,17 +169,49 @@
 	}
 
 	.open {
-		padding-inline: 0.75rem;
+		anchor-name: --lambda-chat-launcher;
+		padding-inline: var(--space-sm);
 		background: var(--canvas);
 		color: var(--neon);
 	}
 
+	/* Fallback: fixed above the bottom-right launcher (all viewports). */
 	.chat {
-		inset-block-end: calc(max(0.75rem, env(safe-area-inset-bottom)) + 3.25rem);
+		inset-block-end: calc(max(var(--space-sm), env(safe-area-inset-bottom)) + 3.25rem);
 		display: flex;
 		flex-direction: column;
-		inline-size: min(24rem, calc(100vw - 1.5rem));
+		inline-size: min(24rem, calc(100vw - 2 * var(--space-sm)));
 		max-block-size: min(32rem, calc(100dvb - 5rem));
+	}
+
+	/* Desktop + anchor support: attach the panel to the launcher. */
+	@supports (anchor-name: --lambda-chat-launcher) {
+		@media (min-width: 40rem) {
+			.chat {
+				inset: auto;
+				position-anchor: --lambda-chat-launcher;
+				right: anchor(right);
+				bottom: calc(anchor(top) + var(--space-sm));
+			}
+		}
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.chat {
+			animation: lambda-chat-in var(--duration) var(--ease);
+		}
+	}
+
+	@keyframes lambda-chat-in {
+		from {
+			opacity: 0;
+			transform: translateY(var(--space-xs));
+		}
+
+		to {
+			opacity: 1;
+			transform: none;
+		}
 	}
 
 	header,

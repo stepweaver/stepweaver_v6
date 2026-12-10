@@ -1,4 +1,11 @@
 <script lang="ts">
+	import {
+		buildWeeklyProgress,
+		dayPayClasses,
+		payClassMetrics,
+		secondaryPayTotals
+	} from '$lib/payroll/weekly-progress';
+
 	let { data, form } = $props();
 	const payroll = $derived(data.gate === 'open' ? data.payroll : null);
 	const view = $derived(
@@ -39,6 +46,9 @@
 			: '?view=timecard'
 	);
 	const currentWeekHref = $derived('?view=timecard');
+	const weekProgress = $derived(buildWeeklyProgress(weekly?.thresholds.progressUnits ?? 0));
+	const primaryPayMetrics = $derived(payClassMetrics(weekly?.totals ?? []));
+	const extraPayTotals = $derived(secondaryPayTotals(weekly?.totals ?? []));
 
 	function bar(cents: number, peak: number): number {
 		if (cents <= 0) return 0;
@@ -47,10 +57,6 @@
 
 	function lineY(cents: number, peak: number): number {
 		return 128 - bar(cents, peak);
-	}
-
-	function thresholdWidth(units: number): string {
-		return `${Math.min(100, Math.max(0, (units / 6000) * 100))}%`;
 	}
 
 	let entryDate = $state('');
@@ -242,9 +248,13 @@
 			{/if}
 
 			{#if activeTab === 'timecard'}
-				<section class="panel compact-dashboard" id="weekly-timecard" aria-label="Weekly dashboard">
+				<section
+					class="panel compact-dashboard timecard-surface"
+					id="weekly-timecard"
+					aria-label="Weekly dashboard"
+				>
 					<div class="compact-head">
-						<div>
+						<div class="timecard-heading">
 							<p class="kicker">VIRTUAL TIMECARD</p>
 							<h1>Pay period {weekly?.payPeriodNumber} // week {weekly?.payPeriodWeek}</h1>
 							<p class="meta">Sat {weekly?.serviceWeekStart} – Fri {weekly?.serviceWeekEnd}</p>
@@ -257,13 +267,31 @@
 								</p>
 							{/if}
 						</div>
-						<nav class="week-nav no-print" aria-label="Service week navigation">
-							<a href={prevWeekHref}>Prev</a>
-							<a href={currentWeekHref}>Current</a>
-							<a href={nextWeekHref}>Next</a>
-						</nav>
 					</div>
-					<dl class="stats compact-stats">
+					<nav class="timecard-week-nav no-print" aria-label="Service week navigation">
+						<a
+							class="timecard-week-nav__btn"
+							href={prevWeekHref}
+							aria-label="Previous service week"
+						>
+							<span class="timecard-week-nav__chev" aria-hidden="true">‹</span>
+							<span>Prev</span>
+						</a>
+						<a
+							class="timecard-week-nav__btn"
+							class:is-current={weekly?.selectedIsCurrent}
+							href={currentWeekHref}
+							aria-label="Current service week"
+							aria-current={weekly?.selectedIsCurrent ? 'page' : undefined}
+						>
+							Current
+						</a>
+						<a class="timecard-week-nav__btn" href={nextWeekHref} aria-label="Next service week">
+							<span>Next</span>
+							<span class="timecard-week-nav__chev" aria-hidden="true">›</span>
+						</a>
+					</nav>
+					<dl class="stats compact-stats timecard-hero-stats">
 						<div>
 							<dt>{weekly?.partialTotals ? 'Partial hours' : 'Weekly hours'}</dt>
 							<dd>{weekly?.weekHours ?? 'Incomplete'}</dd>
@@ -285,31 +313,74 @@
 						<p class="partial-note" role="status">{weekly.partialNote}</p>
 					{/if}
 					<div class="threshold no-print">
+						<div class="threshold-zone" data-zone={weekProgress.zone}>
+							<span class="threshold-zone__label">{weekProgress.zoneLabel}</span>
+							{#if weekProgress.overScale}
+								<span class="threshold-zone__overflow">+{weekProgress.overflowHours} past 60</span>
+							{/if}
+						</div>
 						<div
 							class="threshold-bar"
+							class:is-over-scale={weekProgress.overScale}
 							role="img"
-							aria-label="Weekly threshold progress with 40, 56 and 60 hour markers"
+							aria-label={`Weekly cumulative hours ${weekProgress.hours}. ${weekProgress.zoneLabel}. Markers at 40, 56, and 60 hours.`}
 						>
+							{#each weekProgress.segments as segment (segment.id)}
+								<span
+									class={`threshold-seg threshold-seg--${segment.zone}`}
+									style={`flex-basis:${segment.trackPercent}%`}
+									title={`${segment.label} hours`}
+								>
+									<span class="threshold-seg__fill" style={`width:${segment.filledPercent}%`}
+									></span>
+								</span>
+							{/each}
 							<span
-								class="fill"
-								style={`width:${thresholdWidth(weekly?.thresholds.progressUnits ?? 0)}`}
+								class="threshold-needle"
+								style={`left:${weekProgress.positionPercent}%`}
+								aria-hidden="true"
 							></span>
-							<span class="mark mark-40">40</span>
-							<span class="mark mark-56">56</span>
-							<span class="mark mark-60">60</span>
+							<span class="mark mark-40" aria-hidden="true">40</span>
+							<span class="mark mark-56" aria-hidden="true">56</span>
+							<span class="mark mark-60" aria-hidden="true">60</span>
 						</div>
-						<p class="meta">
-							Raw cumulative hours: {weekly?.weekHours ?? 'Incomplete'}.
+						<p class="meta threshold-meta">
+							Cumulative hours: {weekly?.weekHours ?? weekProgress.hours}.
 							{#if weekly?.thresholds.next}
 								{weekly.thresholds.next.remaining} until {weekly.thresholds.next.label}.
 							{:else}
-								Above 60.00 hours.
+								Above 60.00 hours
+								{#if weekProgress.overScale}
+									(showing +{weekProgress.overflowHours} beyond the track).
+								{:else}
+									.
+								{/if}
 							{/if}
 							{#if weekly?.thresholds.decemberPenaltyExcluded}
 								December: 56-60 hours stay at overtime unless daily rules push higher.
 							{/if}
 						</p>
+						<p class="sr-only">
+							Weekly cumulative thresholds are presentation markers. Daily overtime, penalty
+							overtime, and holiday exceptions still follow the payroll calculation engine.
+						</p>
 					</div>
+					<div class="pay-breakdown" aria-label="Weekly pay classifications">
+						{#each primaryPayMetrics as metric (metric.kind)}
+							<div class={`pay-metric pay-metric--${metric.kind}`}>
+								<span class="pay-metric__swatch" aria-hidden="true"></span>
+								<span class="pay-metric__label">{metric.label}</span>
+								<span class="pay-metric__hours">{metric.hours}</span>
+							</div>
+						{/each}
+					</div>
+					{#if extraPayTotals.length > 0}
+						<div class="pay-extras" aria-label="Additional compensation">
+							{#each extraPayTotals as total (total.label)}
+								<span>{total.label}: {total.hours}</span>
+							{/each}
+						</div>
+					{/if}
 					<table class="week-table">
 						<thead>
 							<tr>
@@ -323,6 +394,7 @@
 						</thead>
 						<tbody>
 							{#each weekly?.days ?? [] as day (day.date)}
+								{@const classes = dayPayClasses(day.timeline)}
 								<tr class="day-summary">
 									<td>
 										<button
@@ -342,6 +414,18 @@
 												<span class="warn-chip" title={day.warningDetail ?? day.warning}>!</span>
 											{/if}
 										</button>
+										{#if classes.length > 0}
+											<span class="day-pay-chips" aria-label="Pay classifications earned">
+												{#each classes as payClass (payClass.kind)}
+													<span
+														class={`day-pay-chip day-pay-chip--${payClass.kind}`}
+														title={payClass.label}
+													>
+														<span class="sr-only">{payClass.label}</span>
+													</span>
+												{/each}
+											</span>
+										{/if}
 									</td>
 									<td>{day.start ?? (day.warning ? '·' : '—')}</td>
 									<td>{day.end ?? (day.warning ? '·' : '—')}</td>
@@ -575,11 +659,6 @@
 							{/each}
 						</tbody>
 					</table>
-					<div class="compact-totals">
-						{#each weekly?.totals ?? [] as total (total.label)}
-							<span>{total.label}: {total.hours}</span>
-						{/each}
-					</div>
 				</section>
 
 				<p class="print-only">
@@ -1605,6 +1684,12 @@
 		overflow-x: auto;
 	}
 
+	.timecard-surface {
+		background: color-mix(in oklab, var(--panel) 92%, #000 8%);
+		box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas) 55%, transparent);
+		isolation: isolate;
+	}
+
 	.compact-head {
 		display: flex;
 		flex-wrap: wrap;
@@ -1617,6 +1702,11 @@
 		font-size: var(--font-size-lg);
 	}
 
+	.timecard-heading {
+		min-inline-size: 0;
+		flex: 1 1 12rem;
+	}
+
 	.week-nav {
 		display: flex;
 		gap: 0.55rem;
@@ -1624,9 +1714,81 @@
 		font-size: var(--font-size-xs);
 	}
 
+	.timecard-week-nav {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0;
+		width: 100%;
+		margin-top: var(--space-sm);
+		border: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+		font-family: var(--font-family-ocr);
+		font-size: var(--font-size-xs);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+
+	.timecard-week-nav__btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.35rem;
+		min-block-size: var(--touch-target-comfortable);
+		padding: 0.55rem 0.4rem;
+		border-inline-end: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
+		color: var(--text-secondary);
+		text-decoration: none;
+		text-align: center;
+		background: color-mix(in oklab, var(--chrome) 70%, transparent);
+		transition:
+			color var(--duration) var(--ease),
+			background var(--duration) var(--ease),
+			border-color var(--duration) var(--ease);
+	}
+
+	.timecard-week-nav__btn:last-child {
+		border-inline-end: 0;
+	}
+
+	.timecard-week-nav__btn:hover {
+		color: var(--text);
+		background: color-mix(in oklab, var(--panel) 80%, var(--neon) 8%);
+	}
+
+	.timecard-week-nav__btn:active {
+		background: color-mix(in oklab, var(--neon) 18%, var(--panel));
+		color: var(--text);
+	}
+
+	.timecard-week-nav__btn:focus-visible {
+		outline: 2px solid var(--neon);
+		outline-offset: -2px;
+		z-index: 1;
+	}
+
+	.timecard-week-nav__btn.is-current {
+		color: var(--neon);
+		background: color-mix(in oklab, var(--neon) 14%, var(--panel));
+		box-shadow: inset 0 -2px 0 var(--neon);
+	}
+
+	.timecard-week-nav__chev {
+		font-size: 1.1rem;
+		line-height: 1;
+		color: inherit;
+	}
+
 	.compact-stats {
 		margin-top: var(--space-sm);
 		gap: var(--space-sm);
+	}
+
+	.timecard-hero-stats {
+		gap: 0.65rem 0.85rem;
+	}
+
+	.timecard-hero-stats > div:nth-child(-n + 2) dd {
+		font-size: clamp(1.35rem, 5.5vw, 1.85rem);
+		color: var(--text);
 	}
 
 	.compact-stats dd {
@@ -1637,35 +1799,210 @@
 		margin-top: var(--space-sm);
 	}
 
-	.threshold-bar {
-		position: relative;
-		height: 0.75rem;
-		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
+	.threshold-zone {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.35rem 0.75rem;
+		margin-bottom: 1.15rem;
+		font-family: var(--font-family-ocr);
+		font-size: 0.65rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
 	}
 
-	.threshold-bar .fill {
+	.threshold-zone__label {
+		color: var(--text-secondary);
+	}
+
+	.threshold-zone[data-zone='straight'] .threshold-zone__label {
+		color: var(--pay-straight);
+	}
+
+	.threshold-zone[data-zone='overtime'] .threshold-zone__label {
+		color: var(--pay-overtime);
+	}
+
+	.threshold-zone[data-zone='penalty'] .threshold-zone__label {
+		color: var(--pay-penalty);
+	}
+
+	.threshold-zone[data-zone='over-60'] .threshold-zone__label,
+	.threshold-zone__overflow {
+		color: var(--pay-threshold-60);
+	}
+
+	.threshold-bar {
+		position: relative;
+		display: flex;
+		width: 100%;
+		height: 0.95rem;
+		border: 1px solid color-mix(in oklab, var(--border) 40%, transparent);
+		overflow: visible;
+		background: color-mix(in oklab, var(--chrome) 55%, transparent);
+	}
+
+	.threshold-bar.is-over-scale {
+		box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--pay-threshold-60) 55%, transparent);
+	}
+
+	.threshold-seg {
+		position: relative;
+		display: block;
+		flex: 1 1 auto;
+		min-width: 0;
+		height: 100%;
+		border-inline-end: 1px solid color-mix(in oklab, var(--canvas) 55%, transparent);
+	}
+
+	.threshold-seg:last-of-type {
+		border-inline-end: 0;
+	}
+
+	.threshold-seg--straight {
+		background: var(--pay-straight-muted);
+	}
+
+	.threshold-seg--overtime {
+		background: var(--pay-overtime-muted);
+	}
+
+	.threshold-seg--penalty {
+		background: var(--pay-penalty-muted);
+	}
+
+	.threshold-seg__fill {
 		display: block;
 		height: 100%;
-		background: color-mix(in oklab, var(--neon) 45%, transparent);
+		max-width: 100%;
+	}
+
+	.threshold-seg--straight .threshold-seg__fill {
+		background: var(--pay-straight);
+	}
+
+	.threshold-seg--overtime .threshold-seg__fill {
+		background: var(--pay-overtime);
+	}
+
+	.threshold-seg--penalty .threshold-seg__fill {
+		background: var(--pay-penalty);
+	}
+
+	.threshold-needle {
+		position: absolute;
+		top: -0.2rem;
+		bottom: -0.2rem;
+		width: 2px;
+		margin-left: -1px;
+		background: var(--text);
+		box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas) 70%, transparent);
+		pointer-events: none;
+		z-index: 2;
+	}
+
+	.threshold-bar.is-over-scale .threshold-needle {
+		background: var(--pay-threshold-60);
 	}
 
 	.mark {
 		position: absolute;
-		top: -1rem;
+		top: -1.05rem;
 		font-family: var(--font-family-ocr);
 		font-size: 0.6rem;
+		color: var(--text-muted);
+		transform: translateX(-50%);
+		white-space: nowrap;
+		pointer-events: none;
 	}
 
 	.mark-40 {
-		left: calc((40 / 60) * 100% - 0.7rem);
+		left: calc((40 / 60) * 100%);
 	}
 
 	.mark-56 {
-		left: calc((56 / 60) * 100% - 0.7rem);
+		left: calc((56 / 60) * 100%);
 	}
 
 	.mark-60 {
-		right: 0;
+		left: 100%;
+		transform: translateX(-100%);
+		color: var(--pay-threshold-60);
+	}
+
+	.threshold-meta {
+		margin-top: 0.45rem;
+	}
+
+	.pay-breakdown {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.4rem;
+		margin-top: var(--space-sm);
+	}
+
+	.pay-metric {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		grid-template-rows: auto auto;
+		column-gap: 0.35rem;
+		row-gap: 0.1rem;
+		align-items: center;
+		min-width: 0;
+		padding: 0.45rem 0.4rem;
+		border: 1px solid color-mix(in oklab, var(--border) 32%, transparent);
+		background: color-mix(in oklab, var(--chrome) 55%, transparent);
+	}
+
+	.pay-metric__swatch {
+		grid-row: 1 / span 2;
+		inline-size: 0.45rem;
+		block-size: 100%;
+		min-block-size: 1.6rem;
+		background: currentColor;
+	}
+
+	.pay-metric__label {
+		font-family: var(--font-family-ocr);
+		font-size: 0.58rem;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--text-secondary);
+		line-height: 1.2;
+	}
+
+	.pay-metric__hours {
+		font-family: var(--font-family-ibm);
+		font-size: var(--font-size-sm);
+		font-variant-numeric: tabular-nums;
+		line-height: 1.1;
+		color: inherit;
+	}
+
+	.pay-metric--straight {
+		color: var(--pay-straight);
+		border-color: color-mix(in oklab, var(--pay-straight) 45%, transparent);
+	}
+
+	.pay-metric--overtime {
+		color: var(--pay-overtime);
+		border-color: color-mix(in oklab, var(--pay-overtime) 45%, transparent);
+	}
+
+	.pay-metric--penalty {
+		color: var(--pay-penalty);
+		border-color: color-mix(in oklab, var(--pay-penalty) 45%, transparent);
+	}
+
+	.pay-extras {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem 0.75rem;
+		margin-top: 0.45rem;
+		font-family: var(--font-family-ocr);
+		font-size: var(--font-size-xs);
+		color: var(--text-secondary);
 	}
 
 	.week-table {
@@ -1674,6 +2011,37 @@
 		margin-top: var(--space-sm);
 		font-size: var(--font-size-xs);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.day-pay-chips {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.18rem;
+		margin-inline-start: 0.35rem;
+		vertical-align: middle;
+	}
+
+	.day-pay-chip {
+		display: inline-block;
+		inline-size: 0.45rem;
+		block-size: 0.45rem;
+		border: 1px solid color-mix(in oklab, var(--text) 25%, transparent);
+	}
+
+	.day-pay-chip--straight {
+		background: var(--pay-straight);
+	}
+
+	.day-pay-chip--overtime {
+		background: var(--pay-overtime);
+	}
+
+	.day-pay-chip--penalty {
+		background: var(--pay-penalty);
+	}
+
+	.day-pay-chip--extended {
+		background: var(--pay-threshold-60);
 	}
 
 	.partial-note {
@@ -1844,19 +2212,19 @@
 	}
 
 	.seg-straight {
-		background: #2f9e44;
+		background: var(--pay-straight);
 	}
 
 	.seg-overtime {
-		background: #e6a817;
+		background: var(--pay-overtime);
 	}
 
 	.seg-penalty {
-		background: #d64545;
+		background: var(--pay-penalty);
 	}
 
 	.seg-extended {
-		background: #8b5cf6;
+		background: var(--pay-threshold-60);
 	}
 
 	.day-mark {
@@ -1920,14 +2288,37 @@
 		border-bottom: 1px solid color-mix(in oklab, var(--border) 20%, transparent);
 	}
 
-	.compact-totals {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.65rem;
-		font-family: var(--font-family-ocr);
-		font-size: var(--font-size-xs);
-		color: var(--text-secondary);
-		margin-top: var(--space-sm);
+	@media (max-width: 24.99rem) {
+		.pay-breakdown {
+			gap: 0.3rem;
+		}
+
+		.pay-metric {
+			padding: 0.4rem 0.3rem;
+		}
+
+		.pay-metric__label {
+			font-size: 0.52rem;
+		}
+
+		.pay-metric__hours {
+			font-size: var(--font-size-xs);
+		}
+
+		.mark-56 {
+			letter-spacing: -0.02em;
+		}
+
+		.timecard-week-nav__btn {
+			padding-inline: 0.25rem;
+			font-size: 0.7rem;
+		}
+	}
+
+	@media (min-width: 40rem) {
+		.timecard-hero-stats {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
 	}
 
 	.sr-only {
