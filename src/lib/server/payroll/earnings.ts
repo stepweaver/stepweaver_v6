@@ -1,4 +1,9 @@
 import { addCalendarDays } from '$lib/journal/mileage';
+import {
+	summarizeShiftCrossCraft,
+	type CrossCraftAssignment,
+	type CrossCraftSummary
+} from '$lib/payroll/cross-craft';
 import { UNITS_PER_DAY, parseClock, serviceWeekEnd, serviceWeekStart, type Range } from './clock';
 import {
 	CHRISTMAS_WORKED_CAP_UNITS,
@@ -41,6 +46,12 @@ export type TimelineRecord =
 			weightLbs?: number | null;
 			/** Publish Public checkbox for the Field Journal. */
 			publishPublic?: boolean;
+			/**
+			 * Rural cross-craft assignment. Absent on older rows and on city-only
+			 * tours. Full-shift rural hours are derived from paid work, not stored.
+			 * The remedy is not part of contractual gross.
+			 */
+			crossCraft?: CrossCraftAssignment;
 	  }
 	| {
 			kind: 'paid-leave';
@@ -92,6 +103,8 @@ export type SettledDay = {
 	payLines: DayPayLine[];
 	/** True when any shift on this day has Amazon Delivery checked. */
 	amazon: boolean;
+	/** Separate from grossCents. Null when the day has no enabled cross-craft tour. */
+	crossCraft?: CrossCraftSummary | null;
 };
 
 export type SettledWeek = {
@@ -297,6 +310,27 @@ function rangesOverlap(left: Range, right: Range): boolean {
 	return left.start < right.end && right.start < left.end;
 }
 
+function dayCrossCraft(
+	measurements: readonly {
+		shift: Extract<TimelineRecord, { kind: 'shift' }>;
+		measurement: { paidUnits: number | null };
+	}[],
+	rate: RateEntry | null
+): CrossCraftSummary | null {
+	const shifts = measurements.flatMap((entry) => {
+		if (!entry.shift.crossCraft) return [];
+		return [
+			{
+				date: entry.shift.date,
+				paidUnits: entry.measurement.paidUnits,
+				assignment: entry.shift.crossCraft,
+				baseHourlyCents: rate ? (rate.baseHourlyCents ?? rate.hourlyCents) : null
+			}
+		];
+	});
+	return summarizeShiftCrossCraft(shifts);
+}
+
 type DayDraft = {
 	date: string;
 	month: number;
@@ -346,6 +380,7 @@ type WorkPiece = {
 	nightUnits: number;
 	amazonNightUnits: number;
 	reconciledCents?: number;
+	crossCraft: CrossCraftSummary | null;
 };
 
 type LeavePiece = {
@@ -424,6 +459,7 @@ function settleWeek(
 		const dayBroken = measurements.some(
 			(entry) => entry.measurement.status !== 'complete' || !entry.measurement.tour
 		);
+		const crossCraft = dayCrossCraft(measurements, rate);
 		if (dayBroken || overlapping || !rule) {
 			if (shifts.some((shift) => shift.amazon === true)) amazonUnpriced = true;
 			if (shifts.length > 0) {
@@ -442,7 +478,8 @@ function settleWeek(
 						grossCents: reconciled ?? null,
 						reasons: dayReasons.length > 0 ? dayReasons : [...reasons],
 						verified: reconciled !== undefined,
-						amazon: shifts.some((shift) => shift.amazon === true)
+						amazon: shifts.some((shift) => shift.amazon === true),
+						...(crossCraft ? { crossCraft } : {})
 					})
 				);
 			}
@@ -473,7 +510,8 @@ function settleWeek(
 						sum + (entry.shift.amazon === true ? (entry.measurement.nightUnits ?? 0) : 0),
 					0
 				),
-				reconciledCents: reconciled
+				reconciledCents: reconciled,
+				crossCraft: dayCrossCraft(ordered, rate)
 			});
 		}
 
@@ -630,7 +668,8 @@ function settleWeek(
 					reasons: [],
 					verified: true,
 					categories: dayCategories,
-					amazon: dayAmazon
+					amazon: dayAmazon,
+					...(day.crossCraft ? { crossCraft: day.crossCraft } : {})
 				})
 			);
 			continue;
@@ -645,7 +684,8 @@ function settleWeek(
 					reasons: ['rate-unconfigured'],
 					verified: false,
 					categories: dayCategories,
-					amazon: dayAmazon
+					amazon: dayAmazon,
+					...(day.crossCraft ? { crossCraft: day.crossCraft } : {})
 				})
 			);
 			continue;
@@ -679,7 +719,8 @@ function settleWeek(
 				verified: false,
 				categories: dayCategories,
 				payLines: payLinesFromBucket(dayBucket, day.rate.nightDifferentialCents),
-				amazon: dayAmazon
+				amazon: dayAmazon,
+				...(day.crossCraft ? { crossCraft: day.crossCraft } : {})
 			})
 		);
 	}

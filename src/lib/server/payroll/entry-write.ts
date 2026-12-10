@@ -3,8 +3,16 @@ import {
 	NotionRequestError,
 	type NotionFetcher
 } from '$lib/server/writing/notion';
+import {
+	hourNumberFromUnits,
+	validateCrossCraftEntry,
+	type CrossCraftAssignment
+} from '$lib/payroll/cross-craft';
 import { formatClock, parseClock, parseLunchLengthInput } from './clock';
+import { notionPageId } from './note-write';
 import { measureShift } from './shift';
+import type { TimelineRecord } from './earnings';
+import { parsePayrollPages } from './notion';
 import { CARRIER_PAY_RULES, ruleFor } from './parameters';
 
 const NOTION_VERSION = '2025-09-03';
@@ -20,6 +28,8 @@ export type TourEntryDraft = {
 	miles: number | null;
 	weightLbs: number | null;
 	publishPublic: boolean;
+	/** Null when the tour stays city-only. Omitted properties are not written. */
+	crossCraft?: CrossCraftAssignment | null;
 };
 
 export type TourEntryWriteResult = { ok: true } | { ok: false; error: string };
@@ -155,6 +165,16 @@ export function parseTourEntryForm(fields: {
 	miles: string;
 	weightLbs: string;
 	publishPublic: string | undefined;
+	crossCraft?: string;
+	crossCraftScope?: string;
+	crossCraftRuralHours?: string;
+	crossCraftNotes?: string;
+	crossCraftMultiplier?: string;
+	crossCraftStatus?: string;
+	crossCraftAwarded?: string;
+	crossCraftPaid?: string;
+	crossCraftPaymentDate?: string;
+	crossCraftPaymentPeriod?: string;
 }): { ok: true; draft: TourEntryDraft } | { ok: false; error: string } {
 	const date = calendarDay(fields.date);
 	if (!date) return { ok: false, error: 'Date needs a real calendar day.' };
@@ -211,7 +231,63 @@ export function parseTourEntryForm(fields: {
 		}
 		return { ok: false, error: 'That tour could not be measured from the clock rings.' };
 	}
+	const crossCraft = validateCrossCraftEntry(
+		{
+			enabled: fields.crossCraft === 'on' || fields.crossCraft === 'true',
+			scope: fields.crossCraftScope ?? '',
+			ruralHours: fields.crossCraftRuralHours ?? '',
+			notes: fields.crossCraftNotes ?? '',
+			multiplier: fields.crossCraftMultiplier ?? '',
+			status: fields.crossCraftStatus ?? '',
+			awarded: fields.crossCraftAwarded ?? '',
+			paid: fields.crossCraftPaid ?? '',
+			paymentDate: fields.crossCraftPaymentDate ?? '',
+			paymentPayPeriod: fields.crossCraftPaymentPeriod ?? ''
+		},
+		measured.paidUnits
+	);
+	if (!crossCraft.ok) return crossCraft;
+	draft.crossCraft = crossCraft.assignment;
 	return { ok: true, draft };
+}
+
+export function crossCraftProperties(
+	assignment: CrossCraftAssignment | null,
+	mode: 'create' | 'patch'
+): Record<string, unknown> {
+	if (!assignment) {
+		return mode === 'patch' ? { 'Cross Craft': { checkbox: false } } : {};
+	}
+	const properties: Record<string, unknown> = {
+		'Cross Craft': { checkbox: true },
+		'Cross Craft Target': { rich_text: richText('rural') },
+		'Cross Craft Scope': {
+			rich_text: richText(assignment.scope === 'partial' ? 'partial' : 'full')
+		},
+		'Cross Craft Notes': { rich_text: richText(assignment.notes ?? '') },
+		'Cross Craft Multiplier': {
+			number: (assignment.remedyMultiplierHundredths ?? 50) / 100
+		},
+		'Cross Craft Status': { rich_text: richText(assignment.status) },
+		'Cross Craft Awarded': {
+			number: assignment.awardedCents === null ? null : assignment.awardedCents / 100
+		},
+		'Cross Craft Paid': {
+			number: assignment.paidCents === null ? null : assignment.paidCents / 100
+		},
+		'Cross Craft Payment Date': {
+			date: assignment.paymentDate ? { start: assignment.paymentDate } : null
+		},
+		'Cross Craft Payment Period': { rich_text: richText(assignment.paymentPayPeriod ?? '') }
+	};
+	if (assignment.scope === 'partial' && assignment.partialRuralUnits !== null) {
+		properties['Cross Craft Rural Hours'] = {
+			number: hourNumberFromUnits(assignment.partialRuralUnits)
+		};
+	} else if (mode === 'patch') {
+		properties['Cross Craft Rural Hours'] = { number: null };
+	}
+	return properties;
 }
 
 function richText(content: string) {
@@ -238,6 +314,7 @@ export function tourEntryCreateBody(
 	if (draft.weightLbs !== null) {
 		properties['Weight Lbs'] = { number: draft.weightLbs };
 	}
+	Object.assign(properties, crossCraftProperties(draft.crossCraft ?? null, 'create'));
 	return {
 		parent: parent.dataSourceId
 			? { type: 'data_source_id', data_source_id: parent.dataSourceId }
@@ -281,6 +358,16 @@ export async function appendTourEntry(options: {
 		miles: string;
 		weightLbs: string;
 		publishPublic: string | undefined;
+		crossCraft?: string;
+		crossCraftScope?: string;
+		crossCraftRuralHours?: string;
+		crossCraftNotes?: string;
+		crossCraftMultiplier?: string;
+		crossCraftStatus?: string;
+		crossCraftAwarded?: string;
+		crossCraftPaid?: string;
+		crossCraftPaymentDate?: string;
+		crossCraftPaymentPeriod?: string;
 	};
 }): Promise<TourEntryWriteResult> {
 	const parsed = parseTourEntryForm(options.fields);
@@ -315,7 +402,12 @@ export async function appendTourEntry(options: {
 			)
 		});
 		if (!created.ok || created.status >= 300) {
-			return { ok: false, error: 'The tour was not saved. Existing rows were not changed.' };
+			return {
+				ok: false,
+				error: draft.crossCraft
+					? "The tour was not saved. Cross-craft columns may be missing from the Carrier's Log. Existing rows were not changed."
+					: 'The tour was not saved. Existing rows were not changed.'
+			};
 		}
 		return { ok: true };
 	} catch (error) {
@@ -323,5 +415,167 @@ export async function appendTourEntry(options: {
 		else if (error instanceof NotionIncompleteError) console.error(error.operation);
 		else console.error('payroll-entry');
 		return { ok: false, error: 'The tour was not saved. Existing rows were not changed.' };
+	}
+}
+
+function dataSourceIds(body: unknown): string[] {
+	if (!body || typeof body !== 'object') return [];
+	const sources = (body as { data_sources?: unknown }).data_sources;
+	if (!Array.isArray(sources)) return [];
+	const ids: string[] = [];
+	for (const source of sources) {
+		if (!source || typeof source !== 'object') continue;
+		const id = (source as { id?: unknown }).id;
+		if (typeof id === 'string' && id) ids.push(id);
+	}
+	return ids;
+}
+
+function pageBelongsToDatabase(
+	page: unknown,
+	databaseId: string,
+	allowedDataSources: readonly string[]
+): boolean {
+	if (!page || typeof page !== 'object') return false;
+	const parent = (page as { parent?: unknown }).parent;
+	if (!parent || typeof parent !== 'object') return false;
+	const typed = parent as { type?: unknown; database_id?: unknown; data_source_id?: unknown };
+	if (typed.type === 'database_id' && typed.database_id === databaseId) return true;
+	return (
+		typed.type === 'data_source_id' &&
+		typeof typed.data_source_id === 'string' &&
+		allowedDataSources.includes(typed.data_source_id)
+	);
+}
+
+/**
+ * Patches cross-craft fields on an existing Carrier's Log page.
+ * Clock rings, notes, and Field Journal columns are left unchanged.
+ */
+export async function updateTourCrossCraft(options: {
+	fetcher: NotionFetcher;
+	apiKey: string;
+	databaseId: string;
+	fields: {
+		pageId: string;
+		crossCraft?: string;
+		crossCraftScope?: string;
+		crossCraftRuralHours?: string;
+		crossCraftNotes?: string;
+		crossCraftMultiplier?: string;
+		crossCraftStatus?: string;
+		crossCraftAwarded?: string;
+		crossCraftPaid?: string;
+		crossCraftPaymentDate?: string;
+		crossCraftPaymentPeriod?: string;
+	};
+}): Promise<TourEntryWriteResult> {
+	const pageId = notionPageId(options.fields.pageId);
+	if (!pageId) return { ok: false, error: 'That tour row could not be identified.' };
+	const form = {
+		enabled: options.fields.crossCraft === 'on' || options.fields.crossCraft === 'true',
+		scope: options.fields.crossCraftScope ?? '',
+		ruralHours: options.fields.crossCraftRuralHours ?? '',
+		notes: options.fields.crossCraftNotes ?? '',
+		multiplier: options.fields.crossCraftMultiplier ?? '',
+		status: options.fields.crossCraftStatus ?? '',
+		awarded: options.fields.crossCraftAwarded ?? '',
+		paid: options.fields.crossCraftPaid ?? '',
+		paymentDate: options.fields.crossCraftPaymentDate ?? '',
+		paymentPayPeriod: options.fields.crossCraftPaymentPeriod ?? ''
+	};
+	try {
+		const schemaResponse = await options.fetcher(
+			`https://api.notion.com/v1/databases/${options.databaseId}`,
+			{
+				headers: {
+					Authorization: `Bearer ${options.apiKey}`,
+					'Notion-Version': NOTION_VERSION
+				}
+			}
+		);
+		if (!schemaResponse.ok) {
+			return {
+				ok: false,
+				error: "The Carrier's Log could not be read. The cross-craft record was not saved."
+			};
+		}
+		const allowedDataSources = dataSourceIds(await schemaResponse.json());
+		const retrieved = await options.fetcher(`https://api.notion.com/v1/pages/${pageId}`, {
+			headers: {
+				Authorization: `Bearer ${options.apiKey}`,
+				'Notion-Version': NOTION_VERSION
+			}
+		});
+		if (!retrieved.ok) {
+			return {
+				ok: false,
+				error: 'That tour row could not be read. The cross-craft record was not saved.'
+			};
+		}
+		const page = await retrieved.json();
+		if (!pageBelongsToDatabase(page, options.databaseId, allowedDataSources)) {
+			return {
+				ok: false,
+				error: "That tour row is outside the Carrier's Log. The cross-craft record was not saved."
+			};
+		}
+		let shift: Extract<TimelineRecord, { kind: 'shift' }> | undefined;
+		try {
+			shift = parsePayrollPages([page]).records.find((record) => record.kind === 'shift');
+		} catch {
+			shift = undefined;
+		}
+		if (!shift) {
+			return {
+				ok: false,
+				error: 'That tour row has no usable date. The cross-craft record was not saved.'
+			};
+		}
+		const measured = measureShift(
+			{
+				date: shift.date,
+				start: shift.start,
+				end: shift.end,
+				lunchMinutes: shift.lunchMinutes,
+				lunchStart: shift.lunchStart
+			},
+			ruleFor(shift.date, CARRIER_PAY_RULES)
+		);
+		const crossCraft = validateCrossCraftEntry(form, measured.paidUnits);
+		if (!crossCraft.ok) return crossCraft;
+		if (crossCraft.assignment && measured.paidUnits === null) {
+			return {
+				ok: false,
+				error: 'Paid work hours are not known, so rural hours were not saved.'
+			};
+		}
+		const patched = await options.fetcher(`https://api.notion.com/v1/pages/${pageId}`, {
+			method: 'PATCH',
+			headers: {
+				Authorization: `Bearer ${options.apiKey}`,
+				'Notion-Version': NOTION_VERSION,
+				'Content-Type': 'application/json'
+			},
+			body: JSON.stringify({
+				properties: crossCraftProperties(crossCraft.assignment, 'patch')
+			})
+		});
+		if (!patched.ok || patched.status >= 300) {
+			return {
+				ok: false,
+				error:
+					"The cross-craft record was not saved. Clock rings were not changed. Cross-craft columns may be missing from the Carrier's Log."
+			};
+		}
+		return { ok: true };
+	} catch (error) {
+		if (error instanceof NotionRequestError) console.error(error.operation, error.status);
+		else if (error instanceof NotionIncompleteError) console.error(error.operation);
+		else console.error('payroll-cross-craft');
+		return {
+			ok: false,
+			error: 'The cross-craft record was not saved. Clock rings were not changed.'
+		};
 	}
 }

@@ -19,6 +19,8 @@ Do not migrate the live Carrier's Log until reviewed. Optional future properties
 | `Out Lunch`        | rich_text                                        | Optional OL decimal ring           |
 | `In Lunch`         | rich_text                                        | Optional IL decimal ring           |
 
+Cross-craft columns are also optional and are not created by a migration. Add them on the Carrier's Log before saving a rural assignment. Names and types are listed in `docs/CROSS_CRAFT.md`. Older rows stay city-only when the columns are missing. A full-shift row does not store a rural-hour number.
+
 Hold-down requests are date ranges and should **not** be duplicated onto every journal row.
 
 ## Cloudflare configuration

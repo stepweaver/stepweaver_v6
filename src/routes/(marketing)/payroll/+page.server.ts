@@ -35,7 +35,7 @@ import {
 } from '$lib/server/payroll/access';
 import { localCalendarDay } from '$lib/journal/mileage';
 import { amazonDeliveryForNewEntry } from '$lib/server/payroll/amazon';
-import { appendTourEntry } from '$lib/server/payroll/entry-write';
+import { appendTourEntry, updateTourCrossCraft } from '$lib/server/payroll/entry-write';
 import { updateFieldJournalEntry } from '$lib/server/payroll/journal-write';
 import { invalidatePublicMileageCache } from '$lib/server/journal/load';
 import { loadPayroll } from '$lib/server/payroll/load';
@@ -64,6 +64,7 @@ type GateForm = {
 	noteError: string;
 	journalError: string;
 	cycleError: string;
+	crossCraftError: string;
 };
 
 function workspaceTab(value: string | null): WorkspaceTab {
@@ -87,6 +88,75 @@ function textField(form: FormData, name: string, max: number): string | null {
 	const value = form.get(name);
 	if (typeof value !== 'string' || value.length > max) return null;
 	return value;
+}
+
+function boundedText(
+	form: FormData,
+	name: string,
+	max: number
+): { ok: true; value: string } | { ok: false } {
+	const value = form.get(name);
+	if (value === null) return { ok: true, value: '' };
+	if (typeof value !== 'string' || value.length > max) return { ok: false };
+	return { ok: true, value };
+}
+
+function crossCraftFields(form: FormData):
+	| {
+			ok: true;
+			fields: {
+				crossCraft: string;
+				crossCraftScope: string;
+				crossCraftRuralHours: string;
+				crossCraftNotes: string;
+				crossCraftMultiplier: string;
+				crossCraftStatus: string;
+				crossCraftAwarded: string;
+				crossCraftPaid: string;
+				crossCraftPaymentDate: string;
+				crossCraftPaymentPeriod: string;
+			};
+	  }
+	| { ok: false } {
+	const crossCraft = boundedText(form, 'crossCraft', 8);
+	const scope = boundedText(form, 'crossCraftScope', 8);
+	const ruralHours = boundedText(form, 'crossCraftRuralHours', 8);
+	const notes = boundedText(form, 'crossCraftNotes', 280);
+	const multiplier = boundedText(form, 'crossCraftMultiplier', 8);
+	const status = boundedText(form, 'crossCraftStatus', 16);
+	const awarded = boundedText(form, 'crossCraftAwarded', 16);
+	const paid = boundedText(form, 'crossCraftPaid', 16);
+	const paymentDate = boundedText(form, 'crossCraftPaymentDate', 10);
+	const paymentPeriod = boundedText(form, 'crossCraftPaymentPeriod', 32);
+	if (
+		!crossCraft.ok ||
+		!scope.ok ||
+		!ruralHours.ok ||
+		!notes.ok ||
+		!multiplier.ok ||
+		!status.ok ||
+		!awarded.ok ||
+		!paid.ok ||
+		!paymentDate.ok ||
+		!paymentPeriod.ok
+	) {
+		return { ok: false };
+	}
+	return {
+		ok: true,
+		fields: {
+			crossCraft: crossCraft.value,
+			crossCraftScope: scope.value,
+			crossCraftRuralHours: ruralHours.value,
+			crossCraftNotes: notes.value,
+			crossCraftMultiplier: multiplier.value,
+			crossCraftStatus: status.value,
+			crossCraftAwarded: awarded.value,
+			crossCraftPaid: paid.value,
+			crossCraftPaymentDate: paymentDate.value,
+			crossCraftPaymentPeriod: paymentPeriod.value
+		}
+	};
 }
 
 function secrets(event: RequestEvent) {
@@ -118,7 +188,8 @@ function rejected(status: number, patch: Partial<GateForm>) {
 		entryError: patch.entryError ?? '',
 		noteError: patch.noteError ?? '',
 		journalError: patch.journalError ?? '',
-		cycleError: patch.cycleError ?? ''
+		cycleError: patch.cycleError ?? '',
+		crossCraftError: patch.crossCraftError ?? ''
 	});
 }
 
@@ -158,7 +229,9 @@ export const load: PageServerLoad = async (event) => {
 					? 'The private note is on file. Clock rings were not changed.'
 					: noticeKind === 'journal-saved'
 						? 'Field Journal fields are on file. Clock rings and private notes were not changed.'
-						: null;
+						: noticeKind === 'cross-craft-saved'
+							? 'The cross-craft record is on file. Clock rings were not changed.'
+							: null;
 	if (notice) event.cookies.delete(PAYROLL_NOTICE_COOKIE, { path: PAYROLL_COOKIE_PATH });
 	if (gate !== 'open') {
 		return {
@@ -346,6 +419,10 @@ export const actions: Actions = {
 			});
 		}
 		const date = textField(form, 'date', 10) ?? '';
+		const crossCraft = crossCraftFields(form);
+		if (!crossCraft.ok) {
+			return rejected(400, { entryError: 'That cross-craft entry was not accepted.' });
+		}
 		const amazonRaw = textField(form, 'amazon', 8);
 		const amazon = amazonDeliveryForNewEntry(
 			date,
@@ -367,7 +444,8 @@ export const actions: Actions = {
 				amazon,
 				miles: textField(form, 'miles', 8) ?? '',
 				weightLbs: textField(form, 'weightLbs', 8) ?? '',
-				publishPublic: textField(form, 'publishPublic', 3) ?? undefined
+				publishPublic: textField(form, 'publishPublic', 3) ?? undefined,
+				...crossCraft.fields
 			}
 		});
 		if (!saved.ok) return rejected(400, { entryError: saved.error });
@@ -567,6 +645,59 @@ export const actions: Actions = {
 		);
 		if (!saved.ok) return rejected(503, { cycleError: saved.error });
 		returnTo(event, '/payroll?view=schedule');
+	},
+	saveCrossCraft: async (event) => {
+		const { accessKey, sessionSecret } = secrets(event);
+		const gate = await resolvePayrollGate({
+			accessKey,
+			sessionSecret,
+			sessionCookie: event.cookies.get(PAYROLL_SESSION_COOKIE),
+			nowSeconds: nowSeconds()
+		});
+		if (gate !== 'open') {
+			event.setHeaders(PRIVATE_HEADERS);
+			redirect(303, '/payroll');
+		}
+		const form = await event.request.formData();
+		const csrfOk = await csrfAccepted(
+			sessionSecret,
+			event.cookies.get(PAYROLL_CSRF_COOKIE),
+			textField(form, 'csrf', 512) || undefined,
+			nowSeconds()
+		);
+		if (!csrfOk) {
+			return rejected(403, { crossCraftError: 'The form expired. Reload and try again.' });
+		}
+		const request = payrollRequestFromPlatform(event.platform);
+		if (!request.apiKey || !request.databaseId) {
+			return rejected(503, {
+				crossCraftError:
+					"The Carrier's Log is not configured. The cross-craft record was not saved."
+			});
+		}
+		const crossCraft = crossCraftFields(form);
+		if (!crossCraft.ok) {
+			return rejected(400, { crossCraftError: 'That cross-craft entry was not accepted.' });
+		}
+		const week = textField(form, 'week', 10)?.trim() ?? '';
+		const saved = await updateTourCrossCraft({
+			fetcher: (url, init) => fetch(url, { ...init, redirect: 'manual' }),
+			apiKey: request.apiKey,
+			databaseId: request.databaseId,
+			fields: {
+				pageId: textField(form, 'pageId', 64) ?? '',
+				...crossCraft.fields
+			}
+		});
+		if (!saved.ok) return rejected(400, { crossCraftError: saved.error });
+		event.cookies.set(PAYROLL_NOTICE_COOKIE, 'cross-craft-saved', cookieOptions(60));
+		event.setHeaders(PRIVATE_HEADERS);
+		redirect(
+			303,
+			/^\d{4}-\d{2}-\d{2}$/.test(week)
+				? `/payroll?view=timecard&week=${week}`
+				: '/payroll?view=timecard'
+		);
 	},
 	savePrivateNote: async (event) => {
 		const { accessKey, sessionSecret } = secrets(event);

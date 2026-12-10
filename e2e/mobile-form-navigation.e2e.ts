@@ -37,6 +37,7 @@ async function inputFitsParent(page: Page, selector: string) {
 }
 
 test('date inputs stay inside their fields across mobile widths', async ({ page }) => {
+	test.setTimeout(60_000);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await openPayroll(page);
 
@@ -46,6 +47,17 @@ test('date inputs stay inside their fields across mobile widths', async ({ page 
 		await expect(page.locator('#entry-date')).toBeVisible();
 		expect(await inputFitsParent(page, '#entry-date')).toBe(true);
 		expect(await inputFitsParent(page, '#entry-bt')).toBe(true);
+		const crossCraft = page.locator('#entry-cross-craft');
+		await expect(crossCraft).not.toBeChecked();
+		await crossCraft.check();
+		await expect(page.getByRole('radio', { name: 'Entire shift' })).toBeChecked();
+		expect(await pageFitsViewport(page)).toBe(true);
+		await page.getByRole('radio', { name: 'Part of shift' }).check();
+		await expect(page.locator('#entry-rural-hours')).toBeVisible();
+		expect(await inputFitsParent(page, '#entry-rural-hours')).toBe(true);
+		expect(await inputFitsParent(page, '#entry-date')).toBe(true);
+		expect(await pageFitsViewport(page)).toBe(true);
+		await crossCraft.uncheck();
 		expect(
 			await page.locator('#entry-date').evaluate((el) => getComputedStyle(el).textAlign)
 		).toMatch(/start|left/);

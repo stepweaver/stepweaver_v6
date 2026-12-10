@@ -2,6 +2,15 @@ import type { CategoryUnits, DayPayKind, TimelineRecord } from './earnings';
 import type { EarningsProjection } from './project';
 import { addCalendarDays } from '$lib/journal/mileage';
 import {
+	formatPostalHours,
+	GRIEVANCE_STATUS_LABEL,
+	mergeCrossCraftSummaries,
+	moneyInputFromCents,
+	multiplierInput,
+	type CrossCraftSummary,
+	type GrievanceStatus
+} from '$lib/payroll/cross-craft';
+import {
 	formatClock,
 	mealUnitsFromLunchMinutes,
 	parseClock,
@@ -9,7 +18,8 @@ import {
 	serviceWeekStart,
 	uspsPayPeriod
 } from './clock';
-import { roundDiv } from './parameters';
+import { CARRIER_PAY_RULES, roundDiv, ruleFor } from './parameters';
+import { measureShift } from './shift';
 
 export type TimelineSegment = {
 	kind: 'straight' | 'overtime' | 'penalty' | 'extended';
@@ -65,6 +75,52 @@ export type DashboardDay = {
 		weightLbs: number | null;
 		publishPublic: boolean;
 	} | null;
+	/** Steward lines for this day. Separate from contractual gross. */
+	crossCraft: PresentedCrossCraft | null;
+	/** Existing Carrier's Log rows that can record a rural assignment. */
+	crossCraftForms: CrossCraftFormView[];
+};
+
+export type PresentedCrossCraftLine = {
+	date: string;
+	paidHours: string;
+	ruralHours: string;
+	cityHours: string;
+	baseRate: string;
+	estimated: string;
+	status: string;
+	awarded: string | null;
+	paid: string | null;
+	paymentDate: string | null;
+	paymentPayPeriod: string | null;
+	notes: string | null;
+	invalidReason: string | null;
+};
+
+export type PresentedCrossCraft = {
+	occurrences: number;
+	ruralHours: string;
+	potential: string;
+	pending: string;
+	awarded: string;
+	paid: string;
+	lines: PresentedCrossCraftLine[];
+};
+
+export type CrossCraftFormView = {
+	pageId: string;
+	start: string | null;
+	paidUnits: number | null;
+	enabled: boolean;
+	scope: 'full' | 'partial';
+	ruralHours: string;
+	notes: string;
+	multiplier: string;
+	status: GrievanceStatus;
+	awarded: string;
+	paid: string;
+	paymentDate: string;
+	paymentPayPeriod: string;
 };
 
 export type ChartPoint = {
@@ -158,6 +214,12 @@ export type PayrollView = {
 		partialTotals: boolean;
 		partialNote: string | null;
 		payPeriodGross: string | null;
+		payPeriodCrossCraft:
+			| (PresentedCrossCraft & {
+					contractualGross: string | null;
+					potentialGross: string | null;
+			  })
+			| null;
 		thresholds: {
 			progressUnits: number;
 			next: { label: string; remaining: string } | null;
@@ -307,6 +369,76 @@ function dayLabel(date: string): string {
 		timeZone: 'UTC'
 	});
 	return `${weekday} ${date.slice(5)}`;
+}
+
+function presentCrossCraftLine(line: CrossCraftSummary['lines'][number]): PresentedCrossCraftLine {
+	return {
+		date: line.date,
+		paidHours: formatUnits(line.paidUnits),
+		ruralHours: formatUnits(line.ruralUnits),
+		cityHours: formatUnits(line.cityUnits),
+		baseRate: line.baseHourlyCents === null ? '—' : `${formatCents(line.baseHourlyCents)} / h`,
+		estimated: formatCents(line.estimatedCents),
+		status: GRIEVANCE_STATUS_LABEL[line.status],
+		awarded: line.awardedCents === null ? null : formatCents(line.awardedCents),
+		paid: line.paidCents === null ? null : formatCents(line.paidCents),
+		paymentDate: line.paymentDate,
+		paymentPayPeriod: line.paymentPayPeriod,
+		notes: line.notes,
+		invalidReason: line.invalidReason
+	};
+}
+
+function presentCrossCraft(
+	summary: CrossCraftSummary | null | undefined
+): PresentedCrossCraft | null {
+	if (!summary || summary.occurrences === 0) return null;
+	return {
+		occurrences: summary.occurrences,
+		ruralHours: formatUnits(summary.ruralUnits),
+		potential: formatCents(summary.potentialCents),
+		pending: formatCents(summary.pendingCents),
+		awarded: formatCents(summary.awardedCents),
+		paid: formatCents(summary.paidCents),
+		lines: summary.lines.map(presentCrossCraftLine)
+	};
+}
+
+function crossCraftForm(
+	shift: Extract<TimelineRecord, { kind: 'shift' }>
+): CrossCraftFormView | null {
+	const pageId =
+		typeof shift.pageId === 'string' && shift.pageId.trim() ? shift.pageId.trim() : null;
+	if (!pageId) return null;
+	const measured = measureShift(
+		{
+			date: shift.date,
+			start: shift.start,
+			end: shift.end,
+			lunchMinutes: shift.lunchMinutes,
+			lunchStart: shift.lunchStart
+		},
+		ruleFor(shift.date, CARRIER_PAY_RULES)
+	);
+	const assignment = shift.crossCraft;
+	return {
+		pageId,
+		start: presentClockRing(shift.start),
+		paidUnits: measured.paidUnits,
+		enabled: Boolean(assignment),
+		scope: assignment?.scope === 'partial' ? 'partial' : 'full',
+		ruralHours:
+			assignment?.scope === 'partial' && assignment.partialRuralUnits !== null
+				? formatPostalHours(assignment.partialRuralUnits)
+				: '',
+		notes: assignment?.notes ?? '',
+		multiplier: multiplierInput(assignment?.remedyMultiplierHundredths ?? 50),
+		status: assignment?.status ?? 'unreviewed',
+		awarded: moneyInputFromCents(assignment?.awardedCents ?? null),
+		paid: moneyInputFromCents(assignment?.paidCents ?? null),
+		paymentDate: assignment?.paymentDate ?? '',
+		paymentPayPeriod: assignment?.paymentPayPeriod ?? ''
+	};
 }
 
 export function presentProjection(
@@ -475,7 +607,12 @@ export function presentProjection(
 				})),
 			privateNotes,
 			hasPrivateNote: shifts.some((shift) => Boolean(shift.privateNote?.trim())),
-			fieldJournal
+			fieldJournal,
+			crossCraft: presentCrossCraft(day?.crossCraft),
+			crossCraftForms: shifts.flatMap((shift) => {
+				const form = crossCraftForm(shift);
+				return form ? [form] : [];
+			})
 		});
 	}
 	const engineHours = selected.paidUnits;
@@ -521,6 +658,32 @@ export function presentProjection(
 		}
 	}
 	const payPeriodGross = payPeriodWeekCount === 0 ? null : payPeriodGrossCents;
+	const crossParts: CrossCraftSummary[] = [];
+	let crossCraftGrossReady = true;
+	for (const weekStart of payPeriodWeekStarts) {
+		const settled = settledByStart.get(weekStart);
+		const verified = historyByStart.get(weekStart);
+		const counted =
+			Boolean(verified) || (settled?.grossCents !== null && settled?.grossCents !== undefined);
+		if (!settled) continue;
+		for (const settledDay of settled.days) {
+			if (!settledDay.crossCraft || settledDay.crossCraft.occurrences === 0) continue;
+			crossParts.push(settledDay.crossCraft);
+			if (!counted) crossCraftGrossReady = false;
+		}
+	}
+	const mergedCrossCraft = mergeCrossCraftSummaries(crossParts);
+	const presentedCrossCraft = presentCrossCraft(mergedCrossCraft);
+	const payPeriodCrossCraft = presentedCrossCraft
+		? {
+				...presentedCrossCraft,
+				contractualGross: payPeriodGross === null ? null : formatCents(payPeriodGross),
+				potentialGross:
+					payPeriodGross === null || !crossCraftGrossReady
+						? null
+						: formatCents(payPeriodGross + (mergedCrossCraft?.potentialCents ?? 0))
+			}
+		: null;
 	const progressUnits = selected.paidUnits ?? (partialTotals ? partialUnits : 0);
 	const thresholds = [4000, 5600, 6000];
 	const nextThreshold = thresholds.find((value) => progressUnits < value);
@@ -645,6 +808,7 @@ export function presentProjection(
 			partialTotals,
 			partialNote,
 			payPeriodGross: payPeriodGross === null ? null : formatCents(payPeriodGross),
+			payPeriodCrossCraft,
 			thresholds: {
 				progressUnits,
 				next:
