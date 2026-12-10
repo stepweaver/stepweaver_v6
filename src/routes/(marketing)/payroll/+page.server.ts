@@ -13,11 +13,7 @@ import {
 	applyScheduleMode,
 	applyTerminology
 } from '$lib/server/carrier/actions';
-import {
-	loadCarrierCycleState,
-	loadCarrierCycleStateForMutation,
-	saveCarrierCycleState
-} from '$lib/server/carrier/storage';
+import { loadCarrierCycleState, mutateCarrierCycleState } from '$lib/server/carrier/storage';
 import {
 	applyActivityEntry,
 	applyActivityRemoval,
@@ -52,6 +48,7 @@ import { invalidatePublicMileageCache } from '$lib/server/journal/load';
 import { loadPayroll } from '$lib/server/payroll/load';
 import { updatePrivateNote } from '$lib/server/payroll/note-write';
 import { appendPayRate } from '$lib/server/payroll/rate-write';
+import { PAYROLL_PRIVATE_HEADERS } from '$lib/server/payroll/privacy';
 import type { PageServerLoad } from './$types';
 
 export const prerender = false;
@@ -61,12 +58,15 @@ function cookieOptions(maxAge: number) {
 	return payrollCookieOptions(maxAge, !dev);
 }
 
-const PRIVATE_HEADERS = {
-	'cache-control': 'private, no-store',
-	'cdn-cache-control': 'no-store',
-	vary: 'cookie',
-	'x-robots-tag': 'noindex'
-};
+const PRIVATE_HEADERS = PAYROLL_PRIVATE_HEADERS;
+
+function cycleMutationRequest(event: RequestEvent) {
+	return {
+		...carrierCycleRequestFromPlatform(event.platform),
+		devMode: dev,
+		authorized: true as const
+	};
+}
 
 type GateForm = {
 	loginError: string;
@@ -359,20 +359,12 @@ async function saveDocumentation(
 		nowSeconds()
 	);
 	if (!csrfOk) return rejected(403, { reportError: 'The form expired. Reload and try again.' });
-	const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-	const loaded = await loadCarrierCycleStateForMutation({
-		...cycleRequest,
-		devMode: dev,
-		authorized: true
-	});
-	if (!loaded.ok) return rejected(503, { reportError: loaded.error });
-	const next = apply(loaded.state, form);
-	if ('error' in next) return rejected(400, { reportError: next.error });
-	const saved = await saveCarrierCycleState(
-		{ ...cycleRequest, devMode: dev, authorized: true },
-		next
+	const saved = await mutateCarrierCycleState(cycleMutationRequest(event), (state) =>
+		apply(state, form)
 	);
-	if (!saved.ok) return rejected(503, { reportError: saved.error });
+	if (!saved.ok) {
+		return rejected(saved.kind === 'validation' ? 400 : 503, { reportError: saved.error });
+	}
 	event.cookies.set(PAYROLL_NOTICE_COOKIE, 'documentation-saved', cookieOptions(60));
 	const week = textField(form, 'week', 10)?.trim() ?? '';
 	const day = textField(form, 'shiftDate', 10)?.trim() ?? textField(form, 'date', 10)?.trim() ?? '';
@@ -555,23 +547,15 @@ export const actions: Actions = {
 			nowSeconds()
 		);
 		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
-		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const loaded = await loadCarrierCycleStateForMutation({
-			...cycleRequest,
-			devMode: dev,
-			authorized: true
-		});
-		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
-		const next = applyScheduleDay(loaded.state, {
-			date: textField(form, 'date', 10) ?? '',
-			scheduled: textField(form, 'scheduled', 20) ?? ''
-		});
-		if ('error' in next) return rejected(400, { cycleError: next.error });
-		const saved = await saveCarrierCycleState(
-			{ ...cycleRequest, devMode: dev, authorized: true },
-			next
+		const saved = await mutateCarrierCycleState(cycleMutationRequest(event), (state) =>
+			applyScheduleDay(state, {
+				date: textField(form, 'date', 10) ?? '',
+				scheduled: textField(form, 'scheduled', 20) ?? ''
+			})
 		);
-		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		if (!saved.ok) {
+			return rejected(saved.kind === 'validation' ? 400 : 503, { cycleError: saved.error });
+		}
 		const day = textField(form, 'date', 10) ?? '';
 		const month = day.slice(0, 7);
 		returnTo(event, `/payroll?view=schedule&month=${month}&day=${day}`);
@@ -587,23 +571,15 @@ export const actions: Actions = {
 			nowSeconds()
 		);
 		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
-		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const loaded = await loadCarrierCycleStateForMutation({
-			...cycleRequest,
-			devMode: dev,
-			authorized: true
-		});
-		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
-		const next = applyAttendanceDay(loaded.state, {
-			date: textField(form, 'date', 10) ?? '',
-			attendance: textField(form, 'attendance', 20) ?? ''
-		});
-		if ('error' in next) return rejected(400, { cycleError: next.error });
-		const saved = await saveCarrierCycleState(
-			{ ...cycleRequest, devMode: dev, authorized: true },
-			next
+		const saved = await mutateCarrierCycleState(cycleMutationRequest(event), (state) =>
+			applyAttendanceDay(state, {
+				date: textField(form, 'date', 10) ?? '',
+				attendance: textField(form, 'attendance', 20) ?? ''
+			})
 		);
-		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		if (!saved.ok) {
+			return rejected(saved.kind === 'validation' ? 400 : 503, { cycleError: saved.error });
+		}
 		const day = textField(form, 'date', 10) ?? '';
 		returnTo(event, `/payroll?view=schedule&month=${day.slice(0, 7)}&day=${day}`);
 	},
@@ -622,24 +598,16 @@ export const actions: Actions = {
 		if (mode !== 'variable' && mode !== 'fixed' && mode !== 'rotating') {
 			return rejected(400, { cycleError: 'Schedule mode is not recognized.' });
 		}
-		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const loaded = await loadCarrierCycleStateForMutation({
-			...cycleRequest,
-			devMode: dev,
-			authorized: true
-		});
-		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
-		const next = applyScheduleMode(loaded.state, mode, {
-			weeklyDaysOff: textField(form, 'weeklyDaysOff', 32) ?? '',
-			anchorNsd: textField(form, 'anchorNsd', 10) ?? '',
-			direction: textField(form, 'direction', 10) ?? ''
-		});
-		if ('error' in next) return rejected(400, { cycleError: next.error });
-		const saved = await saveCarrierCycleState(
-			{ ...cycleRequest, devMode: dev, authorized: true },
-			next
+		const saved = await mutateCarrierCycleState(cycleMutationRequest(event), (state) =>
+			applyScheduleMode(state, mode, {
+				weeklyDaysOff: textField(form, 'weeklyDaysOff', 32) ?? '',
+				anchorNsd: textField(form, 'anchorNsd', 10) ?? '',
+				direction: textField(form, 'direction', 10) ?? ''
+			})
 		);
-		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		if (!saved.ok) {
+			return rejected(saved.kind === 'validation' ? 400 : 503, { cycleError: saved.error });
+		}
 		returnTo(event, '/payroll?view=schedule');
 	},
 	saveHoldDown: async (event) => {
@@ -653,27 +621,19 @@ export const actions: Actions = {
 			nowSeconds()
 		);
 		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
-		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const loaded = await loadCarrierCycleStateForMutation({
-			...cycleRequest,
-			devMode: dev,
-			authorized: true
-		});
-		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
-		const next = applyHoldDownCreate(loaded.state, {
-			id: textField(form, 'id', 40) ?? '',
-			label: textField(form, 'label', 80) ?? '',
-			submittedOn: textField(form, 'submittedOn', 10) ?? '',
-			requestedStart: textField(form, 'requestedStart', 10) ?? '',
-			expectedEnd: textField(form, 'expectedEnd', 10) ?? '',
-			notes: textField(form, 'notes', 400) ?? ''
-		});
-		if ('error' in next) return rejected(400, { cycleError: next.error });
-		const saved = await saveCarrierCycleState(
-			{ ...cycleRequest, devMode: dev, authorized: true },
-			next
+		const saved = await mutateCarrierCycleState(cycleMutationRequest(event), (state) =>
+			applyHoldDownCreate(state, {
+				id: textField(form, 'id', 40) ?? '',
+				label: textField(form, 'label', 80) ?? '',
+				submittedOn: textField(form, 'submittedOn', 10) ?? '',
+				requestedStart: textField(form, 'requestedStart', 10) ?? '',
+				expectedEnd: textField(form, 'expectedEnd', 10) ?? '',
+				notes: textField(form, 'notes', 400) ?? ''
+			})
 		);
-		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		if (!saved.ok) {
+			return rejected(saved.kind === 'validation' ? 400 : 503, { cycleError: saved.error });
+		}
 		returnTo(event, '/payroll?view=schedule');
 	},
 	updateHoldDown: async (event) => {
@@ -687,25 +647,17 @@ export const actions: Actions = {
 			nowSeconds()
 		);
 		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
-		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const loaded = await loadCarrierCycleStateForMutation({
-			...cycleRequest,
-			devMode: dev,
-			authorized: true
-		});
-		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
-		const next = applyHoldDownStatus(loaded.state, {
-			id: textField(form, 'id', 40) ?? '',
-			action: textField(form, 'action', 20) ?? '',
-			confirmedStart: textField(form, 'confirmedStart', 10) ?? '',
-			confirmedEnd: textField(form, 'confirmedEnd', 10) ?? ''
-		});
-		if ('error' in next) return rejected(400, { cycleError: next.error });
-		const saved = await saveCarrierCycleState(
-			{ ...cycleRequest, devMode: dev, authorized: true },
-			next
+		const saved = await mutateCarrierCycleState(cycleMutationRequest(event), (state) =>
+			applyHoldDownStatus(state, {
+				id: textField(form, 'id', 40) ?? '',
+				action: textField(form, 'action', 20) ?? '',
+				confirmedStart: textField(form, 'confirmedStart', 10) ?? '',
+				confirmedEnd: textField(form, 'confirmedEnd', 10) ?? ''
+			})
 		);
-		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		if (!saved.ok) {
+			return rejected(saved.kind === 'validation' ? 400 : 503, { cycleError: saved.error });
+		}
 		returnTo(event, '/payroll?view=schedule');
 	},
 	saveTerminology: async (event) => {
@@ -719,20 +671,12 @@ export const actions: Actions = {
 			nowSeconds()
 		);
 		if (!csrfOk) return rejected(403, { cycleError: 'The form expired. Reload and try again.' });
-		const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
-		const loaded = await loadCarrierCycleStateForMutation({
-			...cycleRequest,
-			devMode: dev,
-			authorized: true
-		});
-		if (!loaded.ok) return rejected(503, { cycleError: loaded.error });
-		const next = applyTerminology(loaded.state, textField(form, 'terminology', 12) ?? '');
-		if ('error' in next) return rejected(400, { cycleError: next.error });
-		const saved = await saveCarrierCycleState(
-			{ ...cycleRequest, devMode: dev, authorized: true },
-			next
+		const saved = await mutateCarrierCycleState(cycleMutationRequest(event), (state) =>
+			applyTerminology(state, textField(form, 'terminology', 12) ?? '')
 		);
-		if (!saved.ok) return rejected(503, { cycleError: saved.error });
+		if (!saved.ok) {
+			return rejected(saved.kind === 'validation' ? 400 : 503, { cycleError: saved.error });
+		}
 		returnTo(event, '/payroll?view=schedule');
 	},
 	saveCrossCraft: async (event) => {

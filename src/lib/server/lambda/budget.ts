@@ -4,8 +4,29 @@
  */
 export const LAMBDA_DAILY_BUDGET_OBJECT = 'lambda-provider-attempts';
 
-/** Outbound model attempts shared by the site widget and the terminal. */
+/**
+ * Outbound model attempts shared by the site widget and the terminal before
+ * 2026-12-14. After that instant the effective cap follows the announced Groq
+ * free-tier daily request limit. See `effectiveDailyAttemptCap`.
+ */
 export const LAMBDA_DAILY_ATTEMPT_CAP = 200;
+
+/**
+ * Groq's public rate-limit page on 10 December 2026 still lists higher
+ * per-model figures and does not mention this date. It also does not list
+ * `llama-3.3-70b-versatile`. Separate reports of Groq's 1 December 2026 email
+ * say the free tier becomes 10 requests per minute and 100 requests per day
+ * per model on 14 December 2026. The account limits page was not available
+ * here, so the site cap tightens to that announced daily request count at
+ * 00:00 UTC on that date and stays at 200 until then.
+ */
+export const GROQ_ANNOUNCED_FREE_DAILY_REQUESTS = 100;
+export const GROQ_FREE_TIER_EFFECTIVE_AT = Date.UTC(2026, 11, 14);
+
+export function effectiveDailyAttemptCap(now: number): number {
+	if (now >= GROQ_FREE_TIER_EFFECTIVE_AT) return GROQ_ANNOUNCED_FREE_DAILY_REQUESTS;
+	return LAMBDA_DAILY_ATTEMPT_CAP;
+}
 
 /** How long a request waits for the Durable Object before it refuses to call a model. */
 export const LAMBDA_RESERVATION_WAIT_MS = 1_000;

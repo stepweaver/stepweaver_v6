@@ -456,15 +456,16 @@
 					{/if}
 					{#if day.shifts.length > 0}
 						<table class="ring-table">
+							<caption>Clock rings for {day.date}.</caption>
 							<thead>
 								<tr>
-									<th>Begin tour</th>
-									<th>Out to lunch</th>
-									<th>In from lunch</th>
-									<th>End tour</th>
-									<th>Elapsed</th>
-									<th>Unpaid break</th>
-									<th>Net</th>
+									<th scope="col">Begin tour</th>
+									<th scope="col">Out to lunch</th>
+									<th scope="col">In from lunch</th>
+									<th scope="col">End tour</th>
+									<th scope="col">Elapsed</th>
+									<th scope="col">Unpaid break</th>
+									<th scope="col">Net</th>
 								</tr>
 							</thead>
 							<tbody>

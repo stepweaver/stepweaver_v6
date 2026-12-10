@@ -2,21 +2,25 @@ import type { SnowForces } from './types';
 
 /**
  * Pixel snow on a height map.
- * Columns settle into their neighbors. This is not a rigid-body physics engine.
+ * Columns settle into their neighbors in stepped banks. This is not a rigid-body physics engine.
  */
 
 export type Rng = () => number;
 
 export const COLUMN_PX = 4;
-export const MAX_GROUND_PX = 8;
-export const MAX_SURFACE_PX = 6;
-export const REPOSE_PX = 2;
-export const MOBILE_FLAKES = 48;
-export const DESKTOP_FLAKES = 120;
+export const MAX_GROUND_PX = 40;
+export const MAX_SURFACE_PX = 16;
+/** Neighbor columns may differ by one visible bank step before snow moves across. */
+export const REPOSE_PX = 4;
+export const ACCUMULATION_STEP_PX = 4;
+export const MOBILE_FLAKES = 100;
+export const DESKTOP_FLAKES = 300;
 export const MAX_STEP_SECONDS = 0.05;
 
 /** Same viewport cutoff the circuit board uses for its sprite budget. */
 export const MOBILE_VIEWPORT_PX = 768;
+
+export type SpriteKind = 'pixel' | 'cluster' | 'cross' | 'crystal';
 
 export type Flake = {
 	x: number;
@@ -24,7 +28,10 @@ export type Flake = {
 	size: number;
 	speed: number;
 	drift: number;
+	/** 0 is distant and slow. 1 is a foreground flake. */
 	depth: number;
+	kind: SpriteKind;
+	variant: number;
 	active: boolean;
 };
 
@@ -109,13 +116,30 @@ export function syncSurfaces(world: SnowWorld, rects: readonly SurfaceRect[]) {
 	const unused = world.surfaces;
 	const next: HeightField[] = [];
 	for (const rect of rects) {
-		if (!(rect.width >= COLUMN_PX)) continue;
+		if (!(rect.width >= COLUMN_PX) || !Number.isFinite(rect.x) || !Number.isFinite(rect.y))
+			continue;
+		if (!surfaceIntersectsViewport(world, rect)) continue;
 		const index = unused.findIndex((field) => field.key === rect.key);
 		const existing = index >= 0 ? unused[index] : undefined;
 		if (index >= 0) unused.splice(index, 1);
 		next.push(fitSurface(existing, rect));
 	}
 	world.surfaces = next;
+}
+
+/**
+ * A ledge that is fully above or fully beside the viewport is not a collider.
+ * Snow already on a ledge is kept when that ledge only moves within view.
+ */
+export function surfaceIntersectsViewport(
+	world: Pick<SnowWorld, 'width' | 'height'>,
+	rect: Pick<SurfaceRect, 'x' | 'y' | 'width'>
+): boolean {
+	if (rect.y <= 0) return false;
+	if (rect.x >= world.width) return false;
+	if (rect.x + rect.width <= 0) return false;
+	if (rect.y > world.height + MAX_SURFACE_PX) return false;
+	return true;
 }
 
 /** Clears settled snow once, when a `snow clear` command advances the generation. */
@@ -291,22 +315,31 @@ function takeInactive(world: SnowWorld): Flake | null {
 }
 
 function activate(flake: Flake, world: SnowWorld) {
-	const depth = unit(world.rng);
-	const size = rollSize(world.rng);
+	const appearance = rollAppearance(world.rng);
 	flake.active = true;
-	flake.depth = depth;
-	flake.size = size;
+	flake.kind = appearance.kind;
+	flake.variant = Math.floor(unit(world.rng) * 4);
+	flake.depth = appearance.depth;
+	flake.size = appearance.size;
 	flake.x = wrapX(unit(world.rng) * world.width, world.width);
-	flake.y = -unit(world.rng) * 24 - size;
-	flake.speed = 20 + depth * 46 + size * 6;
-	flake.drift = (unit(world.rng) - 0.5) * 18 * (0.4 + depth);
+	flake.y = -unit(world.rng) * 36 - appearance.size;
+	// Speeds keep a heavy 40/s spawn under the desktop cap, and still separate
+	// light, moderate, and heavy once the mobile spawn scale is applied.
+	flake.speed = 100 + appearance.depth * 130;
+	flake.drift = (unit(world.rng) - 0.5) * (10 + appearance.depth * 28);
 }
 
-function rollSize(rng: Rng): number {
+function rollAppearance(rng: Rng): { kind: SpriteKind; size: number; depth: number } {
 	const roll = unit(rng);
-	if (roll < 0.62) return 1;
-	if (roll < 0.9) return 2;
-	return 3;
+	const depthNoise = unit(rng);
+	if (roll < 0.58) return { kind: 'pixel', size: 2, depth: depthNoise * 0.28 };
+	if (roll < 0.84) {
+		return { kind: 'cluster', size: roll < 0.72 ? 3 : 4, depth: 0.3 + depthNoise * 0.28 };
+	}
+	if (roll < 0.96) {
+		return { kind: 'cross', size: roll < 0.9 ? 4 : 5, depth: 0.62 + depthNoise * 0.22 };
+	}
+	return { kind: 'crystal', size: 6, depth: 0.9 + depthNoise * 0.1 };
 }
 
 function unit(rng: Rng): number {
@@ -327,6 +360,7 @@ function firstHit(
 	let bestField: HeightField | null = null;
 	let bestColumn = -1;
 	let bestTop = Number.POSITIVE_INFINITY;
+	let bestBaseline = Number.POSITIVE_INFINITY;
 	for (let i = 0; i <= world.surfaces.length; i++) {
 		const field = i === world.surfaces.length ? world.ground : world.surfaces[i];
 		if (!field) continue;
@@ -336,10 +370,13 @@ function firstHit(
 		// A full ledge does not catch another flake. The flake keeps falling.
 		if (height >= field.maxHeight - 0.05) continue;
 		const top = field.baselineY - height;
-		if (y0 <= top && y1 >= top && top < bestTop) {
+		const higher = top < bestTop - 0.001;
+		const tie = Math.abs(top - bestTop) <= 0.001 && field.baselineY < bestBaseline;
+		if ((higher || tie) && y0 <= top && y1 >= top) {
 			bestField = field;
 			bestColumn = column;
 			bestTop = top;
+			bestBaseline = field.baselineY;
 		}
 	}
 	if (!bestField || bestColumn < 0) return null;
@@ -347,6 +384,7 @@ function firstHit(
 }
 
 function columnIndex(field: HeightField, x: number): number {
+	if (!Number.isFinite(x) || x < field.originX || x >= field.originX + field.width) return -1;
 	const index = Math.floor((x - field.originX) / COLUMN_PX);
 	if (index < 0 || index >= field.columns.length) return -1;
 	return index;
@@ -367,7 +405,17 @@ function deactivate(flake: Flake) {
 }
 
 function inactiveFlake(): Flake {
-	return { x: 0, y: -1000, size: 1, speed: 0, drift: 0, depth: 0, active: false };
+	return {
+		x: 0,
+		y: -1000,
+		size: 2,
+		speed: 0,
+		drift: 0,
+		depth: 0,
+		kind: 'pixel',
+		variant: 0,
+		active: false
+	};
 }
 
 function fieldMass(field: HeightField): number {

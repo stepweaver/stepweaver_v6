@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { LAMBDA_DAILY_ATTEMPT_CAP, reserveSlot, type BudgetRow } from './budget';
+import { effectiveDailyAttemptCap, reserveSlot, type BudgetRow } from './budget';
 
 /**
  * Site-wide daily attempt counter. The UTC day is read here so every isolate
@@ -26,7 +26,7 @@ export class LambdaDailyBudget extends DurableObject<Env> {
 			const row = this.ctx.storage.sql
 				.exec<{ day: string; used: number }>('SELECT day, used FROM budget WHERE id = 1')
 				.toArray()[0];
-			const decision = reserveSlot(row ? readRow(row) : null, now, LAMBDA_DAILY_ATTEMPT_CAP);
+			const decision = reserveSlot(row ? readRow(row) : null, now, effectiveDailyAttemptCap(now));
 			this.ctx.storage.sql.exec(
 				`INSERT INTO budget (id, day, used) VALUES (1, ?, ?)
 				 ON CONFLICT(id) DO UPDATE SET day = excluded.day, used = excluded.used`,

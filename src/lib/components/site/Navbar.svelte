@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import LambdaText from '$lib/components/site/LambdaText.svelte';
 	import { requestPaletteToggle } from '$lib/components/site/palette-bus';
+	import SnowControls from '$lib/components/effects/SnowControls.svelte';
 	import ThemeControls from '$lib/components/site/ThemeControls.svelte';
 	import { identity } from '$lib/data/identity';
 	import { PRIMARY_NAV } from '$lib/data/navigation';
@@ -9,6 +10,7 @@
 	let menuOpen = $state(false);
 	let openedAt = '';
 	const path = $derived(page.url.pathname);
+	const snowAllowed = $derived(path !== '/payroll' && !path.startsWith('/payroll/'));
 
 	$effect(() => {
 		if (menuOpen && path !== openedAt) menuOpen = false;
@@ -42,6 +44,11 @@
 
 		<div class="header-tools">
 			<button type="button" class="palette-link" onclick={requestPaletteToggle}>Search</button>
+			{#if snowAllowed}
+				<div class="header-snow">
+					<SnowControls />
+				</div>
+			{/if}
 			<ThemeControls />
 
 			<button
@@ -79,6 +86,9 @@
 				{/each}
 				<div class="mobile-appearance">
 					<ThemeControls variant="menu" />
+					{#if snowAllowed}
+						<SnowControls />
+					{/if}
 				</div>
 			</div>
 		</nav>
@@ -113,6 +123,10 @@
 		align-items: center;
 		gap: var(--space-md);
 		flex-shrink: 0;
+	}
+
+	.header-snow {
+		display: none;
 	}
 
 	.palette-link {
@@ -235,6 +249,10 @@
 	@media (width >= 64rem) {
 		.desktop-nav {
 			display: flex;
+		}
+
+		.header-snow {
+			display: block;
 		}
 
 		.menu-toggle,

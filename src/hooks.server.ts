@@ -1,5 +1,6 @@
 import { dev } from '$app/environment';
 import { redirect, type Handle } from '@sveltejs/kit';
+import { applyPayrollPrivacy } from '$lib/server/payroll/privacy';
 
 function isPath(pathname: string, base: string): boolean {
 	return pathname === base || pathname.startsWith(`${base}/`);
@@ -22,6 +23,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	headers.set('x-frame-options', 'DENY');
 	headers.set('referrer-policy', 'strict-origin-when-cross-origin');
 	headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=(self)');
+	applyPayrollPrivacy(pathname, headers);
 	if (!dev && event.url.protocol === 'https:') {
 		headers.set('strict-transport-security', 'max-age=31536000');
 	}

@@ -3,6 +3,7 @@ import type { SnowAction, SnowMode, SnowSessionSnapshot, SnowWeather } from './t
 type Listener = (_snapshot: SnowSessionSnapshot) => void;
 
 let mode: SnowMode = 'auto';
+let resumeMode: SnowMode = 'auto';
 let clearGeneration = 0;
 let weather: SnowWeather | null = null;
 const listeners = new Set<Listener>();
@@ -22,6 +23,7 @@ export function subscribeSnowSession(listener: Listener): () => void {
 
 export function resetSnowSession() {
 	mode = 'auto';
+	resumeMode = 'auto';
 	clearGeneration = 0;
 	weather = null;
 	emit();
@@ -29,7 +31,30 @@ export function resetSnowSession() {
 
 export function applySnowAction(action: SnowAction) {
 	if (action === 'clear') clearGeneration += 1;
-	else mode = action;
+	else {
+		mode = action;
+		if (action !== 'off') resumeMode = action;
+	}
+	emit();
+}
+
+/** Stops new flakes and leaves settled snow where it is. */
+export function pauseSnow() {
+	if (mode !== 'off') resumeMode = mode;
+	mode = 'off';
+	emit();
+}
+
+/** Stops new flakes and removes settled snow. Resume restores the previous mode. */
+export function hideSnow() {
+	if (mode !== 'off') resumeMode = mode;
+	mode = 'off';
+	clearGeneration += 1;
+	emit();
+}
+
+export function resumeSnow() {
+	mode = resumeMode === 'off' ? 'auto' : resumeMode;
 	emit();
 }
 

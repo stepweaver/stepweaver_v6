@@ -159,7 +159,7 @@ A retired project may become a historical case study with no demo button. That s
 
 Domain logic is in `src/lib/terminal` (parser, commands, session, history, routes, Codex, contact wizard, blackjack, adventure). Presentation is `Console.svelte` and `TerminalPage.svelte`.
 
-Shell commands: `help`, `clear`, `resume`, `cd`, `codex`, `roll`, `weather`, `contact`, `chat`, `blackjack`, `zork`, `cancel`. `cd` only resolves destinations in `src/lib/terminal/routes.ts`, plus `codex` → writing and `dice` → dice roller. Routes this app does not serve are rejected. `cd` does not read the writing catalog. `codex` requests `GET /api/palette/writing` on first use, then `ls`, `dir`, `grep`, `filter`, and `cat` reuse that response. Until that response arrives, the console shows "Loading writing" and will not start contact, a game, or another command. Text typed during the wait stays in the input. The request aborts after 20 seconds if the response or its body has not finished. That timeout, like any other failure, says writing could not be loaded and the next writing command tries again. Blackjack and the adventure keep their own modes, including adventure save and restore in `localStorage`. Dice history uses the same engine and storage key as `/dice-roller`.
+Shell commands: `help`, `clear`, `resume`, `cd`, `codex`, `roll`, `weather`, `snow`, `contact`, `chat`, `blackjack`, `zork`, `cancel`. `cd` only resolves destinations in `src/lib/terminal/routes.ts`, plus `codex` → writing and `dice` → dice roller. Routes this app does not serve are rejected. `cd` does not read the writing catalog. `codex` requests `GET /api/palette/writing` on first use, then `ls`, `dir`, `grep`, `filter`, and `cat` reuse that response. Until that response arrives, the console shows "Loading writing" and will not start contact, a game, or another command. Text typed during the wait stays in the input. The request aborts after 20 seconds if the response or its body has not finished. That timeout, like any other failure, says writing could not be loaded and the next writing command tries again. Blackjack and the adventure keep their own modes, including adventure save and restore in `localStorage`. Dice history uses the same engine and storage key as `/dice-roller`.
 
 The desktop prompt sits at the end of the transcript. Narrow viewports keep the input in a sticky console frame. Effects (weather, chat, contact send) run in the browser with a 20 second abort.
 
@@ -167,7 +167,11 @@ The desktop prompt sits at the end of the transcript. Narrow viewports keep the 
 
 The site launcher and terminal `chat` both `POST /api/chat`. `src/lib/server/lambda/brief.ts` builds one public brief from identity, résumé fields, published writing, and `getPublicWorkCards()`. The prompt states that λlambda is an assistant and is not Stephen. With no `GROQ_API_KEY` and no `OPENAI_API_KEY`, the route returns that brief in plain language. With a key, Groq is tried first and OpenAI second. Provider calls are bounded, responses are `no-store`, and the route checks `Origin`.
 
-Per-IP limiting is the `CHAT_RATE_LIMITER` binding (20 requests per 60 seconds). There is no application-wide token budget or provider circuit breaker. That is an intended improvement.
+Per-IP limiting is the `CHAT_RATE_LIMITER` binding (20 requests per 60 seconds). The site-wide daily attempt counter is the `LambdaDailyBudget` Durable Object. `effectiveDailyAttemptCap` is 200 through 13 December 2026 UTC and 100 from 14 December 2026 00:00 UTC, matching the announced Groq free-tier daily request count. That cap is attempts, not tokens. There is still no spend alert or provider circuit breaker. The per-IP limiter can exceed the announced 10 requests per minute; a Groq 429 falls through to OpenAI and spends another attempt.
+
+## Snow
+
+`Snowfall.svelte` draws pixel sprites on one canvas above the signature circuit and λ sprite. Manual `snow light`, `snow`, and `snow heavy` ignore the stored temperature and wind. `snow auto` uses the last successful weather lookup already kept by the terminal weather command. It does not request geolocation or another forecast. `snow status` reports mode, that lookup, and whether motion is reduced or the tab is hidden. Pause and Hide in the header (and the mobile menu) stop falling snow; Hide also clears settled snow. `/payroll` does not mount the effect. Both the circuit and the snow loop stop while `document.hidden` is true, and both respect `prefers-reduced-motion`. Surface rectangles are measured on navigation, resize, and scroll, not on every frame. The canvas backing store is 1 CSS pixel per pixel and is displayed with `image-rendering: pixelated`.
 
 ## Weather and contact
 
@@ -181,7 +185,7 @@ The terminal shows the action's `message`. It clears the draft and returns to th
 
 `.github/workflows/ci.yml` runs on push and pull request. It installs with `pnpm install --frozen-lockfile`, then `pnpm verify` (type check, unit tests, production build, and the client publication check inside that build), then `pnpm lint` (Prettier, then ESLint), then `pnpm exec playwright install --with-deps chromium` and `pnpm test:e2e`. A failed check fails the job. A failed browser run uploads the HTML report, traces, and screenshots for 14 days.
 
-Playwright starts the two development servers in `playwright.config.ts`. Both set `STEPWEAVER_E2E=1`, fixture writing, `WEATHER_SOURCE=fixture`, mock contact mail, Turnstile test keys, and empty model keys. Port 4173 sets `JOURNAL_SOURCE=fixture`. Port 4174 sets `JOURNAL_SOURCE=unavailable`. No production credentials are provided. Passing those runs does not prove the production Worker, Notion, email, Turnstile, OpenWeather, or the model providers.
+Playwright starts the two development servers in `playwright.config.ts`. Both set `STEPWEAVER_E2E=1`, fixture writing, `WEATHER_SOURCE=fixture`, mock contact mail, Turnstile test keys, and empty model keys. Port 4173 sets `JOURNAL_SOURCE=fixture`. Port 4174 sets `JOURNAL_SOURCE=unavailable`. The default project uses Chromium. `mobile-webkit` runs the mobile navigation file in WebKit. CI installs Chromium. A local WebKit run needs the Playwright WebKit browser already installed. No production credentials are provided. Passing those runs does not prove the production Worker, Notion, email, Turnstile, OpenWeather, the model providers, or a physical phone.
 
 ## Decisions and trade-offs
 
@@ -198,6 +202,6 @@ Playwright starts the two development servers in `playwright.config.ts`. Both se
 These are recorded so they are not mistaken for current guarantees:
 
 - Verify the production Worker, KV, email, Turnstile, and a live forecast. Repository tests do not attach those bindings.
-- Add an application-wide model budget and alerting on top of the per-IP chat limit.
-- Profile the signature-background frame loop on low-end phones and cap it if it dominates the main thread.
+- Confirm the live Groq account limits page. The 100-attempt cap from 14 December 2026 follows the announced email, not a limits-page screenshot from this checkout.
+- CarrierCycle KV remains the writer until `CARRIER_CYCLE_AUTHORITY=durable-object` is set after an approved import. See `docs/CARRIERCYCLE.md`.
 - Register new article page ids before title changes, or adopt a Notion Slug property as the source for pages that are not already frozen.

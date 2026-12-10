@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	effectiveDailyAttemptCap,
+	GROQ_ANNOUNCED_FREE_DAILY_REQUESTS,
+	GROQ_FREE_TIER_EFFECTIVE_AT,
 	LAMBDA_DAILY_ATTEMPT_CAP,
 	LAMBDA_DAILY_BUDGET_OBJECT,
 	LAMBDA_RESERVATION_WAIT_MS,
@@ -40,6 +43,41 @@ describe('daily attempt budget', () => {
 		const nextDay = Date.UTC(2027, 0, 1, 0, 0, 0);
 		const rolled = reserveSlot(denied.state, nextDay);
 		expect(rolled).toEqual({ granted: true, state: { day: '2027-01-01', used: 1 } });
+	});
+
+	it('keeps 200 attempts until the announced Groq free-tier day, then stops at 100', () => {
+		const before = GROQ_FREE_TIER_EFFECTIVE_AT - 1;
+		const onDay = GROQ_FREE_TIER_EFFECTIVE_AT;
+		expect(effectiveDailyAttemptCap(before)).toBe(LAMBDA_DAILY_ATTEMPT_CAP);
+		expect(effectiveDailyAttemptCap(onDay)).toBe(GROQ_ANNOUNCED_FREE_DAILY_REQUESTS);
+		let state: BudgetRow | null = null;
+		for (let attempt = 0; attempt < 100; attempt += 1) {
+			const decision = reserveSlot(state, onDay, effectiveDailyAttemptCap(onDay));
+			expect(decision.granted).toBe(true);
+			if (!decision.granted) return;
+			state = decision.state;
+		}
+		expect(reserveSlot(state, onDay, effectiveDailyAttemptCap(onDay)).granted).toBe(false);
+	});
+
+	it('grants only one of two overlapping reservations for the last slot', async () => {
+		let state: BudgetRow | null = { day: '2026-12-14', used: 99 };
+		let chain = Promise.resolve();
+		const take = () => {
+			const run = chain.then(() => {
+				const decision = reserveSlot(state, Date.UTC(2026, 11, 14, 15), 100);
+				state = decision.state;
+				return decision.granted;
+			});
+			chain = run.then(
+				() => undefined,
+				() => undefined
+			);
+			return run;
+		};
+		const results = await Promise.all([take(), take()]);
+		expect(results.filter(Boolean)).toHaveLength(1);
+		expect(state).toEqual({ day: '2026-12-14', used: 100 });
 	});
 
 	it('does not carry a partial count into the next UTC day', () => {

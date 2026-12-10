@@ -1,5 +1,10 @@
 import { readSnowSession } from '$lib/effects/snow/session';
-import { interpretSnowCommand, snowReport } from '$lib/effects/snow/weather';
+import {
+	interpretSnowCommand,
+	snowMotionLabel,
+	snowReport,
+	snowStatusReport
+} from '$lib/effects/snow/weather';
 import { identity } from '$lib/data/identity';
 import { resumeData } from '$lib/data/resume-data';
 import {
@@ -102,7 +107,7 @@ const MODULES: readonly CommandModule[] = [
 	{
 		title: 'Snow',
 		tag: 'MOD-08',
-		body: 'Pixel snow on the glass. Light, heavy, off, clear, or automatic from the last weather reading.',
+		body: 'Pixel snow on the glass. Light, heavy, off, clear, status, or automatic from the last successful weather lookup.',
 		command: 'snow'
 	}
 ];
@@ -209,7 +214,17 @@ function weatherLines(args: string[]): CommandResult {
 function snowLines(args: string[]): CommandResult {
 	const action = interpretSnowCommand(args);
 	if (!action) {
-		return { lines: [line('Usage: snow [light|heavy|off|clear|auto]', 'warning')] };
+		return { lines: [line('Usage: snow [light|heavy|off|clear|auto|status]', 'warning')] };
+	}
+	if (action === 'status') {
+		const reduced =
+			typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const hidden = typeof document !== 'undefined' && document.hidden;
+		return {
+			lines: snowStatusReport(readSnowSession(), snowMotionLabel(reduced, hidden)).map((entry) =>
+				line(entry.content, entry.tone)
+			)
+		};
 	}
 	return {
 		lines: snowReport(action, readSnowSession().weather).map((entry) =>
@@ -307,7 +322,7 @@ const COMMANDS: readonly CommandSpec[] = [
 	},
 	{
 		name: 'snow',
-		usage: 'snow [light|heavy|off|clear|auto]',
+		usage: 'snow [light|heavy|off|clear|auto|status]',
 		summary: 'Settle pixel snow on the glass',
 		run: (args) => snowLines(args)
 	},

@@ -584,521 +584,540 @@
 							{/each}
 						</div>
 					{/if}
-					<table class="week-table">
-						<thead>
-							<tr>
-								<th scope="col" class="day-col">Day</th>
-								<th scope="col">BT</th>
-								<th scope="col">ET</th>
-								<th scope="col">Hours</th>
-								<th scope="col">Cum.</th>
-								<th scope="col">Gross</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each weekly?.days ?? [] as day (day.date)}
-								{@const classes = dayPayClasses(day.timeline)}
-								{@const parts = dayLabelParts(day.label)}
-								<!-- The date button is the keyboard control. Row clicks cover the other cells; the button stops the event so a click cannot toggle twice. -->
-								<tr
-									class="day-summary"
-									class:is-open={expandedDay === day.date}
-									onclick={() => toggleExpandedDay(day.date)}
-								>
-									<td class="day-cell">
-										<button
-											type="button"
-											class="day-toggle"
-											aria-expanded={expandedDay === day.date}
-											aria-controls={`day-detail-${day.date}`}
-											onclick={(event) => {
-												event.stopPropagation();
-												toggleExpandedDay(day.date);
-											}}
-										>
-											<span class="day-name"
-												><span class="day-weekday">{parts.weekday + ' '}</span><br
-													class="day-break"
-												/><span class="day-num">{parts.date}</span></span
-											>
-											{#if day.hasPrivateNote}
-												<span class="note-flag" title="Private note" aria-label="Private note"
-													>⚑</span
-												>
-											{/if}
-											{#if day.warning}
-												<span class="warn-chip" title={day.warningDetail ?? day.warning}>!</span>
-											{/if}
-										</button>
-										{#if classes.length > 0}
-											<span class="day-pay-chips" aria-label="Pay classifications earned">
-												{#each classes as payClass (payClass.kind)}
-													<span
-														class={`day-pay-chip day-pay-chip--${payClass.kind}`}
-														title={payClass.label}
-													>
-														<span class="sr-only">{payClass.label}</span>
-													</span>
-												{/each}
-											</span>
-										{/if}
-									</td>
-									<td>{day.start ?? (day.warning ? '·' : '—')}</td>
-									<td>{day.end ?? (day.warning ? '·' : '—')}</td>
-									<td>{day.workedHours ?? (day.warning ? '·' : '—')}</td>
-									<td>{day.cumulativeHours ?? (day.warning ? '·' : '—')}</td>
-									<td>{day.gross ?? (day.warning ? '·' : '—')}</td>
+					<div class="table-scroll">
+						<table class="week-table">
+							<caption>Hours and gross for each day this week.</caption>
+							<thead>
+								<tr>
+									<th scope="col" class="day-col">Day</th>
+									<th scope="col">BT</th>
+									<th scope="col">ET</th>
+									<th scope="col">Hours</th>
+									<th scope="col">Cum.</th>
+									<th scope="col">Gross</th>
 								</tr>
-								{#if expandedDay === day.date}
-									<tr class="day-detail-row" id={`day-detail-${day.date}`}>
-										<td colspan="6">
-											<div class="day-detail">
-												<div class="report-actions no-print">
-													<button type="button" onclick={() => openReport('shift', day.date)}>
-														Share shift
-													</button>
-												</div>
-												{#if day.warning && day.warningDetail}
-													<p class="day-warn" role="status">
-														<span class="warn-chip">!</span>
-														{day.warning}: {day.warningDetail}
-													</p>
-												{/if}
-												<dl class="day-facts">
-													<div>
-														<dt>Begin Tour</dt>
-														<dd>{day.start ?? 'Missing'}</dd>
-													</div>
-													<div>
-														<dt>End Tour</dt>
-														<dd>{day.end ?? 'Missing'}</dd>
-													</div>
-													<div>
-														<dt>Unpaid meal</dt>
-														<dd>
-															{#if day.mealHours === null}
-																—
-															{:else if day.mealHours === '0.00'}
-																None
-															{:else}
-																{day.mealHours}h
-																{#if day.lunchMinutes !== null && day.lunchMinutes !== 0}
-																	<span class="meta">({day.lunchMinutes} min field)</span>
-																{/if}
-															{/if}
-														</dd>
-													</div>
-													<div>
-														<dt>Working hours</dt>
-														<dd>{day.workedHours ?? 'Incomplete'}</dd>
-													</div>
-													<div>
-														<dt>Weekly cumulative</dt>
-														<dd>{day.cumulativeHours ?? 'Incomplete'}</dd>
-													</div>
-													<div>
-														<dt>Amazon</dt>
-														<dd>{day.amazon ? 'Yes' : 'No'}</dd>
-													</div>
-												</dl>
-												{#if day.crossCraft}
-													<section class="cross-craft-panel" aria-label="Cross-craft day">
-														<h3>Crossed crafts — Rural</h3>
-														<p class="meta">
-															{day.crossCraft.occurrences}
-															{day.crossCraft.occurrences === 1 ? 'assignment' : 'assignments'} · rural
-															{day.crossCraft.ruralHours} · potential {day.crossCraft.potential} · pending
-															{day.crossCraft.pending}
-														</p>
-														<ul class="cross-craft-lines">
-															{#each day.crossCraft.lines as line, index (`${day.date}-${index}`)}
-																<li>
-																	<p>
-																		Paid {line.paidHours} · rural {line.ruralHours} · city {line.cityHours}
-																		·
-																		{line.status}
-																	</p>
-																	<p>Base {line.baseRate} · estimated {line.estimated}</p>
-																	{#if line.awarded || line.paid || line.paymentDate || line.paymentPayPeriod}
-																		<p>
-																			{#if line.awarded}Awarded {line.awarded}{/if}
-																			{#if line.paid}
-																				· paid {line.paid}
-																			{/if}
-																			{#if line.paymentDate}
-																				· payment date {line.paymentDate}
-																			{/if}
-																			{#if line.paymentPayPeriod}
-																				· {line.paymentPayPeriod}
-																			{/if}
-																		</p>
-																	{/if}
-																	{#if line.notes}<p>{line.notes}</p>{/if}
-																	{#if line.invalidReason}
-																		<p class="form-status-error">{line.invalidReason}</p>
-																	{/if}
-																</li>
-															{/each}
-														</ul>
-													</section>
-												{/if}
-												{#if data.canWriteEntries && day.crossCraftForms.length > 0}
-													{#each day.crossCraftForms as row (row.pageId)}
-														<form
-															method="POST"
-															action="?/saveCrossCraft"
-															class="entry-form cross-craft-panel"
-															autocomplete="off"
-															data-paid-units={row.paidUnits ?? ''}
-															onsubmit={onCrossCraftSubmit}
-														>
-															<input type="hidden" name="csrf" value={data.csrf ?? ''} />
-															<input type="hidden" name="pageId" value={row.pageId} />
-															{#if weekly}
-																<input type="hidden" name="week" value={weekly.serviceWeekStart} />
-															{/if}
-															<label class="check cross-craft-flag" for={`cross-${row.pageId}`}>
-																<input
-																	id={`cross-${row.pageId}`}
-																	name="crossCraft"
-																	type="checkbox"
-																	checked={editEnabled(row.pageId, row.enabled)}
-																	onchange={(event) => {
-																		crossCraftEdit[row.pageId] = (
-																			event.currentTarget as HTMLInputElement
-																		).checked;
-																	}}
-																/>
-																<span>Crossed crafts — Rural</span>
-															</label>
-															{#if row.start}
-																<p class="meta">Tour {row.start}</p>
-															{/if}
-															{#if editEnabled(row.pageId, row.enabled)}
-																<fieldset class="cross-craft-scope">
-																	<legend>How much of your shift?</legend>
-																	<label class="cross-craft-choice">
-																		<input
-																			type="radio"
-																			name="crossCraftScope"
-																			value="full"
-																			checked={row.scope !== 'partial'}
-																		/>
-																		<span>Entire shift</span>
-																	</label>
-																	<label class="cross-craft-choice">
-																		<input
-																			type="radio"
-																			name="crossCraftScope"
-																			value="partial"
-																			checked={row.scope === 'partial'}
-																		/>
-																		<span>Part of shift</span>
-																	</label>
-																	<div class="field cross-craft-hours">
-																		<label for={`rural-${row.pageId}`}>Rural hours</label>
-																		<input
-																			id={`rural-${row.pageId}`}
-																			name="crossCraftRuralHours"
-																			type="text"
-																			inputmode="decimal"
-																			value={row.ruralHours}
-																			placeholder="2.00"
-																			maxlength="8"
-																			autocomplete="off"
-																		/>
-																	</div>
-																</fieldset>
-																<details class="cross-craft-more">
-																	<summary>Grievance record</summary>
-																	<div class="field">
-																		<label for={`status-${row.pageId}`}>Status</label>
-																		<select id={`status-${row.pageId}`} name="crossCraftStatus">
-																			{#each GRIEVANCE_STATUSES as status (status)}
-																				<option value={status} selected={row.status === status}>
-																					{GRIEVANCE_STATUS_LABEL[status]}
-																				</option>
-																			{/each}
-																		</select>
-																	</div>
-																	<div class="entry-grid journal-fields">
-																		<div class="field">
-																			<label for={`awarded-${row.pageId}`}>Awarded dollars</label>
-																			<input
-																				id={`awarded-${row.pageId}`}
-																				name="crossCraftAwarded"
-																				type="text"
-																				inputmode="decimal"
-																				value={row.awarded}
-																				maxlength="16"
-																				autocomplete="off"
-																			/>
-																		</div>
-																		<div class="field">
-																			<label for={`paid-${row.pageId}`}>Paid dollars</label>
-																			<input
-																				id={`paid-${row.pageId}`}
-																				name="crossCraftPaid"
-																				type="text"
-																				inputmode="decimal"
-																				value={row.paid}
-																				maxlength="16"
-																				autocomplete="off"
-																			/>
-																		</div>
-																	</div>
-																	<div class="entry-grid journal-fields">
-																		<div class="field">
-																			<label for={`pay-date-${row.pageId}`}>Payment date</label>
-																			<input
-																				id={`pay-date-${row.pageId}`}
-																				name="crossCraftPaymentDate"
-																				type="date"
-																				value={row.paymentDate}
-																			/>
-																		</div>
-																		<div class="field">
-																			<label for={`pay-period-${row.pageId}`}>Pay period</label>
-																			<input
-																				id={`pay-period-${row.pageId}`}
-																				name="crossCraftPaymentPeriod"
-																				type="text"
-																				value={row.paymentPayPeriod}
-																				placeholder="2026-PP26"
-																				maxlength="32"
-																				autocomplete="off"
-																			/>
-																		</div>
-																	</div>
-																	<div class="field">
-																		<label for={`notes-${row.pageId}`}
-																			>Notes, no names or addresses</label
-																		>
-																		<input
-																			id={`notes-${row.pageId}`}
-																			name="crossCraftNotes"
-																			type="text"
-																			value={row.notes}
-																			maxlength="280"
-																			autocomplete="off"
-																		/>
-																	</div>
-																	<div class="field">
-																		<label for={`multiplier-${row.pageId}`}>Remedy multiplier</label
-																		>
-																		<input
-																			id={`multiplier-${row.pageId}`}
-																			name="crossCraftMultiplier"
-																			type="text"
-																			inputmode="decimal"
-																			value={row.multiplier}
-																			maxlength="8"
-																			autocomplete="off"
-																		/>
-																	</div>
-																</details>
-															{/if}
-															{#if editClientError}
-																<p class="form-status-error" role="alert">{editClientError}</p>
-															{/if}
-															{#if form?.crossCraftError}
-																<p class="form-status-error" role="alert">{form.crossCraftError}</p>
-															{/if}
-															{#if editEnabled(row.pageId, row.enabled) || row.enabled}
-																<button type="submit">Save cross-craft</button>
-															{/if}
-														</form>
-													{/each}
-												{/if}
-												{#if day.timeline.length > 0}
-													<div
-														class="day-timeline"
-														role="img"
-														aria-label="Daily paid-hour categories with 8, 10, and 12 hour markers"
+							</thead>
+							<tbody>
+								{#each weekly?.days ?? [] as day (day.date)}
+									{@const classes = dayPayClasses(day.timeline)}
+									{@const parts = dayLabelParts(day.label)}
+									<!-- The date button is the keyboard control. Row clicks cover the other cells; the button stops the event so a click cannot toggle twice. -->
+									<tr
+										class="day-summary"
+										class:is-open={expandedDay === day.date}
+										onclick={() => toggleExpandedDay(day.date)}
+									>
+										<td class="day-cell">
+											<button
+												type="button"
+												class="day-toggle"
+												aria-expanded={expandedDay === day.date}
+												aria-controls={`day-detail-${day.date}`}
+												onclick={(event) => {
+													event.stopPropagation();
+													toggleExpandedDay(day.date);
+												}}
+											>
+												<span class="day-name"
+													><span class="day-weekday">{parts.weekday + ' '}</span><br
+														class="day-break"
+													/><span class="day-num">{parts.date}</span></span
+												>
+												{#if day.hasPrivateNote}
+													<span class="note-flag" title="Private note" aria-label="Private note"
+														>⚑</span
 													>
-														<div class="day-timeline-track">
-															{#each day.timeline as segment (segment.kind)}
-																<span
-																	class={`seg seg-${segment.kind}`}
-																	style={`width:${segment.widthPercent}%`}
-																	title={`${segment.label} ${segment.hours}`}
-																></span>
-															{/each}
-															<span class="day-mark mark-8" title="8.00">8</span>
-															<span class="day-mark mark-10" title="10.00">10</span>
-															<span class="day-mark mark-12" title="12.00">12</span>
-														</div>
-														<ul class="timeline-legend">
-															<li><span class="swatch seg-straight"></span> Straight</li>
-															<li><span class="swatch seg-overtime"></span> OT</li>
-															<li><span class="swatch seg-penalty"></span> Penalty</li>
-															<li><span class="swatch seg-extended"></span> Extended</li>
-														</ul>
-													</div>
 												{/if}
-												{#if day.premiums.length > 0}
-													<p class="premium-row">
-														Overlapping premiums:
-														{#each day.premiums as premium, index (premium.label)}
-															{index > 0 ? ' · ' : ''}{premium.label}
-															{premium.hours}
-															{#if premium.gross}({premium.gross}){/if}
-														{/each}
-													</p>
+												{#if day.warning}
+													<span class="warn-chip" title={day.warningDetail ?? day.warning}>!</span>
 												{/if}
-												{#if day.payLines.length > 0}
-													<table class="pay-lines">
-														<thead>
-															<tr>
-																<th scope="col">Category</th>
-																<th scope="col">Hours</th>
-																<th scope="col">Rate</th>
-																<th scope="col">Gross</th>
-															</tr>
-														</thead>
-														<tbody>
-															{#each day.payLines as line (line.kind + line.rateNote)}
-																<tr>
-																	<td>{line.label}</td>
-																	<td>{line.hours}</td>
-																	<td>{line.rateNote}</td>
-																	<td>{line.gross}</td>
-																</tr>
-															{/each}
-														</tbody>
-													</table>
-												{:else if !day.complete && !day.warning}
-													<p class="meta">No calculated pay categories for this day.</p>
-												{/if}
-												{#if data.canWriteEntries && day.fieldJournal}
-													<section class="field-journal-edit" aria-label="Field Journal">
-														<h3 class="private-notes-heading">Field Journal.</h3>
-														<p class="meta">
-															Updates miles, weight, and publication on this tour row. Clock rings
-															and private notes stay as they are. Leave a field blank when it was
-															not recorded.
-														</p>
-														<form
-															method="POST"
-															action="?/saveFieldJournal"
-															class="entry-form field-journal-form"
-															autocomplete="off"
+											</button>
+											{#if classes.length > 0}
+												<span class="day-pay-chips" aria-label="Pay classifications earned">
+													{#each classes as payClass (payClass.kind)}
+														<span
+															class={`day-pay-chip day-pay-chip--${payClass.kind}`}
+															title={payClass.label}
 														>
-															<input type="hidden" name="csrf" value={data.csrf ?? ''} />
-															<input type="hidden" name="pageId" value={day.fieldJournal.pageId} />
-															{#if weekly}
-																<input type="hidden" name="week" value={weekly.serviceWeekStart} />
-															{/if}
-															<div class="entry-grid journal-fields">
-																<div class="field">
-																	<label for={`journal-miles-${day.date}`}>Miles walked</label>
-																	<input
-																		id={`journal-miles-${day.date}`}
-																		name="miles"
-																		type="text"
-																		inputmode="decimal"
-																		value={optionalNumberValue(day.fieldJournal.miles)}
-																		maxlength="8"
-																		autocomplete="off"
-																	/>
-																</div>
-																<div class="field">
-																	<label for={`journal-weight-${day.date}`}>Weight lbs</label>
-																	<input
-																		id={`journal-weight-${day.date}`}
-																		name="weightLbs"
-																		type="text"
-																		inputmode="decimal"
-																		value={optionalNumberValue(day.fieldJournal.weightLbs)}
-																		maxlength="8"
-																		autocomplete="off"
-																	/>
-																</div>
-															</div>
-															<label class="check" for={`journal-publish-${day.date}`}>
-																<input
-																	id={`journal-publish-${day.date}`}
-																	name="publishPublic"
-																	type="checkbox"
-																	value="yes"
-																	checked={day.fieldJournal.publishPublic}
-																/>
-																<span>Include in public Field Journal</span>
-															</label>
-															{#if form?.journalError}
-																<p class="form-status-error" role="alert">{form.journalError}</p>
-															{/if}
-															<button type="submit">Save Field Journal</button>
-														</form>
-													</section>
-												{/if}
-												{#if day.privateNotes.length > 0}
-													<section class="private-notes" aria-label="Private Notes">
-														<h3 class="private-notes-heading">Private Notes.</h3>
-														<p class="meta">
-															Documentation only — not used for clock rings or pay.
-														</p>
-														{#each day.privateNotes as note, noteIndex (note.pageId ?? `${day.date}-${noteIndex}`)}
-															{#if data.canWriteEntries && note.pageId}
-																<form
-																	method="POST"
-																	action="?/savePrivateNote"
-																	class="private-note-form"
-																>
-																	<input type="hidden" name="csrf" value={data.csrf ?? ''} />
-																	<input type="hidden" name="pageId" value={note.pageId} />
-																	{#if weekly}
-																		<input
-																			type="hidden"
-																			name="week"
-																			value={weekly.serviceWeekStart}
-																		/>
-																	{/if}
-																	<label class="private-note-label" for={`note-${note.pageId}`}>
-																		{#if note.start}
-																			Tour {note.start}
-																		{:else}
-																			Tour note
-																		{/if}
-																	</label>
-																	<textarea
-																		id={`note-${note.pageId}`}
-																		name="note"
-																		rows="3"
-																		maxlength="2000"
-																		autocomplete="off">{note.text}</textarea
-																	>
-																	<button type="submit">Save note</button>
-																</form>
-															{:else if note.text}
-																{#if note.start}
-																	<p class="meta">Tour {note.start}</p>
-																{/if}
-																<pre class="private-note-text">{note.text}</pre>
-															{/if}
-														{/each}
-														{#if form?.noteError}
-															<p class="form-status-error" role="alert">{form.noteError}</p>
-														{/if}
-													</section>
-												{/if}
-												<ShiftDocumentation
-													date={day.date}
-													weekStart={weekly?.serviceWeekStart ?? ''}
-													csrf={data.csrf ?? ''}
-													canWrite={data.canWriteCycle}
-													entries={workspace?.activityLog ?? []}
-													discrepancies={workspace?.discrepancies ?? []}
-													suggestedPersonal={recordedNet(day.date)}
-													error={form?.reportError ?? ''}
-												/>
-											</div>
+															<span class="sr-only">{payClass.label}</span>
+														</span>
+													{/each}
+												</span>
+											{/if}
 										</td>
+										<td>{day.start ?? (day.warning ? '·' : '—')}</td>
+										<td>{day.end ?? (day.warning ? '·' : '—')}</td>
+										<td>{day.workedHours ?? (day.warning ? '·' : '—')}</td>
+										<td>{day.cumulativeHours ?? (day.warning ? '·' : '—')}</td>
+										<td>{day.gross ?? (day.warning ? '·' : '—')}</td>
 									</tr>
-								{/if}
-							{/each}
-						</tbody>
-					</table>
+									{#if expandedDay === day.date}
+										<tr class="day-detail-row" id={`day-detail-${day.date}`}>
+											<td colspan="6">
+												<div class="day-detail">
+													<div class="report-actions no-print">
+														<button type="button" onclick={() => openReport('shift', day.date)}>
+															Share shift
+														</button>
+													</div>
+													{#if day.warning && day.warningDetail}
+														<p class="day-warn" role="status">
+															<span class="warn-chip">!</span>
+															{day.warning}: {day.warningDetail}
+														</p>
+													{/if}
+													<dl class="day-facts">
+														<div>
+															<dt>Begin Tour</dt>
+															<dd>{day.start ?? 'Missing'}</dd>
+														</div>
+														<div>
+															<dt>End Tour</dt>
+															<dd>{day.end ?? 'Missing'}</dd>
+														</div>
+														<div>
+															<dt>Unpaid meal</dt>
+															<dd>
+																{#if day.mealHours === null}
+																	—
+																{:else if day.mealHours === '0.00'}
+																	None
+																{:else}
+																	{day.mealHours}h
+																	{#if day.lunchMinutes !== null && day.lunchMinutes !== 0}
+																		<span class="meta">({day.lunchMinutes} min field)</span>
+																	{/if}
+																{/if}
+															</dd>
+														</div>
+														<div>
+															<dt>Working hours</dt>
+															<dd>{day.workedHours ?? 'Incomplete'}</dd>
+														</div>
+														<div>
+															<dt>Weekly cumulative</dt>
+															<dd>{day.cumulativeHours ?? 'Incomplete'}</dd>
+														</div>
+														<div>
+															<dt>Amazon</dt>
+															<dd>{day.amazon ? 'Yes' : 'No'}</dd>
+														</div>
+													</dl>
+													{#if day.crossCraft}
+														<section class="cross-craft-panel" aria-label="Cross-craft day">
+															<h3>Crossed crafts — Rural</h3>
+															<p class="meta">
+																{day.crossCraft.occurrences}
+																{day.crossCraft.occurrences === 1 ? 'assignment' : 'assignments'} · rural
+																{day.crossCraft.ruralHours} · potential {day.crossCraft.potential} · pending
+																{day.crossCraft.pending}
+															</p>
+															<ul class="cross-craft-lines">
+																{#each day.crossCraft.lines as line, index (`${day.date}-${index}`)}
+																	<li>
+																		<p>
+																			Paid {line.paidHours} · rural {line.ruralHours} · city {line.cityHours}
+																			·
+																			{line.status}
+																		</p>
+																		<p>Base {line.baseRate} · estimated {line.estimated}</p>
+																		{#if line.awarded || line.paid || line.paymentDate || line.paymentPayPeriod}
+																			<p>
+																				{#if line.awarded}Awarded {line.awarded}{/if}
+																				{#if line.paid}
+																					· paid {line.paid}
+																				{/if}
+																				{#if line.paymentDate}
+																					· payment date {line.paymentDate}
+																				{/if}
+																				{#if line.paymentPayPeriod}
+																					· {line.paymentPayPeriod}
+																				{/if}
+																			</p>
+																		{/if}
+																		{#if line.notes}<p>{line.notes}</p>{/if}
+																		{#if line.invalidReason}
+																			<p class="form-status-error">{line.invalidReason}</p>
+																		{/if}
+																	</li>
+																{/each}
+															</ul>
+														</section>
+													{/if}
+													{#if data.canWriteEntries && day.crossCraftForms.length > 0}
+														{#each day.crossCraftForms as row (row.pageId)}
+															<form
+																method="POST"
+																action="?/saveCrossCraft"
+																class="entry-form cross-craft-panel"
+																autocomplete="off"
+																data-paid-units={row.paidUnits ?? ''}
+																onsubmit={onCrossCraftSubmit}
+															>
+																<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+																<input type="hidden" name="pageId" value={row.pageId} />
+																{#if weekly}
+																	<input
+																		type="hidden"
+																		name="week"
+																		value={weekly.serviceWeekStart}
+																	/>
+																{/if}
+																<label class="check cross-craft-flag" for={`cross-${row.pageId}`}>
+																	<input
+																		id={`cross-${row.pageId}`}
+																		name="crossCraft"
+																		type="checkbox"
+																		checked={editEnabled(row.pageId, row.enabled)}
+																		onchange={(event) => {
+																			crossCraftEdit[row.pageId] = (
+																				event.currentTarget as HTMLInputElement
+																			).checked;
+																		}}
+																	/>
+																	<span>Crossed crafts — Rural</span>
+																</label>
+																{#if row.start}
+																	<p class="meta">Tour {row.start}</p>
+																{/if}
+																{#if editEnabled(row.pageId, row.enabled)}
+																	<fieldset class="cross-craft-scope">
+																		<legend>How much of your shift?</legend>
+																		<label class="cross-craft-choice">
+																			<input
+																				type="radio"
+																				name="crossCraftScope"
+																				value="full"
+																				checked={row.scope !== 'partial'}
+																			/>
+																			<span>Entire shift</span>
+																		</label>
+																		<label class="cross-craft-choice">
+																			<input
+																				type="radio"
+																				name="crossCraftScope"
+																				value="partial"
+																				checked={row.scope === 'partial'}
+																			/>
+																			<span>Part of shift</span>
+																		</label>
+																		<div class="field cross-craft-hours">
+																			<label for={`rural-${row.pageId}`}>Rural hours</label>
+																			<input
+																				id={`rural-${row.pageId}`}
+																				name="crossCraftRuralHours"
+																				type="text"
+																				inputmode="decimal"
+																				value={row.ruralHours}
+																				placeholder="2.00"
+																				maxlength="8"
+																				autocomplete="off"
+																			/>
+																		</div>
+																	</fieldset>
+																	<details class="cross-craft-more">
+																		<summary>Grievance record</summary>
+																		<div class="field">
+																			<label for={`status-${row.pageId}`}>Status</label>
+																			<select id={`status-${row.pageId}`} name="crossCraftStatus">
+																				{#each GRIEVANCE_STATUSES as status (status)}
+																					<option value={status} selected={row.status === status}>
+																						{GRIEVANCE_STATUS_LABEL[status]}
+																					</option>
+																				{/each}
+																			</select>
+																		</div>
+																		<div class="entry-grid journal-fields">
+																			<div class="field">
+																				<label for={`awarded-${row.pageId}`}>Awarded dollars</label>
+																				<input
+																					id={`awarded-${row.pageId}`}
+																					name="crossCraftAwarded"
+																					type="text"
+																					inputmode="decimal"
+																					value={row.awarded}
+																					maxlength="16"
+																					autocomplete="off"
+																				/>
+																			</div>
+																			<div class="field">
+																				<label for={`paid-${row.pageId}`}>Paid dollars</label>
+																				<input
+																					id={`paid-${row.pageId}`}
+																					name="crossCraftPaid"
+																					type="text"
+																					inputmode="decimal"
+																					value={row.paid}
+																					maxlength="16"
+																					autocomplete="off"
+																				/>
+																			</div>
+																		</div>
+																		<div class="entry-grid journal-fields">
+																			<div class="field">
+																				<label for={`pay-date-${row.pageId}`}>Payment date</label>
+																				<input
+																					id={`pay-date-${row.pageId}`}
+																					name="crossCraftPaymentDate"
+																					type="date"
+																					value={row.paymentDate}
+																				/>
+																			</div>
+																			<div class="field">
+																				<label for={`pay-period-${row.pageId}`}>Pay period</label>
+																				<input
+																					id={`pay-period-${row.pageId}`}
+																					name="crossCraftPaymentPeriod"
+																					type="text"
+																					value={row.paymentPayPeriod}
+																					placeholder="2026-PP26"
+																					maxlength="32"
+																					autocomplete="off"
+																				/>
+																			</div>
+																		</div>
+																		<div class="field">
+																			<label for={`notes-${row.pageId}`}
+																				>Notes, no names or addresses</label
+																			>
+																			<input
+																				id={`notes-${row.pageId}`}
+																				name="crossCraftNotes"
+																				type="text"
+																				value={row.notes}
+																				maxlength="280"
+																				autocomplete="off"
+																			/>
+																		</div>
+																		<div class="field">
+																			<label for={`multiplier-${row.pageId}`}
+																				>Remedy multiplier</label
+																			>
+																			<input
+																				id={`multiplier-${row.pageId}`}
+																				name="crossCraftMultiplier"
+																				type="text"
+																				inputmode="decimal"
+																				value={row.multiplier}
+																				maxlength="8"
+																				autocomplete="off"
+																			/>
+																		</div>
+																	</details>
+																{/if}
+																{#if editClientError}
+																	<p class="form-status-error" role="alert">{editClientError}</p>
+																{/if}
+																{#if form?.crossCraftError}
+																	<p class="form-status-error" role="alert">
+																		{form.crossCraftError}
+																	</p>
+																{/if}
+																{#if editEnabled(row.pageId, row.enabled) || row.enabled}
+																	<button type="submit">Save cross-craft</button>
+																{/if}
+															</form>
+														{/each}
+													{/if}
+													{#if day.timeline.length > 0}
+														<div
+															class="day-timeline"
+															role="img"
+															aria-label="Daily paid-hour categories with 8, 10, and 12 hour markers"
+														>
+															<div class="day-timeline-track">
+																{#each day.timeline as segment (segment.kind)}
+																	<span
+																		class={`seg seg-${segment.kind}`}
+																		style={`width:${segment.widthPercent}%`}
+																		title={`${segment.label} ${segment.hours}`}
+																	></span>
+																{/each}
+																<span class="day-mark mark-8" title="8.00">8</span>
+																<span class="day-mark mark-10" title="10.00">10</span>
+																<span class="day-mark mark-12" title="12.00">12</span>
+															</div>
+															<ul class="timeline-legend">
+																<li><span class="swatch seg-straight"></span> Straight</li>
+																<li><span class="swatch seg-overtime"></span> OT</li>
+																<li><span class="swatch seg-penalty"></span> Penalty</li>
+																<li><span class="swatch seg-extended"></span> Extended</li>
+															</ul>
+														</div>
+													{/if}
+													{#if day.premiums.length > 0}
+														<p class="premium-row">
+															Overlapping premiums:
+															{#each day.premiums as premium, index (premium.label)}
+																{index > 0 ? ' · ' : ''}{premium.label}
+																{premium.hours}
+																{#if premium.gross}({premium.gross}){/if}
+															{/each}
+														</p>
+													{/if}
+													{#if day.payLines.length > 0}
+														<table class="pay-lines">
+															<caption>Pay lines for this day.</caption>
+															<thead>
+																<tr>
+																	<th scope="col">Category</th>
+																	<th scope="col">Hours</th>
+																	<th scope="col">Rate</th>
+																	<th scope="col">Gross</th>
+																</tr>
+															</thead>
+															<tbody>
+																{#each day.payLines as line (line.kind + line.rateNote)}
+																	<tr>
+																		<td>{line.label}</td>
+																		<td>{line.hours}</td>
+																		<td>{line.rateNote}</td>
+																		<td>{line.gross}</td>
+																	</tr>
+																{/each}
+															</tbody>
+														</table>
+													{:else if !day.complete && !day.warning}
+														<p class="meta">No calculated pay categories for this day.</p>
+													{/if}
+													{#if data.canWriteEntries && day.fieldJournal}
+														<section class="field-journal-edit" aria-label="Field Journal">
+															<h3 class="private-notes-heading">Field Journal.</h3>
+															<p class="meta">
+																Updates miles, weight, and publication on this tour row. Clock rings
+																and private notes stay as they are. Leave a field blank when it was
+																not recorded.
+															</p>
+															<form
+																method="POST"
+																action="?/saveFieldJournal"
+																class="entry-form field-journal-form"
+																autocomplete="off"
+															>
+																<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+																<input
+																	type="hidden"
+																	name="pageId"
+																	value={day.fieldJournal.pageId}
+																/>
+																{#if weekly}
+																	<input
+																		type="hidden"
+																		name="week"
+																		value={weekly.serviceWeekStart}
+																	/>
+																{/if}
+																<div class="entry-grid journal-fields">
+																	<div class="field">
+																		<label for={`journal-miles-${day.date}`}>Miles walked</label>
+																		<input
+																			id={`journal-miles-${day.date}`}
+																			name="miles"
+																			type="text"
+																			inputmode="decimal"
+																			value={optionalNumberValue(day.fieldJournal.miles)}
+																			maxlength="8"
+																			autocomplete="off"
+																		/>
+																	</div>
+																	<div class="field">
+																		<label for={`journal-weight-${day.date}`}>Weight lbs</label>
+																		<input
+																			id={`journal-weight-${day.date}`}
+																			name="weightLbs"
+																			type="text"
+																			inputmode="decimal"
+																			value={optionalNumberValue(day.fieldJournal.weightLbs)}
+																			maxlength="8"
+																			autocomplete="off"
+																		/>
+																	</div>
+																</div>
+																<label class="check" for={`journal-publish-${day.date}`}>
+																	<input
+																		id={`journal-publish-${day.date}`}
+																		name="publishPublic"
+																		type="checkbox"
+																		value="yes"
+																		checked={day.fieldJournal.publishPublic}
+																	/>
+																	<span>Include in public Field Journal</span>
+																</label>
+																{#if form?.journalError}
+																	<p class="form-status-error" role="alert">{form.journalError}</p>
+																{/if}
+																<button type="submit">Save Field Journal</button>
+															</form>
+														</section>
+													{/if}
+													{#if day.privateNotes.length > 0}
+														<section class="private-notes" aria-label="Private Notes">
+															<h3 class="private-notes-heading">Private Notes.</h3>
+															<p class="meta">
+																Documentation only — not used for clock rings or pay.
+															</p>
+															{#each day.privateNotes as note, noteIndex (note.pageId ?? `${day.date}-${noteIndex}`)}
+																{#if data.canWriteEntries && note.pageId}
+																	<form
+																		method="POST"
+																		action="?/savePrivateNote"
+																		class="private-note-form"
+																	>
+																		<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+																		<input type="hidden" name="pageId" value={note.pageId} />
+																		{#if weekly}
+																			<input
+																				type="hidden"
+																				name="week"
+																				value={weekly.serviceWeekStart}
+																			/>
+																		{/if}
+																		<label class="private-note-label" for={`note-${note.pageId}`}>
+																			{#if note.start}
+																				Tour {note.start}
+																			{:else}
+																				Tour note
+																			{/if}
+																		</label>
+																		<textarea
+																			id={`note-${note.pageId}`}
+																			name="note"
+																			rows="3"
+																			maxlength="2000"
+																			autocomplete="off">{note.text}</textarea
+																		>
+																		<button type="submit">Save note</button>
+																	</form>
+																{:else if note.text}
+																	{#if note.start}
+																		<p class="meta">Tour {note.start}</p>
+																	{/if}
+																	<pre class="private-note-text">{note.text}</pre>
+																{/if}
+															{/each}
+															{#if form?.noteError}
+																<p class="form-status-error" role="alert">{form.noteError}</p>
+															{/if}
+														</section>
+													{/if}
+													<ShiftDocumentation
+														date={day.date}
+														weekStart={weekly?.serviceWeekStart ?? ''}
+														csrf={data.csrf ?? ''}
+														canWrite={data.canWriteCycle}
+														entries={workspace?.activityLog ?? []}
+														discrepancies={workspace?.discrepancies ?? []}
+														suggestedPersonal={recordedNet(day.date)}
+														error={form?.reportError ?? ''}
+													/>
+												</div>
+											</td>
+										</tr>
+									{/if}
+								{/each}
+							</tbody>
+						</table>
+					</div>
 				</section>
 
 				<p class="print-only">
@@ -2622,6 +2641,11 @@
 		font-family: var(--font-family-ocr);
 		font-size: var(--font-size-xs);
 		color: var(--text-secondary);
+	}
+
+	.table-scroll {
+		max-inline-size: 100%;
+		overflow-x: auto;
 	}
 
 	.week-table {

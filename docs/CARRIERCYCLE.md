@@ -27,19 +27,37 @@ Hold-down requests are date ranges and should **not** be duplicated onto every j
 
 | Binding / env              | Role                                                                    |
 | -------------------------- | ----------------------------------------------------------------------- |
-| `PAYROLL_HISTORY_KV`       | Existing private KV. Also stores `carrier-cycle-private-v1` JSON        |
+| `PAYROLL_HISTORY_KV`       | Existing private KV. Legacy key `carrier-cycle-private-v1`              |
+| `CARRIER_CYCLE_STORE`      | SQLite Durable Object. Not the writer until the authority flag is set   |
+| `CARRIER_CYCLE_AUTHORITY`  | Unset or any value other than `durable-object` keeps the legacy writer  |
 | `CARRIER_CYCLE_STATE_FILE` | Local-dev file path for the same JSON                                   |
 | Existing payroll secrets   | Unchanged (`PAYROLL_ACCESS_KEY`, `PAYROLL_SESSION_SECRET`, Notion keys) |
 
-No new KV namespace is required for Phase 1. A dedicated `CARRIER_CYCLE_KV` binding remains optional later.
+No new KV namespace is required. Deploying migration `v2-carrier-cycle-store` creates an empty object. It does not read or copy KV.
 
 ## Mutation safety
 
 - Mutation paths distinguish **missing**, **corrupt**, and **unavailable** reads.
 - A corrupt or unavailable read returns a recoverable action error and **writes nothing**.
 - Missing state may bootstrap once from empty. Fixture source stays read-only.
+- Legacy mode is still a KV or file read-modify-write. Two overlapping requests can lose one update.
+- `CARRIER_CYCLE_AUTHORITY=durable-object` sends mutations only to `CarrierCycleStore` (`carrier-cycle-private`). The object compare-and-swaps inside one SQLite transaction and retries a conflict. It does not write KV. If the binding is missing, the mutation fails closed.
+- Do not set that variable in production until the import below has been rehearsed and explicitly approved. This repository does not migrate production data.
+
+## Legacy import, backup, and recovery
+
+Rehearse against a copy. Do not point this procedure at production until it is approved.
+
+1. Export the current KV value of `carrier-cycle-private-v1` and store that file outside the repo. That file is the backup.
+2. In an isolated dev session, start the Worker with the `CARRIER_CYCLE_STORE` binding and `CARRIER_CYCLE_AUTHORITY` unset. Confirm payroll still reads the legacy source.
+3. Call `importLegacy` on the object named `carrier-cycle-private` with that JSON. The object writes only when it is empty. A second import is refused. A payload that does not parse is refused and nothing is written.
+4. Read the object back and compare it to the backup. Then set `CARRIER_CYCLE_AUTHORITY=durable-object` for that isolated session and repeat a schedule save. Confirm the KV backup file is unchanged.
+5. Recovery before cutover is the KV key, which is still authoritative. Recovery after cutover is a new empty object import from the backup file, or a restore of the object storage from the backup you kept in step 1. Deleting the class requires a later migration with `deleted_classes` and destroys the object copy.
+
+Payroll responses, including failed login, validation, CSRF, and redirects, are stamped `private, no-store` by `applyPayrollPrivacy` in the server handle. Field Journal publication stays opt-in on the entry.
+
 - Local file fallback writes are atomic (temp file + rename).
-- KV remains last-write-wins across Workers. A second KV read or in-memory mutex cannot provide cross-isolate atomicity. A Durable Object single-writer (see `LambdaDailyBudget`) would remove that concurrency risk; shipping it needs a binding, migration plan, and safe one-time bootstrap from legacy KV — an operational cutover outside this failed-read fix.
+- Until the authority flag is set, KV remains last-write-wins across Workers. The Durable Object is the prepared single writer. It is not active in production without the flag and an approved import.
 
 ## Privacy
 

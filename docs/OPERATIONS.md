@@ -105,7 +105,7 @@ Per-IP limiting is the chat binding above. It still runs before the body is pars
 
 ### Daily attempt cap
 
-`LAMBDA_DAILY_ATTEMPT_CAP` is 200. That is outbound model attempts per UTC day, shared by the site widget and the terminal. A Groq call that fails and then calls OpenAI uses two attempts. The cap is not a token budget and it is not a spend alert.
+`LAMBDA_DAILY_ATTEMPT_CAP` stays 200. `effectiveDailyAttemptCap` returns 200 before 14 December 2026 00:00 UTC and 100 from that instant. The 100 is the announced Groq free-tier requests per day, not a token budget and not a spend alert. On 10 December 2026 the public Groq rate-limit page still showed higher figures, did not list `llama-3.3-70b-versatile`, and did not mention 14 December. The tightening follows reports of Groq's 1 December 2026 email. The account limits page was not opened from this checkout. A Groq call that fails and then calls OpenAI uses two attempts. The per-IP chat limiter remains 20 requests per 60 seconds, which can exceed the announced 10 requests per minute.
 
 The counter is one SQLite Durable Object, `LambdaDailyBudget`, reached as `LAMBDA_DAILY_BUDGET.getByName('lambda-provider-attempts')`. The object computes the UTC day. The first reservation of a new UTC day resets the count and then takes one slot. A denial does not increment. The object returns the next UTC midnight on denial. The route sets `Retry-After` to the whole seconds until that instant, with a minimum of 1. The visitor text is fixed: `λlambda has reached the site's daily limit. Try again after 00:00 UTC.`
 
@@ -142,7 +142,7 @@ Local `pnpm dev` reads `.env`. Local `pnpm preview` reads `.dev.vars`. Set `LAMB
 This patch does not change `GROQ_MODEL`, `OPENAI_MODEL`, or either default (`llama-3.3-70b-versatile`, `gpt-4o-mini`). It does not change provider dashboard limits.
 
 1. In the Groq dashboard, confirm the model id that production will send is still live. That is `GROQ_MODEL` if the Worker secret is set, otherwise `llama-3.3-70b-versatile`. If it was retired, stop. Change the model in a separate patch.
-2. In the Groq and OpenAI dashboards, confirm the monthly token or spend limits can absorb 200 completion attempts per UTC day. Budget for two attempts on a message that falls back from Groq to OpenAI. Do not change those limits as part of deploying this patch.
+2. In the Groq and OpenAI dashboards, confirm the monthly token or spend limits can absorb the effective daily cap (200 before 14 December 2026 UTC, 100 after). Budget for two attempts on a message that falls back from Groq to OpenAI. Do not change those limits as part of deploying this patch. Confirm the live limits page before relying on the announced 100.
 3. Run `pnpm verify`, `pnpm lint`, and `pnpm test:e2e`. Those runs mock provider calls. They do not prove the live model or the monthly limits.
 4. The first deploy applies migration `v1-lambda-daily-budget` and creates the SQLite class. Keep that tag in `wrangler.jsonc`.
 

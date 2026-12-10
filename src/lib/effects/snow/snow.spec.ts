@@ -1,11 +1,27 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { SPRITE_COLORS, SPRITE_PALETTE_BY_THEME } from '$lib/effects/background-constants';
 import { clearWeatherCache, lookupWeather } from '$lib/server/weather/lookup';
 import { dispatchCommand } from '$lib/terminal/commands';
 import { performEffect } from '$lib/terminal/effects';
 import { createSession, replaceInput, submitLine } from '$lib/terminal/session';
-import { canvasScale, snowCanvasSize, snowTint, steppedHeight } from './render';
-import { applySnowAction, readSnowSession, rememberSnowWeather, resetSnowSession } from './session';
+import { isLightAppearance } from '$lib/theme/themes';
+import {
+	canvasScale,
+	snowCanvasSize,
+	snowCap,
+	snowPalette,
+	snowTint,
+	spriteMask,
+	steppedHeight
+} from './render';
+import {
+	applySnowAction,
+	hideSnow,
+	pauseSnow,
+	readSnowSession,
+	rememberSnowWeather,
+	resetSnowSession,
+	resumeSnow
+} from './session';
 import {
 	COLUMN_PX,
 	consumeSnowClear,
@@ -20,13 +36,23 @@ import {
 	snowflakeBudget,
 	snowHasBody,
 	stepSnow,
+	surfaceIntersectsViewport,
 	syncSurfaces,
 	syncViewport,
 	wrapX,
 	type Flake
 } from './simulation';
+import { createSurfaceCache } from './surfaces';
 import type { SnowWeather } from './types';
-import { snowForces, snowWeatherFromReport, windDrift } from './weather';
+import {
+	MOBILE_SPAWN_SCALE,
+	SNOW_SPAWN_PER_SECOND,
+	snowForces,
+	snowMotionLabel,
+	snowStatusReport,
+	snowWeatherFromReport,
+	windDrift
+} from './weather';
 
 function mulberry32(seed: number): () => number {
 	let state = seed >>> 0;
@@ -149,6 +175,11 @@ describe('snow accumulation', () => {
 		expect(active.length).toBe(MOBILE_FLAKES);
 		expect(world.flakes[0]).toBe(first);
 		expect(new Set(active.map((flake) => flake.size)).size).toBeGreaterThan(1);
+		expect(new Set(active.map((flake) => flake.kind)).size).toBeGreaterThan(1);
+		expect(active.every((flake) => flake.size >= 2 && flake.size <= 6)).toBe(true);
+		expect(active.filter((flake) => flake.kind === 'crystal').length).toBeLessThan(
+			active.length * 0.2
+		);
 		expect(new Set(active.map((flake) => flake.speed)).size).toBeGreaterThan(1);
 		expect(new Set(active.map((flake) => flake.drift)).size).toBeGreaterThan(1);
 
@@ -211,29 +242,40 @@ describe('snow presentation limits', () => {
 		expect(snowflakeBudget(767)).toBe(MOBILE_FLAKES);
 		expect(snowflakeBudget(768)).toBe(DESKTOP_FLAKES);
 		expect(MOBILE_FLAKES).toBeLessThan(DESKTOP_FLAKES);
-		expect(canvasScale(3)).toBe(1.5);
+		expect(canvasScale(3)).toBe(1);
 		expect(canvasScale(1)).toBe(1);
 		expect(canvasScale(0)).toBe(1);
 		expect(canvasScale(Number.NaN)).toBe(1);
-		expect(snowCanvasSize(100, 50, 3)).toEqual({ width: 150, height: 75, scale: 1.5 });
+		expect(snowCanvasSize(100, 50, 3)).toEqual({ width: 100, height: 50, scale: 1 });
 		expect(snowCanvasSize(100.2, 40, 1)).toEqual({ width: 100, height: 40, scale: 1 });
 		expect(simulationAllowed(false, false)).toBe(true);
 		expect(simulationAllowed(true, false)).toBe(false);
 		expect(simulationAllowed(false, true)).toBe(false);
 		expect(steppedHeight(0)).toBe(0);
-		expect(steppedHeight(0.9)).toBe(0);
-		expect(steppedHeight(1)).toBe(2);
+		expect(steppedHeight(3.9)).toBe(0);
 		expect(steppedHeight(4)).toBe(4);
-		expect(steppedHeight(5)).toBe(6);
+		expect(steppedHeight(7)).toBe(4);
+		expect(steppedHeight(8)).toBe(8);
 	});
 
-	it('paints flakes with the circuit sprite highlight for the active theme', () => {
-		const phosphor = SPRITE_COLORS[0];
-		const skynet = SPRITE_PALETTE_BY_THEME.skynet?.[0];
-		if (!phosphor || !skynet) throw new Error('expected sprite colors');
-		expect(snowTint('dark')).toEqual({ r: phosphor.hr, g: phosphor.hg, b: phosphor.hb });
-		expect(snowTint('skynet')).toEqual({ r: skynet.hr, g: skynet.hg, b: skynet.hb });
-		expect(snowTint('skynet')).not.toEqual(snowTint('dark'));
+	it('paints flakes with a winter palette instead of the circuit sprite color', () => {
+		const dark = snowPalette('dark');
+		const light = snowPalette('light');
+		expect(snowTint('dark')).toEqual(dark.highlight);
+		expect(snowTint('light')).toEqual(light.highlight);
+		expect(isLightAppearance('light')).toBe(true);
+		expect(dark.highlight.b).toBeGreaterThan(dark.highlight.r - 20);
+		expect(light.shadow.b).toBeGreaterThan(light.shadow.r);
+		expect(light.shadow.r).toBeLessThan(80);
+		expect(dark.highlight).not.toEqual(light.shadow);
+		const pixel = spriteMask('pixel', 0);
+		const cross = spriteMask('cross', 0);
+		const crystal = spriteMask('crystal', 0);
+		expect(pixel.flat().filter(Boolean)).toEqual([1]);
+		expect(cross[0]).toEqual([0, 1, 0]);
+		expect(cross[1]).toEqual([1, 1, 1]);
+		expect(crystal.flat().filter(Boolean).length).toBeGreaterThan(4);
+		expect(snowCap(2).raise).toBeGreaterThan(0);
 	});
 });
 
@@ -258,12 +300,20 @@ describe('snow commands', () => {
 		]);
 		const unknown = dispatchCommand('snow blizzard');
 		expect(unknown.effect).toBeUndefined();
-		expect(unknown.lines[0]?.content).toBe('Usage: snow [light|heavy|off|clear|auto]');
+		expect(unknown.lines[0]?.content).toBe('Usage: snow [light|heavy|off|clear|auto|status]');
 		expect(dispatchCommand('snow light extra').effect).toBeUndefined();
 		const help = dispatchCommand('help')
 			.lines.map((entry) => entry.content)
 			.join('\n');
-		expect(help).toContain('snow [light|heavy|off|clear|auto]: Settle pixel snow on the glass');
+		expect(help).toContain(
+			'snow [light|heavy|off|clear|auto|status]: Settle pixel snow on the glass'
+		);
+		expect(dispatchCommand('snow status').effect).toBeUndefined();
+		expect(dispatchCommand('snow status').lines.map((entry) => entry.content)).toEqual(
+			snowStatusReport(readSnowSession(), snowMotionLabel(false, false)).map(
+				(entry) => entry.content
+			)
+		);
 	});
 
 	it('hands the snow effect to the terminal session and applies it without another request', async () => {
@@ -306,6 +356,23 @@ describe('snow weather', () => {
 		);
 		expect(snowForces('off', snowy, false)).toEqual({
 			spawnPerSecond: 0,
+			windX: 0,
+			meltPerSecond: 0
+		});
+		expect(snowForces('light', null, false).spawnPerSecond).toBe(SNOW_SPAWN_PER_SECOND.light);
+		expect(snowForces('moderate', null, false).spawnPerSecond).toBe(SNOW_SPAWN_PER_SECOND.moderate);
+		expect(snowForces('heavy', null, false).spawnPerSecond).toBe(SNOW_SPAWN_PER_SECOND.heavy);
+		expect(snowForces('heavy', null, true).spawnPerSecond).toBeCloseTo(
+			SNOW_SPAWN_PER_SECOND.heavy * MOBILE_SPAWN_SCALE,
+			5
+		);
+		const manualWinter = snowForces(
+			'heavy',
+			{ condition: 'clear sky', tempF: 74, windMph: 18, windDeg: 270 },
+			false
+		);
+		expect(manualWinter).toEqual({
+			spawnPerSecond: SNOW_SPAWN_PER_SECOND.heavy,
 			windX: 0,
 			meltPerSecond: 0
 		});
@@ -432,5 +499,107 @@ describe('snow weather', () => {
 		expect(driven.meltPerSecond).toBe(0);
 		const reported = dispatchCommand('snow auto').lines.map((entry) => entry.content);
 		expect(reported).toEqual(['snow: auto', '  light snow, 28°F, wind 90°']);
+	});
+});
+
+describe('snow budgets, collision, and controls', () => {
+	beforeEach(() => {
+		resetSnowSession();
+	});
+
+	it('keeps heavy visibly denser than moderate without filling the desktop cap', () => {
+		function airborne(mode: 'light' | 'moderate' | 'heavy', width: number) {
+			const world = createSnowWorld(width, 800, mulberry32(11));
+			const forces = snowForces(mode, null, width < 768);
+			for (let step = 0; step < 120; step++) stepSnow(world, 0.05, forces);
+			return world.flakes.filter((flake) => flake.active).length;
+		}
+		const light = airborne('light', 1280);
+		const moderate = airborne('moderate', 1280);
+		const heavy = airborne('heavy', 1280);
+		expect(light).toBeGreaterThan(10);
+		expect(moderate).toBeGreaterThan(light * 1.5);
+		expect(heavy).toBeGreaterThan(moderate * 1.4);
+		expect(heavy).toBeLessThan(DESKTOP_FLAKES);
+		expect(airborne('heavy', 390)).toBeLessThan(MOBILE_FLAKES);
+		expect(airborne('heavy', 390)).toBeGreaterThan(airborne('moderate', 390));
+	});
+
+	it('builds a visible ground bank during the first minute of heavy snow', () => {
+		const world = createSnowWorld(960, 720, mulberry32(19));
+		const forces = snowForces('heavy', null, false);
+		for (let step = 0; step < 900; step++) stepSnow(world, 0.05, forces);
+		const visible = [...world.ground.columns].filter((value) => steppedHeight(value) >= 4);
+		expect(visible.length).toBeGreaterThan(8);
+		for (const value of world.ground.columns) expect(value).toBeLessThanOrEqual(MAX_GROUND_PX);
+	});
+
+	it('ignores the partial column past a ledge and prefers the upper of two overlapping ledges', () => {
+		const partial = createSnowWorld(80, 40, () => 0);
+		syncSurfaces(partial, [{ key: 'ledge', x: 0, y: 16, width: 10 }]);
+		const inside = partial.flakes[0];
+		const outside = partial.flakes[1];
+		if (!inside || !outside) throw new Error('expected flakes');
+		arm(inside, { x: 9.5, y: 2, speed: 400, size: 2 });
+		arm(outside, { x: 10, y: 2, speed: 900, size: 2 });
+		stepSnow(partial, 1, still);
+		expect(partial.surfaces[0]?.columns.some((value) => value > 0)).toBe(true);
+		expect(partial.ground.columns[Math.floor(10 / COLUMN_PX)]).toBe(2);
+
+		const stacked = createSnowWorld(80, 48, () => 0);
+		syncSurfaces(stacked, [
+			{ key: 'low', x: 0, y: 30, width: 40 },
+			{ key: 'high', x: 0, y: 12, width: 40 }
+		]);
+		const flake = stacked.flakes[0];
+		if (!flake) throw new Error('expected a flake');
+		arm(flake, { x: 8, y: 0, speed: 800, size: 2 });
+		stepSnow(stacked, 1, still);
+		const high = stacked.surfaces.find((field) => field.key === 'high');
+		const low = stacked.surfaces.find((field) => field.key === 'low');
+		expect(high?.columns[Math.floor(8 / COLUMN_PX)]).toBe(2);
+		expect(low?.columns[Math.floor(8 / COLUMN_PX)]).toBe(0);
+		expect(stacked.ground.columns[Math.floor(8 / COLUMN_PX)]).toBe(0);
+
+		const offscreen = createSnowWorld(80, 40, () => 0);
+		expect(surfaceIntersectsViewport(offscreen, { x: 0, y: -8, width: 40 })).toBe(false);
+		syncSurfaces(offscreen, [{ key: 'above', x: 0, y: -8, width: 40 }]);
+		expect(offscreen.surfaces).toEqual([]);
+	});
+
+	it('measures surfaces again only after an invalidation', () => {
+		const cache = createSurfaceCache();
+		let calls = 0;
+		const measure = () => {
+			calls += 1;
+			return [{ key: 'ledge', x: 4, y: 8, width: 20 }];
+		};
+		expect(cache.read(measure)[0]).toMatchObject({ key: 'ledge', x: 4 });
+		expect(cache.read(measure)[0]?.x).toBe(4);
+		expect(calls).toBe(1);
+		cache.invalidate();
+		expect(cache.isDirty()).toBe(true);
+		expect(cache.read(measure)).toHaveLength(1);
+		expect(calls).toBe(2);
+	});
+
+	it('pauses falling snow, hides settled snow, and resumes the previous mode', () => {
+		applySnowAction('heavy');
+		pauseSnow();
+		expect(readSnowSession().mode).toBe('off');
+		expect(readSnowSession().clearGeneration).toBe(0);
+		resumeSnow();
+		expect(readSnowSession().mode).toBe('heavy');
+		const world = createSnowWorld(40, 20, () => 0);
+		world.ground.columns[0] = 8;
+		hideSnow();
+		expect(readSnowSession().mode).toBe('off');
+		expect(consumeSnowClear(world, 0, readSnowSession().clearGeneration)).toBe(1);
+		expect(world.ground.columns[0]).toBe(0);
+		resumeSnow();
+		expect(readSnowSession().mode).toBe('heavy');
+		expect(snowMotionLabel(true, false)).toBe('reduced');
+		expect(snowMotionLabel(false, true)).toBe('paused');
+		expect(snowMotionLabel(false, false)).toBe('running');
 	});
 });

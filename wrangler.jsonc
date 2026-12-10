@@ -74,6 +74,10 @@
 			{
 				"name": "LAMBDA_DAILY_BUDGET",
 				"class_name": "LambdaDailyBudget"
+			},
+			{
+				"name": "CARRIER_CYCLE_STORE",
+				"class_name": "CarrierCycleStore"
 			}
 		]
 	},
@@ -81,6 +85,10 @@
 		{
 			"tag": "v1-lambda-daily-budget",
 			"new_sqlite_classes": ["LambdaDailyBudget"]
+		},
+		{
+			"tag": "v2-carrier-cycle-store",
+			"new_sqlite_classes": ["CarrierCycleStore"]
 		}
 	]
 	/**

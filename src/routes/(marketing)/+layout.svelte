@@ -40,7 +40,9 @@
 
 <div class="site-shell" class:console-route={consoleRoute}>
 	<SignatureBackground />
-	<Snowfall />
+	{#if !privateDashboard}
+		<Snowfall />
+	{/if}
 	<a class="skip-link" href="#main">Skip to main content</a>
 	<Navbar />
 

@@ -9,6 +9,12 @@ import {
 	serializeCarrierCycleState,
 	type CarrierCycleState
 } from '$lib/carrier/state';
+import {
+	CARRIER_CYCLE_CONFLICT_MESSAGE,
+	CARRIER_CYCLE_CORRUPT_MESSAGE,
+	isCycleError,
+	type CycleMutation
+} from './authority';
 
 /** Private KV key. Not earnings history and not a public cache. */
 export const CARRIER_CYCLE_KV_KEY = 'carrier-cycle-private-v1';
@@ -18,6 +24,22 @@ export type CarrierCycleStore = {
 	put(key: string, value: string): Promise<void>;
 };
 
+export type CarrierCycleDurableClient = {
+	read(): Promise<
+		| { status: 'ok'; revision: number; payload: string }
+		| { status: 'missing' }
+		| { status: 'corrupt' }
+		| { status: 'unavailable' }
+	>;
+	commit(
+		baseRevision: number,
+		payload: string
+	): Promise<
+		| { ok: true; revision: number }
+		| { ok: false; reason: 'conflict' | 'corrupt' | 'invalid' | 'unavailable' }
+	>;
+};
+
 export type CarrierCycleRequest = {
 	source?: string;
 	store?: CarrierCycleStore;
@@ -25,6 +47,12 @@ export type CarrierCycleRequest = {
 	devMode?: boolean;
 	allowFixture?: boolean;
 	authorized?: boolean;
+	/**
+	 * `legacy` keeps the KV or local file writer. `durable-object` refuses to
+	 * write unless `durable` is set, so KV and the object are never both authors.
+	 */
+	authorityMode?: 'legacy' | 'durable-object';
+	durable?: CarrierCycleDurableClient;
 };
 
 /**
@@ -177,4 +205,69 @@ export async function saveCarrierCycleState(
 		}
 	}
 	return { ok: false, error: 'Carrier state storage is not configured.' };
+}
+
+/**
+ * One mutation boundary. Legacy mode is still read-modify-write on KV or the
+ * dev file. Durable-object mode retries a compare-and-swap so two overlapping
+ * updates both land. Corrupt reads fail closed in either mode.
+ */
+export async function mutateCarrierCycleState(
+	request: CarrierCycleRequest,
+	change: (state: CarrierCycleState) => CarrierCycleState | { error: string }
+): Promise<CycleMutation> {
+	if (request.authorized !== true) return { ok: false, error: 'Not authorized.', kind: 'storage' };
+	if (request.authorityMode === 'durable-object') return mutateDurable(request, change);
+	const loaded = await loadCarrierCycleStateForMutation(request);
+	if (!loaded.ok) return { ok: false, error: loaded.error, kind: 'storage' };
+	const next = change(loaded.state);
+	if (isCycleError(next)) return { ok: false, error: next.error, kind: 'validation' };
+	const saved = await saveCarrierCycleState(request, next);
+	if (!saved.ok) return { ok: false, error: saved.error, kind: 'storage' };
+	return { ok: true, state: next };
+}
+
+async function mutateDurable(
+	request: CarrierCycleRequest,
+	change: (state: CarrierCycleState) => CarrierCycleState | { error: string }
+): Promise<CycleMutation> {
+	const durable = request.durable;
+	if (!durable) {
+		return { ok: false, error: UNAVAILABLE_MESSAGE, kind: 'storage' };
+	}
+	for (let attempt = 0; attempt < 4; attempt++) {
+		let current: Awaited<ReturnType<CarrierCycleDurableClient['read']>>;
+		try {
+			current = await durable.read();
+		} catch {
+			return { ok: false, error: UNAVAILABLE_MESSAGE, kind: 'storage' };
+		}
+		if (current.status === 'corrupt' || current.status === 'unavailable') {
+			return {
+				ok: false,
+				error: current.status === 'corrupt' ? CORRUPT_MESSAGE : UNAVAILABLE_MESSAGE,
+				kind: 'storage'
+			};
+		}
+		const state =
+			current.status === 'ok' ? parseCarrierCycleState(current.payload) : emptyCarrierCycleState();
+		if (!state) return { ok: false, error: CORRUPT_MESSAGE, kind: 'storage' };
+		const next = change(state);
+		if (isCycleError(next)) return { ok: false, error: next.error, kind: 'validation' };
+		let saved: Awaited<ReturnType<CarrierCycleDurableClient['commit']>>;
+		try {
+			saved = await durable.commit(
+				current.status === 'ok' ? current.revision : 0,
+				serializeCarrierCycleState(next)
+			);
+		} catch {
+			return { ok: false, error: UNAVAILABLE_MESSAGE, kind: 'storage' };
+		}
+		if (saved.ok) return { ok: true, state: next };
+		if (saved.reason === 'conflict') continue;
+		if (saved.reason === 'corrupt')
+			return { ok: false, error: CARRIER_CYCLE_CORRUPT_MESSAGE, kind: 'storage' };
+		return { ok: false, error: CARRIER_CYCLE_CONFLICT_MESSAGE, kind: 'storage' };
+	}
+	return { ok: false, error: CARRIER_CYCLE_CONFLICT_MESSAGE, kind: 'storage' };
 }

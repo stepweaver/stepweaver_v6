@@ -28,7 +28,9 @@ const ISOLATED_SERVICE_KEYS = new Set([
 	'PAYROLL_ACCESS_KEY',
 	'PAYROLL_SESSION_SECRET',
 	'PAYROLL_HISTORY',
-	'PAYROLL_HISTORY_FILE'
+	'PAYROLL_HISTORY_FILE',
+	'CARRIER_CYCLE_AUTHORITY',
+	'CARRIER_CYCLE_STATE_FILE'
 ]);
 
 export function serviceIsolationEnabled(devMode = dev): boolean {
@@ -88,16 +90,28 @@ export function payrollRequestFromPlatform(platform: App.Platform | undefined) {
 	};
 }
 
-/** Private CarrierCycle schedule / hold-down state. Shares PAYROLL_HISTORY_KV. */
+/** Private CarrierCycle schedule / hold-down state. Shares PAYROLL_HISTORY_KV until the object is authoritative. */
 export function carrierCycleRequestFromPlatform(platform: App.Platform | undefined) {
 	const historyKv = platform?.env?.PAYROLL_HISTORY_KV;
+	const authority = readServerEnv(platform, 'CARRIER_CYCLE_AUTHORITY');
+	const namespace = platform?.env?.CARRIER_CYCLE_STORE;
+	const stub = namespace?.getByName('carrier-cycle-private');
 	return {
 		source: readServerEnv(platform, 'JOURNAL_SOURCE'),
 		stateFile: readServerEnv(platform, 'CARRIER_CYCLE_STATE_FILE'),
+		authorityMode:
+			authority === 'durable-object' ? ('durable-object' as const) : ('legacy' as const),
 		store: historyKv
 			? {
 					get: (key: string) => historyKv.get(key),
 					put: (key: string, value: string) => historyKv.put(key, value)
+				}
+			: undefined,
+		durable: stub
+			? {
+					read: () => Promise.resolve(stub.read()),
+					commit: (baseRevision: number, payload: string) =>
+						Promise.resolve(stub.commit(baseRevision, payload))
 				}
 			: undefined
 	};

@@ -24,6 +24,8 @@ const isolated = {
 	PAYROLL_SESSION_SECRET: 'e2e-payroll-session-secret-32bytes',
 	PAYROLL_HISTORY: '',
 	PAYROLL_HISTORY_FILE: '',
+	CARRIER_CYCLE_AUTHORITY: '',
+	CARRIER_CYCLE_STATE_FILE: '',
 	CONTACT_FROM_EMAIL: '',
 	CONTACT_TO_EMAIL: ''
 };
