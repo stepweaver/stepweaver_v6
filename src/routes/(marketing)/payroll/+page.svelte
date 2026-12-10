@@ -85,6 +85,17 @@
 	let seededDefaults = $state(false);
 	let expandedDay = $state('');
 
+	function toggleExpandedDay(date: string) {
+		expandedDay = expandedDay === date ? '' : date;
+	}
+
+	/** Present "Sat 12-05" as a weekday and a numeric date. The label source stays the same. */
+	function dayLabelParts(label: string): { weekday: string; date: string } {
+		const splitAt = label.indexOf(' ');
+		if (splitAt === -1) return { weekday: label, date: '' };
+		return { weekday: label.slice(0, splitAt), date: label.slice(splitAt + 1) };
+	}
+
 	/** A new Sunday entry starts with Amazon delivery checked. Any other day starts clear. */
 	function sundayDefault(date: string): boolean {
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
@@ -540,7 +551,7 @@
 					<table class="week-table">
 						<thead>
 							<tr>
-								<th scope="col">Day</th>
+								<th scope="col" class="day-col">Day</th>
 								<th scope="col">BT</th>
 								<th scope="col">ET</th>
 								<th scope="col">Hours</th>
@@ -551,16 +562,29 @@
 						<tbody>
 							{#each weekly?.days ?? [] as day (day.date)}
 								{@const classes = dayPayClasses(day.timeline)}
-								<tr class="day-summary">
-									<td>
+								{@const parts = dayLabelParts(day.label)}
+								<!-- The date button is the keyboard control. Row clicks cover the other cells; the button stops the event so a click cannot toggle twice. -->
+								<tr
+									class="day-summary"
+									class:is-open={expandedDay === day.date}
+									onclick={() => toggleExpandedDay(day.date)}
+								>
+									<td class="day-cell">
 										<button
 											type="button"
 											class="day-toggle"
 											aria-expanded={expandedDay === day.date}
 											aria-controls={`day-detail-${day.date}`}
-											onclick={() => (expandedDay = expandedDay === day.date ? '' : day.date)}
+											onclick={(event) => {
+												event.stopPropagation();
+												toggleExpandedDay(day.date);
+											}}
 										>
-											{day.label}
+											<span class="day-name"
+												><span class="day-weekday">{parts.weekday + ' '}</span><br
+													class="day-break"
+												/><span class="day-num">{parts.date}</span></span
+											>
 											{#if day.hasPrivateNote}
 												<span class="note-flag" title="Private note" aria-label="Private note"
 													>⚑</span
@@ -2536,6 +2560,54 @@
 		vertical-align: middle;
 	}
 
+	.day-name {
+		min-inline-size: max-content;
+	}
+
+	.day-num {
+		white-space: nowrap;
+		min-inline-size: 5ch;
+	}
+
+	@media (min-width: 40rem) {
+		.day-break {
+			display: none;
+		}
+	}
+
+	@media (max-width: 39.99rem) {
+		.week-table .day-col,
+		.week-table .day-cell {
+			width: max-content;
+			min-inline-size: 5ch;
+		}
+
+		.week-table .day-cell {
+			display: flex;
+			flex-direction: column;
+			align-items: flex-start;
+			justify-content: center;
+			gap: 0.12rem;
+			line-height: var(--line-height-tight);
+			padding-block: 0.22rem;
+		}
+
+		.week-table .day-summary td {
+			padding-block: 0.22rem;
+			vertical-align: middle;
+		}
+
+		.week-table .day-toggle {
+			line-height: var(--line-height-tight);
+		}
+
+		.week-table .day-pay-chips {
+			display: flex;
+			width: max-content;
+			margin: 0;
+		}
+	}
+
 	.day-pay-chip {
 		display: inline-block;
 		inline-size: 0.45rem;
@@ -2566,6 +2638,14 @@
 		font-size: var(--font-size-xs);
 	}
 
+	.day-summary {
+		cursor: pointer;
+	}
+
+	.day-summary td {
+		transition: background-color var(--duration) var(--ease);
+	}
+
 	.day-toggle {
 		margin: 0;
 		border: 0;
@@ -2582,10 +2662,42 @@
 		gap: 0.35rem;
 	}
 
-	.day-toggle:hover,
 	.day-toggle:focus-visible {
 		color: var(--neon);
-		outline: none;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.day-summary:hover td {
+			background: color-mix(in oklab, var(--neon) 8%, transparent);
+		}
+
+		.day-summary:hover .day-toggle {
+			color: var(--neon);
+		}
+	}
+
+	.day-summary:focus-within td {
+		background: color-mix(in oklab, var(--neon) 6%, transparent);
+	}
+
+	.day-summary.is-open td {
+		background: color-mix(in oklab, var(--neon) 12%, var(--panel));
+	}
+
+	.day-summary.is-open .day-cell {
+		box-shadow: inset 2px 0 0 var(--neon);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.day-summary:active td {
+			background: color-mix(in oklab, var(--neon) 16%, var(--panel));
+		}
+	}
+
+	@media (hover: none), (pointer: coarse) {
+		.day-summary:active td {
+			background: color-mix(in oklab, var(--neon) 18%, var(--panel));
+		}
 	}
 
 	.warn-chip {
@@ -2827,6 +2939,13 @@
 		.timecard-week-nav__btn {
 			padding-inline: 0.25rem;
 			font-size: 0.7rem;
+		}
+	}
+
+	@media (max-width: 22.5rem) {
+		.week-table th,
+		.week-table td {
+			padding-inline-end: 0.15rem;
 		}
 	}
 
