@@ -189,17 +189,35 @@ function propertyFilterUrl(url: string, propertyIds?: readonly string[]): string
 	return next.toString();
 }
 
+function propertyId(body: Record<string, unknown> | undefined, name: string): string | null {
+	const properties = body?.properties;
+	if (!properties || typeof properties !== 'object') return null;
+	const property = (properties as Record<string, { id?: unknown }>)[name];
+	if (!property || typeof property.id !== 'string' || property.id.length === 0) return null;
+	return property.id;
+}
+
 function allowlistedPropertyIds(
 	body: Record<string, unknown> | undefined,
 	names: readonly string[]
 ): string[] | null {
-	const properties = body?.properties;
-	if (!properties || typeof properties !== 'object') return null;
 	const ids: string[] = [];
 	for (const name of names) {
-		const property = (properties as Record<string, { id?: unknown }>)[name];
-		if (!property || typeof property.id !== 'string' || property.id.length === 0) return null;
-		ids.push(property.id);
+		const id = propertyId(body, name);
+		if (!id) return null;
+		ids.push(id);
+	}
+	return ids;
+}
+
+function presentPropertyIds(
+	body: Record<string, unknown> | undefined,
+	names: readonly string[]
+): string[] {
+	const ids: string[] = [];
+	for (const name of names) {
+		const id = propertyId(body, name);
+		if (id) ids.push(id);
 	}
 	return ids;
 }
@@ -264,6 +282,11 @@ export type NotionQuery = {
 	 * A missing name fails the query. There is no unfiltered fallback.
 	 */
 	propertyNames?: readonly string[];
+	/**
+	 * Included in the same property filter when the schema has them.
+	 * A missing optional name is skipped so older databases still load.
+	 */
+	optionalPropertyNames?: readonly string[];
 };
 
 export async function queryNotionDatabase(
@@ -315,7 +338,7 @@ export async function queryNotionDatabase(
 	if (options.propertyNames) {
 		const ids = allowlistedPropertyIds(schema, options.propertyNames);
 		if (!ids) throw new NotionIncompleteError('property allowlist');
-		propertyIds = ids;
+		propertyIds = [...ids, ...presentPropertyIds(schema, options.optionalPropertyNames ?? [])];
 	}
 
 	const filter = options.filterFor(statusType);

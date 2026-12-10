@@ -11,7 +11,7 @@ import {
 import { within } from '$lib/server/writing/cache';
 import { fixturePayrollRecords, FIXTURE_PAY_SCHEDULE, PAYROLL_FIXTURE_TODAY } from './fixture';
 import { parseOfficialPayroll, type OfficialPayroll } from './history';
-import { PAYROLL_PROPERTY_NAMES, parsePayrollPages } from './notion';
+import { CROSS_CRAFT_PROPERTY_NAMES, PAYROLL_PROPERTY_NAMES, parsePayrollPages } from './notion';
 import {
 	CARRIER_PAY_RULES,
 	parseRateTable,
@@ -181,7 +181,8 @@ export async function loadPayroll(request: PayrollRequest = {}): Promise<Payroll
 	try {
 		const journalQuery = queryNotionDatabase(fetcher, apiKey, databaseId, {
 			filterFor: () => ALL_ROWS,
-			propertyNames: PAYROLL_PROPERTY_NAMES
+			propertyNames: PAYROLL_PROPERTY_NAMES,
+			optionalPropertyNames: CROSS_CRAFT_PROPERTY_NAMES
 		});
 		const rateQuery = payRatesDatabaseId
 			? queryNotionDatabase(fetcher, apiKey, payRatesDatabaseId, {

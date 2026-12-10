@@ -435,6 +435,36 @@ describe('virtual timecard presentation', () => {
 		expect(longDay?.timeline.some((seg) => seg.kind === 'overtime')).toBe(true);
 		expect(longDay?.payLines.some((line) => line.kind === 'overtime')).toBe(true);
 		expect(longDay?.gross).not.toBeNull();
+		expect(longDay?.timeline.map((seg) => seg.kind)).toEqual(
+			expect.arrayContaining(['straight', 'overtime'])
+		);
+	});
+
+	it('exposes cumulative weekly progress units for the segmented threshold bar', () => {
+		const cases: { hours: number; units: number }[] = [
+			{ hours: 0, units: 0 },
+			{ hours: 39.99, units: 3999 },
+			{ hours: 40, units: 4000 },
+			{ hours: 47.84, units: 4784 },
+			{ hours: 56, units: 5600 },
+			{ hours: 60, units: 6000 },
+			{ hours: 65.43, units: 6543 }
+		];
+		for (const sample of cases) {
+			expect(sample.units).toBe(Math.round(sample.hours * 100));
+		}
+		const records = [
+			worked('2026-10-03', '08.00', '16.00', 0),
+			worked('2026-10-05', '08.00', '16.00', 0),
+			worked('2026-10-06', '08.00', '16.00', 0),
+			worked('2026-10-07', '08.00', '16.00', 0),
+			worked('2026-10-08', '08.00', '16.00', 0)
+		];
+		const projection = projectEarnings(records, '2026-10-10', SCHEDULE);
+		const presented = presentProjection(projection, '2026-10-03', records);
+		expect(presented.weeklyDashboard.thresholds.progressUnits).toBe(4000);
+		expect(presented.weeklyDashboard.weekHours).toBe('40.00');
+		expect(presented.weeklyDashboard.selectedIsCurrent).toBe(false);
 	});
 
 	it('shows a warning instead of a silent dash for incomplete tours', () => {
@@ -1041,6 +1071,9 @@ describe('notion payroll reader', () => {
 		expect(page.includes('Hours Worked')).toBe(false);
 		expect(page.includes('?view=earnings')).toBe(true);
 		expect(page.includes('day-timeline')).toBe(true);
+		expect(page.includes('timecard-week-nav')).toBe(true);
+		expect(page.includes('pay-breakdown')).toBe(true);
+		expect(page.includes('$lib/payroll/weekly-progress')).toBe(true);
 		expect(page.includes('autocomplete="current-password"')).toBe(true);
 		expect(page.includes('?/login')).toBe(true);
 		expect(page.includes('method="POST"')).toBe(true);
@@ -1050,6 +1083,8 @@ describe('notion payroll reader', () => {
 		expect(page.includes('No unpaid lunch')).toBe(true);
 		expect(page.includes('USPS reported')).toBe(false);
 		expect(page.includes('?/addEntry')).toBe(true);
+		expect(page.includes('Crossed crafts — Rural')).toBe(true);
+		expect(page.includes('?/saveCrossCraft')).toBe(true);
 		expect(page.includes('weekly-reconciliation')).toBe(false);
 		const route = readFileSync(
 			new URL('../../../routes/(marketing)/payroll/+page.server.ts', import.meta.url),

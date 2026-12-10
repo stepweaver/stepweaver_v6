@@ -1,3 +1,4 @@
+import { assignmentFromStored, type CrossCraftAssignment } from '$lib/payroll/cross-craft';
 import type { TimelineRecord } from './earnings';
 
 /**
@@ -20,6 +21,25 @@ export const PAYROLL_PROPERTY_NAMES = [
 	'Miles Walked',
 	'Weight Lbs',
 	'Publish Public'
+] as const;
+
+/**
+ * Optional Carrier's Log columns. A database that does not have them yet
+ * still loads. Missing values mean the tour is city-only.
+ * Full-shift rural hours are not stored here; they are derived from paid work.
+ */
+export const CROSS_CRAFT_PROPERTY_NAMES = [
+	'Cross Craft',
+	'Cross Craft Target',
+	'Cross Craft Scope',
+	'Cross Craft Rural Hours',
+	'Cross Craft Notes',
+	'Cross Craft Multiplier',
+	'Cross Craft Status',
+	'Cross Craft Awarded',
+	'Cross Craft Paid',
+	'Cross Craft Payment Date',
+	'Cross Craft Payment Period'
 ] as const;
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -61,6 +81,25 @@ function checkboxValue(property: unknown): boolean {
 	return body?.checkbox === true;
 }
 
+function crossCraftAssignment(
+	properties: Record<string, unknown>
+): CrossCraftAssignment | undefined {
+	if (!checkboxValue(properties['Cross Craft'])) return undefined;
+	const payment = dateValue(properties['Cross Craft Payment Date']);
+	return assignmentFromStored({
+		target: richValue(properties['Cross Craft Target']),
+		scope: richValue(properties['Cross Craft Scope']),
+		ruralHours: numberValue(properties['Cross Craft Rural Hours']),
+		notes: richValue(properties['Cross Craft Notes']),
+		multiplier: numberValue(properties['Cross Craft Multiplier']),
+		status: richValue(properties['Cross Craft Status']),
+		awarded: numberValue(properties['Cross Craft Awarded']),
+		paid: numberValue(properties['Cross Craft Paid']),
+		paymentDate: payment,
+		paymentPayPeriod: richValue(properties['Cross Craft Payment Period'])
+	});
+}
+
 export function parsePayrollPages(pages: readonly unknown[]): {
 	records: TimelineRecord[];
 	undated: number;
@@ -77,6 +116,7 @@ export function parsePayrollPages(pages: readonly unknown[]): {
 			continue;
 		}
 		const pageId = typeof body?.id === 'string' && body.id.trim() ? body.id.trim() : null;
+		const crossCraft = crossCraftAssignment(properties);
 		records.push({
 			kind: 'shift',
 			date,
@@ -89,7 +129,8 @@ export function parsePayrollPages(pages: readonly unknown[]): {
 			privateNote: richValue(properties['Private Note']),
 			miles: numberValue(properties['Miles Walked']),
 			weightLbs: numberValue(properties['Weight Lbs']),
-			publishPublic: checkboxValue(properties['Publish Public'])
+			publishPublic: checkboxValue(properties['Publish Public']),
+			...(crossCraft ? { crossCraft } : {})
 		});
 	}
 	return { records, undated };

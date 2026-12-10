@@ -76,7 +76,8 @@ describe('payroll access gateway', () => {
 		).toBe(false);
 		expect(await signedTokenValid(SECRET, session, now - 10, PAYROLL_SESSION_SECONDS)).toBe(false);
 		const [version, exp, nonce, signature] = session.split('.');
-		const edited = `${version}.${exp}.${nonce}.${signature?.slice(0, -1)}a`;
+		const replacement = signature?.endsWith('a') ? 'b' : 'a';
+		const edited = `${version}.${exp}.${nonce}.${signature?.slice(0, -1)}${replacement}`;
 		expect(await signedTokenValid(SECRET, edited, now + 1, PAYROLL_SESSION_SECONDS)).toBe(false);
 		expect(
 			await signedTokenValid(
