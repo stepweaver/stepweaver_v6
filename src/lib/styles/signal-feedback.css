@@ -1,0 +1,16 @@
+/* Signal Feedback: acknowledge a press before hydration or network work.
+ * Keep controls stationary and preserve focus outlines and native activation.
+ * Unlayered intentionally so local component hover styles cannot mask a press.
+ */
+:is(button, a.action-link, a.nav-link, a.mobile-link, a.site-logo, summary):not(
+	:disabled,
+	[aria-disabled='true'],
+	.backdrop,
+	[data-signal-feedback='off']
+):active {
+	background-color: color-mix(in oklch, var(--neon) 24%, var(--surface));
+	box-shadow:
+		inset 0 0 0 2px var(--neon),
+		0 0 8px color-mix(in oklch, var(--neon) 45%, transparent);
+	transition-duration: 0s;
+}
