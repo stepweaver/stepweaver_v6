@@ -2,6 +2,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import SignatureBackground from '$lib/components/effects/SignatureBackground.svelte';
+	import Snowfall from '$lib/components/effects/Snowfall.svelte';
 	import CommandPalette from '$lib/components/site/CommandPalette.svelte';
 	import LambdaChat from '$lib/components/site/LambdaChat.svelte';
 	import Footer from '$lib/components/site/Footer.svelte';
@@ -39,6 +40,7 @@
 
 <div class="site-shell" class:console-route={consoleRoute}>
 	<SignatureBackground />
+	<Snowfall />
 	<a class="skip-link" href="#main">Skip to main content</a>
 	<Navbar />
 

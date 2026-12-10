@@ -66,6 +66,7 @@ function report(location: string, forecast: boolean): WeatherReport {
 		tempC: 6,
 		humidity: 55,
 		windMph: 8,
+		windDeg: null,
 		timezoneOffsetSeconds: -18_000,
 		forecast: forecast ? [{ at: 1_700_000_000, condition: 'clouds', highF: 48, lowF: 36 }] : []
 	};

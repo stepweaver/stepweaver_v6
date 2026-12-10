@@ -19,15 +19,31 @@ import {
 	type RateEntry
 } from './parameters';
 import { PAY_RATE_PROPERTY_NAMES, parsePayRatePages } from './rates';
+import type { ReportCatalog } from '$lib/payroll/report';
 import { presentProjection, type PayrollView } from './present';
-import { projectEarnings } from './project';
+import { projectEarnings, type EarningsProjection } from './project';
+import { buildReportCatalog } from './report-catalog';
+import type { TimelineRecord } from './earnings';
 
 export type PayrollPage =
 	| { status: 'hidden' }
 	| { status: 'unconfigured' }
 	| { status: 'unavailable' }
-	| { status: 'empty'; view: PayrollView }
-	| { status: 'ok'; view: PayrollView };
+	| { status: 'empty'; view: PayrollView; reportCatalog: ReportCatalog }
+	| { status: 'ok'; view: PayrollView; reportCatalog: ReportCatalog };
+
+function pageWithCatalog(
+	status: 'ok' | 'empty',
+	projection: EarningsProjection,
+	records: readonly TimelineRecord[],
+	selectedWeekStart: string | undefined
+): PayrollPage {
+	return {
+		status,
+		view: presentProjection(projection, selectedWeekStart, records),
+		reportCatalog: buildReportCatalog(records, projection.settledWeeks)
+	};
+}
 
 export type PayrollRequest = {
 	source?: string;
@@ -140,15 +156,9 @@ export async function loadPayroll(request: PayrollRequest = {}): Promise<Payroll
 	if (source === 'unavailable') return { status: 'unavailable' };
 	if (source === 'fixture') {
 		if (!allowFixture) return { status: 'unavailable' };
-		const projection = projectEarnings(
-			fixturePayrollRecords(),
-			PAYROLL_FIXTURE_TODAY,
-			FIXTURE_PAY_SCHEDULE
-		);
-		return {
-			status: 'ok',
-			view: presentProjection(projection, request.selectedWeekStart, fixturePayrollRecords())
-		};
+		const records = fixturePayrollRecords();
+		const projection = projectEarnings(records, PAYROLL_FIXTURE_TODAY, FIXTURE_PAY_SCHEDULE);
+		return pageWithCatalog('ok', projection, records, request.selectedWeekStart);
 	}
 
 	const loaded = await loadHistory(request);
@@ -159,14 +169,12 @@ export async function loadPayroll(request: PayrollRequest = {}): Promise<Payroll
 	const today = request.today ?? localCalendarDay(new Date());
 	if (!apiKey || !databaseId) {
 		if (!loaded.history) return { status: 'unconfigured' };
-		return {
-			status: 'ok',
-			view: presentProjection(
-				projectEarnings([], today, historySchedule(loaded.history), loaded.history),
-				request.selectedWeekStart,
-				[]
-			)
-		};
+		return pageWithCatalog(
+			'ok',
+			projectEarnings([], today, historySchedule(loaded.history), loaded.history),
+			[],
+			request.selectedWeekStart
+		);
 	}
 
 	const controller = new AbortController();
@@ -199,34 +207,29 @@ export async function loadPayroll(request: PayrollRequest = {}): Promise<Payroll
 		const parsed = parsePayrollPages(pages);
 		const records = parsed.records;
 		if (records.length === 0 && parsed.undated === 0 && !loaded.history) {
-			return {
-				status: 'empty',
-				view: presentProjection(
-					projectEarnings([], today, schedule, null),
-					request.selectedWeekStart,
-					[]
-				)
-			};
+			return pageWithCatalog(
+				'empty',
+				projectEarnings([], today, schedule, null),
+				[],
+				request.selectedWeekStart
+			);
 		}
-		return {
-			status: records.length === 0 && parsed.undated === 0 ? 'empty' : 'ok',
-			view: presentProjection(
-				projectEarnings(records, today, schedule, loaded.history),
-				request.selectedWeekStart,
-				records
-			)
-		};
+		const projection = projectEarnings(records, today, schedule, loaded.history);
+		return pageWithCatalog(
+			records.length === 0 && parsed.undated === 0 ? 'empty' : 'ok',
+			projection,
+			records,
+			request.selectedWeekStart
+		);
 	} catch (error) {
 		logFailure(error);
 		if (!loaded.history) return { status: 'unavailable' };
-		return {
-			status: 'ok',
-			view: presentProjection(
-				projectEarnings([], today, historySchedule(loaded.history), loaded.history),
-				request.selectedWeekStart,
-				[]
-			)
-		};
+		return pageWithCatalog(
+			'ok',
+			projectEarnings([], today, historySchedule(loaded.history), loaded.history),
+			[],
+			request.selectedWeekStart
+		);
 	} finally {
 		controller.abort();
 	}

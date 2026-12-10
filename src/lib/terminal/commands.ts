@@ -1,3 +1,5 @@
+import { readSnowSession } from '$lib/effects/snow/session';
+import { interpretSnowCommand, snowReport } from '$lib/effects/snow/weather';
 import { identity } from '$lib/data/identity';
 import { resumeData } from '$lib/data/resume-data';
 import {
@@ -96,6 +98,12 @@ const MODULES: readonly CommandModule[] = [
 		tag: 'MOD-07',
 		body: 'Blackjack, and a text adventure with save, restore, and restart.',
 		command: 'blackjack'
+	},
+	{
+		title: 'Snow',
+		tag: 'MOD-08',
+		body: 'Pixel snow on the glass. Light, heavy, off, clear, or automatic from the last weather reading.',
+		command: 'snow'
 	}
 ];
 
@@ -198,6 +206,19 @@ function weatherLines(args: string[]): CommandResult {
 	};
 }
 
+function snowLines(args: string[]): CommandResult {
+	const action = interpretSnowCommand(args);
+	if (!action) {
+		return { lines: [line('Usage: snow [light|heavy|off|clear|auto]', 'warning')] };
+	}
+	return {
+		lines: snowReport(action, readSnowSession().weather).map((entry) =>
+			line(entry.content, entry.tone)
+		),
+		effect: { type: 'snow', action }
+	};
+}
+
 function chatLines(args: string[]): CommandResult {
 	const message = args.join(' ').trim();
 	if (!message) return { lines: [line('Usage: chat <message>', 'warning')] };
@@ -283,6 +304,12 @@ const COMMANDS: readonly CommandSpec[] = [
 		usage: 'weather [city]',
 		summary: 'Look up a forecast',
 		run: (args) => weatherLines(args)
+	},
+	{
+		name: 'snow',
+		usage: 'snow [light|heavy|off|clear|auto]',
+		summary: 'Settle pixel snow on the glass',
+		run: (args) => snowLines(args)
 	},
 	{
 		name: 'contact',

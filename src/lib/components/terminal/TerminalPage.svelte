@@ -82,8 +82,8 @@
 				<p class="panel-label">SYS.BRIEF</p>
 				<p class="brief-title">Interactive terminal.</p>
 				<p class="brief-copy">
-					Résumé, published writing, navigation, dice, weather, contact, λlambda, blackjack, and the
-					adventure. The same pages the rest of the site uses.
+					Résumé, published writing, navigation, dice, weather, snow, contact, λlambda, blackjack,
+					and the adventure. The same pages the rest of the site uses.
 				</p>
 				<p class="brief-hint">Type <span>help</span> to get started.</p>
 			</section>
@@ -119,7 +119,7 @@
 		</aside>
 
 		<section class="screen" aria-label="Terminal window">
-			<div class="window-bar">
+			<div class="window-bar" data-snow-surface="terminal-window">
 				<div class="window-dots" aria-hidden="true">
 					<span></span>
 					<span></span>

@@ -40,6 +40,8 @@ describe('commands that read the writing catalog', () => {
 			'cd codex',
 			'roll 1d6',
 			'weather South Bend',
+			'snow',
+			'snow auto',
 			'contact',
 			'chat hello',
 			'blackjack',

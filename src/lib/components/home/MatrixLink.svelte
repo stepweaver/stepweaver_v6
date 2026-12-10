@@ -79,7 +79,12 @@
 	});
 </script>
 
-<div class="matrix-link" data-phase={frame.phase} aria-hidden="true">
+<div
+	class="matrix-link"
+	data-phase={frame.phase}
+	data-snow-surface="matrix-link"
+	aria-hidden="true"
+>
 	<span class="corner tl"></span>
 	<span class="corner tr"></span>
 	<span class="corner bl"></span>

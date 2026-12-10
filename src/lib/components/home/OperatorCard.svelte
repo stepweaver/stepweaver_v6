@@ -38,7 +38,7 @@
 	});
 </script>
 
-<section class="operator-card" aria-label="Operator profile">
+<section class="operator-card" data-snow-surface="operator-card" aria-label="Operator profile">
 	<span class="corner tl"></span>
 	<span class="corner tr"></span>
 	<span class="corner bl"></span>

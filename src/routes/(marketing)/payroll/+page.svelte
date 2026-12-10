@@ -7,9 +7,12 @@
 		parsePostalDuration,
 		validateCrossCraftEntry
 	} from '$lib/payroll/cross-craft';
+	import ShiftDocumentation from '$lib/components/payroll/ShiftDocumentation.svelte';
+	import ShiftReportSheet from '$lib/components/payroll/ShiftReportSheet.svelte';
 	import {
 		buildWeeklyProgress,
 		dayPayClasses,
+		formatHourUnits,
 		payClassMetrics,
 		secondaryPayTotals
 	} from '$lib/payroll/weekly-progress';
@@ -84,10 +87,39 @@
 	let publishPublic = $state(false);
 	let seededDefaults = $state(false);
 	let expandedDay = $state('');
+	let reportOpen = $state(false);
+	let reportKind = $state<'shift' | 'week' | 'period'>('week');
+	let reportDate = $state('');
+	let focusedDay = $state('');
+	const reportCatalog = $derived(
+		payroll && (payroll.status === 'ok' || payroll.status === 'empty')
+			? payroll.reportCatalog
+			: null
+	);
 
 	function toggleExpandedDay(date: string) {
 		expandedDay = expandedDay === date ? '' : date;
 	}
+
+	function openReport(kind: 'shift' | 'week' | 'period', date = '') {
+		reportKind = kind;
+		reportDate =
+			date || weekly?.days.find((day) => day.workedHours)?.date || weekly?.serviceWeekStart || '';
+		reportOpen = true;
+	}
+
+	function recordedNet(date: string): string | null {
+		const day = reportCatalog?.days.find((item) => item.date === date);
+		if (!day || day.netUnits === null || day.hoursSource === 'non-working') return null;
+		return formatHourUnits(day.netUnits);
+	}
+
+	$effect(() => {
+		const day = data.focusDay;
+		if (!day || day === focusedDay) return;
+		focusedDay = day;
+		if (weekly?.days.some((item) => item.date === day)) expandedDay = day;
+	});
 
 	/** Present "Sat 12-05" as a weekday and a numeric date. The label source stays the same. */
 	function dayLabelParts(label: string): { weekday: string; date: string } {
@@ -200,7 +232,7 @@
 	});
 </script>
 
-<div class="payroll">
+<div class="payroll" class:report-open={reportOpen}>
 	{#if payroll}
 		<header class="intro">
 			<form method="POST" action="?/logout" class="logout">
@@ -358,6 +390,10 @@
 										'—'}
 								</p>
 							{/if}
+							<div class="report-actions no-print">
+								<button type="button" onclick={() => openReport('week')}>Share week</button>
+								<button type="button" onclick={() => openReport('period')}>Share period</button>
+							</div>
 						</div>
 					</div>
 					<nav class="timecard-week-nav no-print" aria-label="Service week navigation">
@@ -617,6 +653,11 @@
 									<tr class="day-detail-row" id={`day-detail-${day.date}`}>
 										<td colspan="6">
 											<div class="day-detail">
+												<div class="report-actions no-print">
+													<button type="button" onclick={() => openReport('shift', day.date)}>
+														Share shift
+													</button>
+												</div>
 												{#if day.warning && day.warningDetail}
 													<p class="day-warn" role="status">
 														<span class="warn-chip">!</span>
@@ -1041,6 +1082,16 @@
 														{/if}
 													</section>
 												{/if}
+												<ShiftDocumentation
+													date={day.date}
+													weekStart={weekly?.serviceWeekStart ?? ''}
+													csrf={data.csrf ?? ''}
+													canWrite={data.canWriteCycle}
+													entries={workspace?.activityLog ?? []}
+													discrepancies={workspace?.discrepancies ?? []}
+													suggestedPersonal={recordedNet(day.date)}
+													error={form?.reportError ?? ''}
+												/>
 											</div>
 										</td>
 									</tr>
@@ -1776,6 +1827,24 @@
 					</section>
 				</section>
 			{/if}
+			{#if reportOpen && reportCatalog && weekly && data.reportPeriod}
+				<div class="shift-report-host">
+					<ShiftReportSheet
+						catalog={reportCatalog}
+						profile={workspace?.reportProfile ?? { displayName: '', position: '', station: '' }}
+						activity={workspace?.activityLog ?? []}
+						discrepancies={workspace?.discrepancies ?? []}
+						csrf={data.csrf ?? ''}
+						canWrite={data.canWriteCycle}
+						weekStart={weekly.serviceWeekStart}
+						weekEnd={weekly.serviceWeekEnd}
+						period={data.reportPeriod}
+						initialScope={reportKind}
+						anchorDate={reportDate || weekly.serviceWeekStart}
+						onclose={() => (reportOpen = false)}
+					/>
+				</div>
+			{/if}
 		{/if}
 	{:else}
 		<header class="intro">
@@ -2244,6 +2313,17 @@
 	.timecard-heading {
 		min-inline-size: 0;
 		flex: 1 1 12rem;
+	}
+
+	.report-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
+	}
+
+	.report-actions button {
+		margin-top: 0;
 	}
 
 	.week-nav {
@@ -3167,6 +3247,16 @@
 		.logout,
 		button {
 			display: none !important;
+		}
+		.payroll.report-open .intro,
+		.payroll.report-open .panel,
+		.payroll.report-open .print-only,
+		.payroll.report-open .notice,
+		.payroll.report-open .form-status-ok {
+			display: none !important;
+		}
+		.shift-report-host {
+			display: block !important;
 		}
 		.print-only {
 			display: block;

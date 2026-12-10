@@ -1,3 +1,5 @@
+import type { SnowAction } from '$lib/effects/snow/types';
+
 export type LineVariant =
 	'default' | 'prompt' | 'lambda' | 'success' | 'error' | 'warning' | 'dimmed';
 
@@ -24,6 +26,7 @@ export type ShellEffect =
 	| { type: 'geo-weather'; forecast: boolean }
 	| { type: 'weather-at'; lat: number; lon: number; forecast: boolean; note?: string }
 	| { type: 'contact-send'; draft: ContactDraft }
-	| { type: 'chat'; message: string };
+	| { type: 'chat'; message: string }
+	| { type: 'snow'; action: SnowAction };
 
 export type ShellMode = 'shell' | 'codex' | 'contact' | 'weather' | 'blackjack' | 'adventure';

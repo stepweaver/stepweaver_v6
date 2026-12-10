@@ -18,7 +18,18 @@ import {
 	loadCarrierCycleStateForMutation,
 	saveCarrierCycleState
 } from '$lib/server/carrier/storage';
+import {
+	applyActivityEntry,
+	applyActivityRemoval,
+	applyDiscrepancy,
+	applyDiscrepancyRemoval,
+	applyReportProfile
+} from '$lib/carrier/report-log';
+import type { CarrierCycleState } from '$lib/carrier/state';
+import { deriveAssignmentStatus } from '$lib/carrier/holddown';
 import { presentCarrierWorkspace, type WorkspaceTab } from '$lib/carrier/workspace';
+import { attachRouteLabels } from '$lib/payroll/report';
+import { uspsPayPeriod } from '$lib/server/payroll/clock';
 import {
 	csrfAccepted,
 	issueSignedToken,
@@ -33,7 +44,7 @@ import {
 	resolvePayrollGate,
 	signedTokenValid
 } from '$lib/server/payroll/access';
-import { localCalendarDay } from '$lib/journal/mileage';
+import { addCalendarDays, localCalendarDay } from '$lib/journal/mileage';
 import { amazonDeliveryForNewEntry } from '$lib/server/payroll/amazon';
 import { appendTourEntry, updateTourCrossCraft } from '$lib/server/payroll/entry-write';
 import { updateFieldJournalEntry } from '$lib/server/payroll/journal-write';
@@ -65,6 +76,7 @@ type GateForm = {
 	journalError: string;
 	cycleError: string;
 	crossCraftError: string;
+	reportError: string;
 };
 
 function workspaceTab(value: string | null): WorkspaceTab {
@@ -189,7 +201,8 @@ function rejected(status: number, patch: Partial<GateForm>) {
 		noteError: patch.noteError ?? '',
 		journalError: patch.journalError ?? '',
 		cycleError: patch.cycleError ?? '',
-		crossCraftError: patch.crossCraftError ?? ''
+		crossCraftError: patch.crossCraftError ?? '',
+		reportError: patch.reportError ?? ''
 	});
 }
 
@@ -231,7 +244,9 @@ export const load: PageServerLoad = async (event) => {
 						? 'Field Journal fields are on file. Clock rings and private notes were not changed.'
 						: noticeKind === 'cross-craft-saved'
 							? 'The cross-craft record is on file. Clock rings were not changed.'
-							: null;
+							: noticeKind === 'documentation-saved'
+								? 'The shift note is on file. Clock rings and pay were not changed.'
+								: null;
 	if (notice) event.cookies.delete(PAYROLL_NOTICE_COOKIE, { path: PAYROLL_COOKIE_PATH });
 	if (gate !== 'open') {
 		return {
@@ -243,7 +258,9 @@ export const load: PageServerLoad = async (event) => {
 			canWriteEntries: false,
 			canWriteCycle: false,
 			entryDefaults: null,
-			notice: null
+			notice: null,
+			focusDay: null,
+			reportPeriod: null
 		};
 	}
 	const request = payrollRequestFromPlatform(event.platform);
@@ -280,18 +297,90 @@ export const load: PageServerLoad = async (event) => {
 		selectedDate,
 		timecardDays
 	});
+	const focusDay = selectedDate ?? null;
+	const reportPayroll =
+		payroll.status === 'ok' || payroll.status === 'empty'
+			? {
+					...payroll,
+					reportCatalog: attachRouteLabels(
+						payroll.reportCatalog,
+						payroll.reportCatalog.days.map((day) => ({
+							date: day.date,
+							label: deriveAssignmentStatus(day.date, cycleState.holdDowns).active?.label ?? null
+						}))
+					)
+				}
+			: payroll;
+	const weekStart =
+		reportPayroll.status === 'ok' || reportPayroll.status === 'empty'
+			? reportPayroll.view.weeklyDashboard.serviceWeekStart
+			: null;
+	const reportPeriod = weekStart ? payPeriodRange(weekStart) : null;
 	return {
 		gate,
 		csrf,
-		payroll,
+		payroll: reportPayroll,
 		workspace,
 		canWriteRates: Boolean(request.apiKey && request.payRatesDatabaseId),
 		canWriteEntries: Boolean(request.apiKey && request.databaseId),
 		canWriteCycle: Boolean(cycleRequest.store || (dev && cycleRequest.stateFile)),
 		entryDefaults: { date: today, amazon: amazonDeliveryForNewEntry(today, undefined) },
-		notice
+		notice,
+		focusDay,
+		reportPeriod
 	};
 };
+
+function payPeriodRange(weekStart: string): { start: string; end: string; label: string } {
+	const period = uspsPayPeriod(weekStart);
+	const start = period.week === 1 ? weekStart : addCalendarDays(weekStart, -7);
+	return {
+		start,
+		end: addCalendarDays(start, 13),
+		label: `Pay period ${period.payPeriod} / ${period.year}`
+	};
+}
+
+function formFlag(form: FormData, name: string): boolean {
+	return form.getAll(name).some((value) => value === 'yes');
+}
+
+async function saveDocumentation(
+	event: RequestEvent,
+	apply: (state: CarrierCycleState, form: FormData) => CarrierCycleState | { error: string }
+) {
+	const { gate, sessionSecret } = await requireOpenGate(event);
+	if (gate !== 'open') returnTo(event);
+	const form = await event.request.formData();
+	const csrfOk = await csrfAccepted(
+		sessionSecret,
+		event.cookies.get(PAYROLL_CSRF_COOKIE),
+		textField(form, 'csrf', 512) || undefined,
+		nowSeconds()
+	);
+	if (!csrfOk) return rejected(403, { reportError: 'The form expired. Reload and try again.' });
+	const cycleRequest = carrierCycleRequestFromPlatform(event.platform);
+	const loaded = await loadCarrierCycleStateForMutation({
+		...cycleRequest,
+		devMode: dev,
+		authorized: true
+	});
+	if (!loaded.ok) return rejected(503, { reportError: loaded.error });
+	const next = apply(loaded.state, form);
+	if ('error' in next) return rejected(400, { reportError: next.error });
+	const saved = await saveCarrierCycleState(
+		{ ...cycleRequest, devMode: dev, authorized: true },
+		next
+	);
+	if (!saved.ok) return rejected(503, { reportError: saved.error });
+	event.cookies.set(PAYROLL_NOTICE_COOKIE, 'documentation-saved', cookieOptions(60));
+	const week = textField(form, 'week', 10)?.trim() ?? '';
+	const day = textField(form, 'shiftDate', 10)?.trim() ?? textField(form, 'date', 10)?.trim() ?? '';
+	const weekQuery = /^\d{4}-\d{2}-\d{2}$/.test(week) ? `week=${week}` : '';
+	const dayQuery = /^\d{4}-\d{2}-\d{2}$/.test(day) ? `day=${day}` : '';
+	const query = [weekQuery, dayQuery].filter(Boolean).join('&');
+	returnTo(event, query ? `/payroll?view=timecard&${query}` : '/payroll?view=timecard');
+}
 
 export const actions: Actions = {
 	login: async (event) => {
@@ -799,5 +888,48 @@ export const actions: Actions = {
 				? `/payroll?view=timecard&week=${week}`
 				: '/payroll?view=timecard'
 		);
-	}
+	},
+	saveReportProfile: async (event) =>
+		saveDocumentation(event, (state, form) =>
+			applyReportProfile(state, {
+				displayName: textField(form, 'displayName', 80) ?? '',
+				position: textField(form, 'position', 80) ?? '',
+				station: textField(form, 'station', 80) ?? ''
+			})
+		),
+	saveActivity: async (event) =>
+		saveDocumentation(event, (state, form) =>
+			applyActivityEntry(state, {
+				id: textField(form, 'id', 40) ?? '',
+				shiftDate: textField(form, 'shiftDate', 10) ?? '',
+				category: textField(form, 'category', 32) ?? '',
+				body: textField(form, 'body', 500) ?? '',
+				eventTime: textField(form, 'eventTime', 5) ?? '',
+				includeInReport: formFlag(form, 'includeInReport'),
+				supervisorName: textField(form, 'supervisorName', 80) ?? ''
+			})
+		),
+	deleteActivity: async (event) =>
+		saveDocumentation(event, (state, form) =>
+			applyActivityRemoval(state, textField(form, 'id', 40) ?? '')
+		),
+	saveDiscrepancy: async (event) =>
+		saveDocumentation(event, (state, form) =>
+			applyDiscrepancy(state, {
+				id: textField(form, 'id', 40) ?? '',
+				shiftDate: textField(form, 'shiftDate', 10) ?? '',
+				personalHours: textField(form, 'personalHours', 8) ?? '',
+				officialHours: textField(form, 'officialHours', 8) ?? '',
+				observedOn: textField(form, 'observedOn', 10) ?? '',
+				description: textField(form, 'description', 500) ?? '',
+				requestedCorrection: textField(form, 'requestedCorrection', 500) ?? '',
+				status: textField(form, 'status', 32) ?? '',
+				includeInReport: formFlag(form, 'includeInReport'),
+				supervisorName: textField(form, 'supervisorName', 80) ?? ''
+			})
+		),
+	deleteDiscrepancy: async (event) =>
+		saveDocumentation(event, (state, form) =>
+			applyDiscrepancyRemoval(state, textField(form, 'id', 40) ?? '')
+		)
 };

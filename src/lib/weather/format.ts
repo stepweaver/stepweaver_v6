@@ -12,6 +12,8 @@ export type WeatherReport = {
 	tempC: number;
 	humidity: number | null;
 	windMph: number | null;
+	/** Degrees the wind comes from. Null when the reading omitted a direction. */
+	windDeg: number | null;
 	timezoneOffsetSeconds: number | null;
 	forecast: ForecastSample[];
 	/** Set when a requested forecast could not be read. An omitted forecast stays unset. */

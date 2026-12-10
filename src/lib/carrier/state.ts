@@ -1,6 +1,15 @@
 /**
  * Serializable CarrierCycle private state. Pure JSON — no Notion schema writes.
  */
+import {
+	activityEntryFromUnknown,
+	discrepancyFromUnknown,
+	emptyReportProfile,
+	reportProfileFromUnknown,
+	type ActivityEntry,
+	type ReportProfile,
+	type TimekeepingDiscrepancy
+} from '$lib/payroll/documentation';
 import type { HoldDownRequest, HoldDownTerminology } from './holddown';
 import { defaultVariableSchedule, type DayAttendance, type ScheduleConfig } from './schedule';
 
@@ -11,6 +20,10 @@ export type CarrierCycleState = {
 	attendance: DayAttendance[];
 	holdDowns: HoldDownRequest[];
 	verifiedPaydays: string[];
+	/** Optional timestamped notes. Freeform tour notes stay on the Carrier's Log. */
+	activityLog: ActivityEntry[];
+	discrepancies: TimekeepingDiscrepancy[];
+	reportProfile: ReportProfile;
 };
 
 export function emptyCarrierCycleState(): CarrierCycleState {
@@ -20,7 +33,10 @@ export function emptyCarrierCycleState(): CarrierCycleState {
 		schedule: defaultVariableSchedule(),
 		attendance: [],
 		holdDowns: [],
-		verifiedPaydays: []
+		verifiedPaydays: [],
+		activityLog: [],
+		discrepancies: [],
+		reportProfile: emptyReportProfile()
 	};
 }
 
@@ -39,13 +55,24 @@ export function parseCarrierCycleState(raw: string): CarrierCycleState | null {
 		const verifiedPaydays = Array.isArray(record.verifiedPaydays)
 			? record.verifiedPaydays.filter((day): day is string => typeof day === 'string')
 			: [];
+		const activityLog = parseList(record.activityLog, activityEntryFromUnknown);
+		const discrepancies = parseList(record.discrepancies, discrepancyFromUnknown);
+		if (!activityLog || !discrepancies) return null;
+		const reportProfile =
+			record.reportProfile === undefined
+				? emptyReportProfile()
+				: reportProfileFromUnknown(record.reportProfile);
+		if (!reportProfile) return null;
 		return {
 			version: 1,
 			terminology,
 			schedule: record.schedule as ScheduleConfig,
 			attendance: record.attendance as DayAttendance[],
 			holdDowns: record.holdDowns as HoldDownRequest[],
-			verifiedPaydays
+			verifiedPaydays,
+			activityLog,
+			discrepancies,
+			reportProfile
 		};
 	} catch {
 		return null;
@@ -103,6 +130,21 @@ export function fixtureCarrierCycleState(): CarrierCycleState {
 				notes: null
 			}
 		],
-		verifiedPaydays: ['2026-12-05']
+		verifiedPaydays: ['2026-12-05'],
+		activityLog: [],
+		discrepancies: [],
+		reportProfile: emptyReportProfile()
 	};
+}
+
+function parseList<T>(value: unknown, parse: (item: unknown) => T | null): T[] | null {
+	if (value === undefined) return [];
+	if (!Array.isArray(value)) return null;
+	const items: T[] = [];
+	for (const item of value) {
+		const parsed = parse(item);
+		if (!parsed) return null;
+		items.push(parsed);
+	}
+	return items;
 }

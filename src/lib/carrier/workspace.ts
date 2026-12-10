@@ -1,6 +1,11 @@
 /**
  * View-model helpers for the CarrierCycle workspace. Framework-free.
  */
+import type {
+	ActivityEntry,
+	ReportProfile,
+	TimekeepingDiscrepancy
+} from '$lib/payroll/documentation';
 import { formatUnits } from '$lib/server/payroll/present';
 import {
 	deriveAssignmentStatus,
@@ -51,6 +56,9 @@ export type CarrierWorkspaceView = {
 	terminology: CarrierCycleState['terminology'];
 	scheduleMode: ScheduleConfig['mode'];
 	assignmentForWeek: { date: string; status: AssignmentDayStatus; label: string }[];
+	reportProfile: ReportProfile;
+	activityLog: ActivityEntry[];
+	discrepancies: TimekeepingDiscrepancy[];
 };
 
 function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
@@ -148,7 +156,10 @@ export function presentCarrierWorkspace(options: {
 		holdDowns: options.state.holdDowns,
 		terminology: options.state.terminology,
 		scheduleMode: options.state.schedule.mode,
-		assignmentForWeek
+		assignmentForWeek,
+		reportProfile: options.state.reportProfile,
+		activityLog: options.state.activityLog,
+		discrepancies: options.state.discrepancies
 	};
 }
 

@@ -1,5 +1,7 @@
 import { deserialize } from '$app/forms';
 import type { ActionResult } from '@sveltejs/kit';
+import { applySnowAction, rememberSnowWeather } from '$lib/effects/snow/session';
+import { snowWeatherFromReport } from '$lib/effects/snow/weather';
 import { formatWeatherLines, type WeatherReport } from '$lib/weather/format';
 import type { ContactDraft, ShellEffect, TerminalLine, WeatherOption } from './types';
 
@@ -19,6 +21,10 @@ export async function performEffect(
 	geo: GeoReader = readGeoPosition,
 	turnstileToken = ''
 ): Promise<EffectOutcome> {
+	if (effect.type === 'snow') {
+		applySnowAction(effect.action);
+		return { lines: [] };
+	}
 	if (effect.type === 'geo-weather')
 		return geoWeather(effect.forecast, fetchImpl, geo ?? readGeoPosition);
 	if (effect.type === 'weather') return cityWeather(effect.query, effect.forecast, fetchImpl);
@@ -138,6 +144,7 @@ async function readWeather(
 				weather: null
 			};
 		}
+		rememberSnowWeather(snowWeatherFromReport(data));
 		return {
 			lines: formatWeatherLines(data).map((entry) => ({
 				content: entry.text,

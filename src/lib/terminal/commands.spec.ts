@@ -38,6 +38,7 @@ describe('terminal commands', () => {
 			'codex',
 			'roll',
 			'weather',
+			'snow',
 			'contact',
 			'chat',
 			'blackjack',
@@ -184,7 +185,8 @@ describe('terminal commands', () => {
 			'weather',
 			'contact',
 			'chat',
-			'blackjack'
+			'blackjack',
+			'snow'
 		]);
 	});
 });

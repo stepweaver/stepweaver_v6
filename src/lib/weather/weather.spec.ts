@@ -15,6 +15,7 @@ describe('weather', () => {
 			tempC: 22,
 			humidity: 40,
 			windMph: 8,
+			windDeg: null,
 			timezoneOffsetSeconds: -18_000,
 			forecast: [{ at: 1_700_000_000, condition: 'clouds', highF: 74, lowF: 60 }]
 		}).map((line) => line.text);
@@ -32,6 +33,7 @@ describe('weather', () => {
 			tempC: 22,
 			humidity: 40,
 			windMph: 8,
+			windDeg: null,
 			timezoneOffsetSeconds: -18_000,
 			forecast: [
 				{ at: 1_699_978_400, condition: 'morning fog', highF: 61, lowF: 55 },
@@ -189,6 +191,7 @@ describe('weather', () => {
 		expect(result.report.tempC).toBe(-18);
 		expect(result.report.humidity).toBe(0);
 		expect(result.report.windMph).toBe(0);
+		expect(result.report.windDeg).toBeNull();
 		expect(result.report.timezoneOffsetSeconds).toBe(0);
 		expect(result.report.forecast).toEqual([
 			{ at: 1_700_000_000, condition: 'clear', highF: 0, lowF: 0 },
@@ -244,6 +247,7 @@ describe('weather', () => {
 		expect(partial.report.tempF).toBe(-40);
 		expect(partial.report.humidity).toBeNull();
 		expect(partial.report.windMph).toBeNull();
+		expect(partial.report.windDeg).toBeNull();
 		expect(partial.report.timezoneOffsetSeconds).toBeNull();
 		expect(partial.report.forecast).toEqual([]);
 		expect(partial.report.forecastUnavailable).toBe(true);
@@ -267,6 +271,7 @@ describe('forecast days', () => {
 			tempC: -12,
 			humidity: 0,
 			windMph: 0,
+			windDeg: null,
 			timezoneOffsetSeconds: offsetSeconds,
 			forecast
 		})
@@ -340,6 +345,7 @@ describe('forecast days', () => {
 			tempC: -12,
 			humidity: null,
 			windMph: null,
+			windDeg: null,
 			timezoneOffsetSeconds: null,
 			forecast: [{ at: 1_700_000_000, condition: 'clouds', highF: 12, lowF: 0 }]
 		})

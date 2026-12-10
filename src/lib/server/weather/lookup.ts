@@ -156,7 +156,7 @@ async function reportAt(
 		sys?: { country?: string };
 		weather?: { description?: string }[];
 		main?: { temp?: number; humidity?: number };
-		wind?: { speed?: number };
+		wind?: { speed?: number; deg?: number };
 	};
 	const rawTemp = finiteNumber(current.main?.temp);
 	if (rawTemp === null) throw new Error('Current temperature is missing');
@@ -172,6 +172,7 @@ async function reportAt(
 		tempC: Math.round(((tempF - 32) * 5) / 9),
 		humidity: roundedMeasurement(current.main?.humidity, 0, 100),
 		windMph: roundedMeasurement(current.wind?.speed, 0),
+		windDeg: roundedMeasurement(current.wind?.deg, 0, 360),
 		// One offset for the whole report. Forecast rows do not change it for daylight saving.
 		timezoneOffsetSeconds: finiteNumber(current.timezone),
 		forecast: samples ?? [],
