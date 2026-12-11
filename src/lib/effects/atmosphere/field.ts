@@ -1,3 +1,4 @@
+import { STILL_ENV, type EnvForces } from '$lib/effects/input/state';
 import { MOBILE_VIEWPORT_PX, wrapX, type Rng } from '$lib/effects/snow/simulation';
 
 /**
@@ -18,7 +19,16 @@ export const BOLT_GAP_SPAN_MS = 8000;
 
 export type HeatColumn = { x: number; y: number; speed: number; phase: number };
 export type HazeMote = { x: number; y: number; w: number; h: number; speed: number };
-export type FogWisp = { x: number; y: number; w: number; h: number; speed: number; alpha: number };
+export type FogWisp = {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	speed: number;
+	alpha: number;
+	disturbX: number;
+	disturbY: number;
+};
 
 export type HeatField = { columns: HeatColumn[]; motes: HazeMote[] };
 export type FogField = { wisps: FogWisp[] };
@@ -62,7 +72,9 @@ export function createFogField(width: number, height: number, rng: Rng = Math.ra
 			w: 24 + Math.floor(unit(rng) * 8) * 8,
 			h: 8 + Math.floor(unit(rng) * 3) * 4,
 			speed: 4 + unit(rng) * 10,
-			alpha: 0.05 + unit(rng) * 0.07
+			alpha: 0.05 + unit(rng) * 0.07,
+			disturbX: 0,
+			disturbY: 0
 		});
 	}
 	return { wisps };
@@ -73,7 +85,13 @@ export function createStormClock(now: number, rng: Rng = Math.random): StormCloc
 	return { nextAt: now + 900 + unit(rng) * 500, startedAt: -1 };
 }
 
-export function stepHeat(field: HeatField, dt: number, width: number, height: number) {
+export function stepHeat(
+	field: HeatField,
+	dt: number,
+	width: number,
+	height: number,
+	env: EnvForces = STILL_ENV
+) {
 	for (const column of field.columns) {
 		column.y -= column.speed * dt;
 		column.phase = (column.phase + dt * 5) % 4;
@@ -82,12 +100,44 @@ export function stepHeat(field: HeatField, dt: number, width: number, height: nu
 	for (const mote of field.motes) {
 		mote.x = wrapX(mote.x + mote.speed * dt, Math.max(1, width));
 	}
+	// A nearby pointer only nudges the shimmer phase. Column positions stay on their path,
+	// and nothing here moves DOM text.
+	if (env.pointerStrength < 0.5) return;
+	for (const column of field.columns) {
+		const dx = column.x - env.pointerX;
+		const dy = column.y - env.pointerY;
+		if (dx * dx + dy * dy > 80 * 80) continue;
+		column.phase += Math.min(0.12, env.pointerStrength * dt);
+	}
 }
 
-export function stepFog(field: FogField, dt: number, width: number) {
+export function stepFog(field: FogField, dt: number, width: number, env: EnvForces = STILL_ENV) {
+	const decay = Math.exp(-1.8 * Math.max(0, dt));
+	const blend = Math.min(1, Math.max(0, dt) * 6);
 	for (const wisp of field.wisps) {
 		wisp.x = wrapX(wisp.x + wisp.speed * dt, Math.max(1, width));
+		wisp.disturbX *= decay;
+		wisp.disturbY *= decay;
+		if (env.pointerStrength > 0.08) {
+			const dx = wisp.x - env.pointerX;
+			const dy = wisp.y - env.pointerY;
+			const dist2 = dx * dx + dy * dy;
+			if (dist2 < 140 * 140) {
+				const falloff = 1 - Math.sqrt(dist2) / 140;
+				wisp.disturbX += env.pointerDirX * 22 * falloff * env.pointerStrength;
+				wisp.disturbY += env.pointerDirY * 10 * falloff * env.pointerStrength;
+			}
+		}
+		wisp.disturbX += env.scrollStrength * 10 * blend;
+		wisp.disturbX = clamp(wisp.disturbX, -28, 28);
+		wisp.disturbY = clamp(wisp.disturbY, -16, 16);
 	}
+}
+
+function clamp(value: number, min: number, max: number): number {
+	if (value < min) return min;
+	if (value > max) return max;
+	return value;
 }
 
 /** Slow bloom, then a softer second hump. The gap before the next bolt is at least 6.5s. */

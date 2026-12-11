@@ -63,7 +63,7 @@
 <style>
 	.site-footer {
 		position: relative;
-		z-index: 10;
+		z-index: 16;
 		background: var(--canvas);
 		padding-inline: var(--space-md);
 		padding-block: var(--space-lg);

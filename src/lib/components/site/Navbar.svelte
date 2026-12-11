@@ -12,10 +12,14 @@
 	const path = $derived(page.url.pathname);
 
 	$effect(() => {
-		if (menuOpen && path !== openedAt) menuOpen = false;
+		if (menuOpen && path !== openedAt) {
+			console.log('menu-close', { path, openedAt });
+			menuOpen = false;
+		}
 	});
 
 	function toggleMenu() {
+		console.log('menu-toggle', { path, openedAt, next: !menuOpen });
 		openedAt = path;
 		menuOpen = !menuOpen;
 	}

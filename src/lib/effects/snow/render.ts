@@ -132,12 +132,13 @@ export function spriteMask(kind: SpriteKind, variant: number): Mask {
 
 /** Jagged crest inside a 4px column. The stored height is unchanged. */
 export function snowCap(column: number): { insetLeft: number; insetRight: number; raise: number } {
-	const kind = ((column * 13 + 5) >>> 0) % 5;
+	const kind = ((column * 13 + 5) >>> 0) % 6;
 	if (kind === 0) return { insetLeft: 0, insetRight: 2, raise: 0 };
 	if (kind === 1) return { insetLeft: 2, insetRight: 0, raise: 4 };
 	if (kind === 2) return { insetLeft: 0, insetRight: 0, raise: 4 };
 	if (kind === 3) return { insetLeft: 1, insetRight: 1, raise: 2 };
-	return { insetLeft: 0, insetRight: 0, raise: 0 };
+	if (kind === 4) return { insetLeft: 0, insetRight: 1, raise: 4 };
+	return { insetLeft: 1, insetRight: 0, raise: 0 };
 }
 
 export function renderSnow(
@@ -166,7 +167,7 @@ export function paintSnow(
 }
 
 function spriteCell(kind: SpriteKind, pixel: number): number {
-	const base = kind === 'pixel' ? 3 : kind === 'cluster' ? 4 : kind === 'cross' ? 4 : 5;
+	const base = kind === 'pixel' ? 3 : kind === 'cluster' ? 4 : kind === 'cross' ? 5 : 7;
 	return Math.max(2, Math.round(base * pixel));
 }
 
@@ -204,12 +205,15 @@ function paintField(
 	palette: SnowPalette,
 	pixel: number
 ) {
-	const shadow = rgba(palette.shadow, 0.9);
-	const body = rgba(palette.body, 0.92);
+	const deep = rgba(palette.shadow, 0.55);
+	const shadow = rgba(palette.shadow, 0.92);
+	const body = rgba(palette.body, 0.94);
+	const shade = rgba(palette.highlight, 0.55);
 	const highlight = rgba(palette.highlight, 1);
 	const unit = Math.max(1, Math.round(pixel));
-	for (let pass = 0; pass < 3; pass++) {
-		ctx.fillStyle = pass === 0 ? shadow : pass === 1 ? body : highlight;
+	for (let pass = 0; pass < 5; pass++) {
+		ctx.fillStyle =
+			pass === 0 ? deep : pass === 1 ? shadow : pass === 2 ? body : pass === 3 ? shade : highlight;
 		for (let i = 0; i < field.columns.length; i++) {
 			const height = steppedHeight(field.columns[i] ?? 0);
 			if (height <= 0) continue;
@@ -219,11 +223,24 @@ function paintField(
 			const y = Math.round((field.baselineY - height) * pixel);
 			const drawn = Math.max(unit, Math.round(height * pixel));
 			if (pass === 0) {
-				ctx.fillRect(x + unit, y + unit * 2, column, Math.max(unit, drawn - unit));
+				ctx.fillRect(x + unit * 2, y + unit * 4, Math.max(unit, column - unit), drawn);
 				continue;
 			}
 			if (pass === 1) {
+				ctx.fillRect(x + unit, y + unit * 2, column, Math.max(unit, drawn - unit));
+				continue;
+			}
+			if (pass === 2) {
 				ctx.fillRect(x, y, column, drawn);
+				const shoulder = ((i * 17) >>> 0) % 4;
+				if (shoulder === 1 && drawn > unit * 8) {
+					ctx.fillRect(x - unit, y + unit * 4, unit, Math.max(unit, drawn - unit * 8));
+				}
+				continue;
+			}
+			if (pass === 3) {
+				const band = Math.max(unit * 2, Math.round(drawn * 0.34));
+				ctx.fillRect(x, y, column, band);
 				continue;
 			}
 			const cap = snowCap(i);
@@ -232,6 +249,14 @@ function paintField(
 			const topWidth = Math.max(unit, column - insetLeft - insetRight);
 			const raise = Math.round(cap.raise * pixel);
 			ctx.fillRect(x + insetLeft, y - raise, topWidth, Math.max(unit, unit * 2));
+			if (raise > 0 && topWidth > unit * 2) {
+				ctx.fillRect(
+					x + insetLeft + unit,
+					y - raise - unit,
+					Math.max(unit, topWidth - unit * 2),
+					unit
+				);
+			}
 		}
 	}
 }

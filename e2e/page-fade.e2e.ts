@@ -10,6 +10,7 @@ type FadeSample = {
 
 type FadeTrace = {
 	id: string;
+	animationId: string;
 	duration: number | null;
 	easing: string | null;
 	from: string | null;
@@ -43,6 +44,7 @@ async function watchAnimations(page: Page) {
 			});
 			const trace: FadeTrace = {
 				id: this.id,
+				animationId: animation.id,
 				duration: typeof timing?.duration === 'number' ? timing.duration : null,
 				easing: typeof timing?.easing === 'string' ? timing.easing : null,
 				from: frames[0]?.opacity == null ? null : String(frames[0].opacity),
@@ -50,6 +52,11 @@ async function watchAnimations(page: Page) {
 				samples: [sample()]
 			};
 			state.__fadeTraces?.push(trace);
+			const remember = () => {
+				trace.animationId = animation.id;
+			};
+			remember();
+			queueMicrotask(remember);
 			const loop = () => {
 				trace.samples.push(sample());
 				if (animation.playState === 'running') requestAnimationFrame(loop);
@@ -67,6 +74,11 @@ async function traces(page: Page) {
 	return page.evaluate(
 		() => (window as unknown as { __fadeTraces?: FadeTrace[] }).__fadeTraces ?? []
 	);
+}
+
+/** Click acknowledgments are not page transitions. */
+async function pageTraces(page: Page) {
+	return (await traces(page)).filter((trace) => trace.animationId !== 'signal-feedback');
 }
 
 async function settleLambda(page: Page) {
@@ -113,14 +125,14 @@ async function settleFade(page: Page) {
 async function expectInstant(page: Page, action: () => Promise<void>) {
 	await settleFade(page);
 	await watchAnimations(page);
-	const before = (await traces(page)).length;
+	const before = (await pageTraces(page)).length;
 	const shell = await page.evaluate(() => ({
 		main: getComputedStyle(document.getElementById('main') as HTMLElement).opacity,
 		header: getComputedStyle(document.querySelector('.site-header') as HTMLElement).opacity,
 		lambda: getComputedStyle(document.querySelector('.lambda-canvas') as HTMLElement).opacity
 	}));
 	await action();
-	expect(await traces(page)).toHaveLength(before);
+	expect(await pageTraces(page)).toHaveLength(before);
 	await expect(page.locator('#main')).toHaveCSS('opacity', '1');
 	const after = await page.evaluate(() => ({
 		header: getComputedStyle(document.querySelector('.site-header') as HTMLElement).opacity,

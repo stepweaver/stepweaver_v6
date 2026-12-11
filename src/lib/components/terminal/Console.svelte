@@ -285,6 +285,8 @@
 	}
 
 	.prompt-row {
+		position: relative;
+		z-index: 16;
 		display: flex;
 		flex-shrink: 0;
 		flex-wrap: wrap;
@@ -292,7 +294,7 @@
 		gap: 0.4rem;
 		padding: 0.55rem 0.75rem 0.75rem;
 		border-block-start: 1px solid var(--border-muted);
-		background: color-mix(in oklab, var(--panel) 62%, transparent);
+		background: color-mix(in oklab, var(--panel) 88%, transparent);
 	}
 
 	@media (width < 64rem), (pointer: coarse) {
@@ -307,7 +309,7 @@
 		.prompt-row {
 			padding-block-start: 0;
 			border-block-start: 0;
-			background: transparent;
+			background: color-mix(in oklab, var(--panel) 92%, transparent);
 		}
 	}
 

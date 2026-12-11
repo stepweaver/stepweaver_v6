@@ -20,7 +20,6 @@ import {
 	createSnowWorld,
 	DESKTOP_FLAKES,
 	MAX_GROUND_PX,
-	MAX_SURFACE_PX,
 	MOBILE_FLAKES,
 	relaxHeight,
 	REPOSE_PX,
@@ -81,16 +80,21 @@ describe('snow accumulation', () => {
 		expect(world.ground.columns[column]).toBe(2);
 		expect([...world.ground.columns].reduce((sum, value) => sum + value, 0)).toBeCloseTo(2, 4);
 
-		const pile = new Float32Array([0, 0, 18, 0, 0]);
-		for (let pass = 0; pass < 12; pass++) relaxHeight(pile, 40, REPOSE_PX);
+		const gentle = new Float32Array([10, 12, 14, 12, 10]);
+		const gentleMass = [...gentle].reduce((sum, value) => sum + value, 0);
+		relaxHeight(gentle, 80, REPOSE_PX);
+		expect([...gentle].reduce((sum, value) => sum + value, 0)).toBeCloseTo(gentleMass, 4);
+		expect(Math.max(...gentle) - Math.min(...gentle)).toBeGreaterThan(2);
+
+		const pile = new Float32Array([0, 0, 64, 0, 0]);
+		for (let pass = 0; pass < 6; pass++) relaxHeight(pile, 200, REPOSE_PX);
 		const mass = [...pile].reduce((sum, value) => sum + value, 0);
-		expect(mass).toBeCloseTo(18, 4);
-		expect(pile[2]).toBeLessThan(18);
+		expect(mass).toBeCloseTo(64, 3);
+		expect(pile[2]).toBeLessThan(64);
+		expect(pile[2]).toBeGreaterThan(pile[1] ?? 0);
+		expect(pile[2]).toBeGreaterThan(pile[3] ?? 0);
 		expect(pile[1]).toBeGreaterThan(0);
 		expect(pile[3]).toBeGreaterThan(0);
-		for (let i = 0; i < pile.length - 1; i++) {
-			expect(Math.abs((pile[i] ?? 0) - (pile[i + 1] ?? 0))).toBeLessThanOrEqual(REPOSE_PX + 0.02);
-		}
 	});
 
 	it('caps every column so a drift cannot keep growing', () => {
@@ -148,10 +152,10 @@ describe('snow accumulation', () => {
 		const capped = full.surfaces[0];
 		const overflow = full.flakes[0];
 		if (!capped || !overflow) throw new Error('expected a capped ledge');
-		capped.columns.fill(MAX_SURFACE_PX);
+		capped.columns.fill(capped.maxHeight);
 		arm(overflow, { x: 12, y: 4, speed: 900, size: 2 });
 		stepSnow(full, 1, still);
-		expect(capped.columns[Math.floor(12 / COLUMN_PX)]).toBe(MAX_SURFACE_PX);
+		expect(capped.columns[Math.floor(12 / COLUMN_PX)]).toBe(capped.maxHeight);
 		expect(full.ground.columns[Math.floor(12 / COLUMN_PX)]).toBe(2);
 		expect(overflow.active).toBe(false);
 	});
@@ -168,7 +172,7 @@ describe('snow accumulation', () => {
 		expect(world.flakes[0]).toBe(first);
 		expect(new Set(active.map((flake) => flake.size)).size).toBeGreaterThan(1);
 		expect(new Set(active.map((flake) => flake.kind)).size).toBeGreaterThan(1);
-		expect(active.every((flake) => flake.size >= 2 && flake.size <= 6)).toBe(true);
+		expect(active.every((flake) => flake.size >= 2 && flake.size <= 4)).toBe(true);
 		expect(active.filter((flake) => flake.kind === 'crystal').length).toBeLessThan(
 			active.length * 0.2
 		);

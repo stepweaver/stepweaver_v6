@@ -1,3 +1,4 @@
+import { STILL_ENV, type EnvForces } from '$lib/effects/input/state';
 import {
 	MAX_STEP_SECONDS,
 	MOBILE_VIEWPORT_PX,
@@ -74,7 +75,12 @@ export function syncGlassViewport(world: GlassWorld, width: number, height: numb
 	while (world.droplets.length < budget) world.droplets.push(inactiveDroplet());
 }
 
-export function stepGlass(world: GlassWorld, dtSeconds: number, forces: GlassForces) {
+export function stepGlass(
+	world: GlassWorld,
+	dtSeconds: number,
+	forces: GlassForces,
+	env: EnvForces = STILL_ENV
+) {
 	const dt = Math.min(MAX_STEP_SECONDS, Math.max(0, dtSeconds));
 	if (dt === 0) return;
 	fadeTrails(world, dt);
@@ -89,6 +95,7 @@ export function stepGlass(world: GlassWorld, dtSeconds: number, forces: GlassFor
 		if (running) leaveTrail(world, droplet.x, droplet.y);
 		if (droplet.y > world.height + 8) deactivate(droplet);
 	}
+	if (env.brush && env.pointerStrength > 0.15) clearNearPointer(world, env);
 	mergeDroplets(world);
 }
 
@@ -123,6 +130,27 @@ function spawnDroplets(world: GlassWorld, amount: number) {
 		droplet.x = wrapX(unit(world.rng) * world.width, world.width);
 		droplet.y = unit(world.rng) * world.height * 0.72;
 		world.spawnDebt -= 1;
+	}
+}
+
+/** A moving pointer wipes nearby moisture. Rainfall spawn grows the glass wet again. */
+function clearNearPointer(world: GlassWorld, env: EnvForces) {
+	for (const droplet of world.droplets) {
+		if (!droplet.active) continue;
+		const dx = droplet.x - env.pointerX;
+		const dy = droplet.y - env.pointerY;
+		const dist = Math.hypot(dx, dy);
+		if (dist >= 42) continue;
+		const falloff = 1 - dist / 42;
+		if (droplet.r >= 4.2) {
+			leaveTrail(world, droplet.x, droplet.y);
+			droplet.x = wrapX(
+				droplet.x + env.pointerDirX * 10 * falloff * env.pointerStrength,
+				world.width
+			);
+		}
+		droplet.r -= falloff * env.pointerStrength * 1.6;
+		if (droplet.r < 1.1) deactivate(droplet);
 	}
 }
 

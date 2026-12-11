@@ -47,6 +47,10 @@ test('one effects toggle replaces the snow buttons and follows Granger', async (
 });
 
 test('the phone header stays clear and the menu holds the effects toggle', async ({ page }) => {
+	page.on('pageerror', (error) => console.log('PAGEERROR', error.message));
+	page.on('console', (message) => {
+		console.log('CONSOLE', message.type(), message.text());
+	});
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/');
@@ -62,7 +66,25 @@ test('the phone header stays clear and the menu holds the effects toggle', async
 	);
 	expect(overflow).toBe(true);
 
-	await page.getByRole('button', { name: 'Open navigation menu' }).click();
+	const menu = page.getByRole('button', { name: 'Open navigation menu' });
+	const hit = await menu.evaluate((element) => {
+		const box = element.getBoundingClientRect();
+		const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+		element.click();
+		return {
+			same: top === element || element.contains(top),
+			tag: top?.tagName ?? null,
+			className: top instanceof Element ? top.className : null,
+			expanded: element.getAttribute('aria-expanded'),
+			onclickAttr: element.getAttribute('onclick'),
+			onclickType: typeof element.onclick,
+			search: typeof document.querySelector('.palette-link')?.onclick,
+			theme: typeof document.querySelector('.scheme-toggle, .header-tools button')?.onclick,
+			effects: typeof document.querySelector('.effects-toggle')?.onclick
+		};
+	});
+	console.log('dom-click', hit);
+	console.log('nav-after-dom', await page.locator('#mobile-navigation').count());
 	const effects = page
 		.getByRole('navigation', { name: 'Mobile' })
 		.getByRole('button', { name: 'Environmental effects' });

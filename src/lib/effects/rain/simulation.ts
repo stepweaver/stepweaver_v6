@@ -1,3 +1,5 @@
+import { disturbVelocity } from '$lib/effects/input/disturb';
+import { STILL_ENV, type EnvForces } from '$lib/effects/input/state';
 import {
 	COLUMN_PX,
 	MAX_STEP_SECONDS,
@@ -36,6 +38,8 @@ export type Drop = {
 	length: number;
 	speed: number;
 	drift: number;
+	nudgeX: number;
+	nudgeY: number;
 	/** -1 or 1. The streak steps this way. */
 	lean: number;
 	depth: number;
@@ -120,7 +124,12 @@ export function syncRainSurfaces(world: RainWorld, rects: readonly SurfaceRect[]
 	world.surfaces = next;
 }
 
-export function stepRain(world: RainWorld, dtSeconds: number, forces: RainForces) {
+export function stepRain(
+	world: RainWorld,
+	dtSeconds: number,
+	forces: RainForces,
+	env: EnvForces = STILL_ENV
+) {
 	if (!(world.width > 0) || !(world.height > 0)) return;
 	const dt = Math.min(MAX_STEP_SECONDS, Math.max(0, dtSeconds));
 	if (dt === 0) return;
@@ -132,8 +141,9 @@ export function stepRain(world: RainWorld, dtSeconds: number, forces: RainForces
 	for (let i = 0; i < drops.length; i++) {
 		const drop = drops[i];
 		if (!drop?.active) continue;
-		const nextX = wrapX(drop.x + (drop.drift + forces.windX) * dt, world.width);
-		const nextY = drop.y + drop.speed * dt;
+		disturbVelocity(drop, i, env, dt);
+		const nextX = wrapX(drop.x + (drop.drift + forces.windX + drop.nudgeX) * dt, world.width);
+		const nextY = drop.y + (drop.speed + drop.nudgeY) * dt;
 		drop.lean = drop.drift + forces.windX >= 0 ? 1 : -1;
 		const hit = firstWetHit(world, nextX, drop.y, nextY);
 		if (hit) {
@@ -190,6 +200,8 @@ function activateDrop(drop: Drop, world: RainWorld, windX: number) {
 	drop.length = depth < 0.35 ? 3 : depth < 0.75 ? 5 : 8;
 	drop.speed = 220 + depth * 420;
 	drop.drift = (unit(world.rng) - 0.5) * 16;
+	drop.nudgeX = 0;
+	drop.nudgeY = 0;
 	drop.lean = drop.drift + windX >= 0 ? 1 : -1;
 	drop.x = wrapX(unit(world.rng) * world.width, world.width);
 	drop.y = -unit(world.rng) * 48 - drop.length * 2;
@@ -309,10 +321,23 @@ function deactivateDrop(drop: Drop) {
 	drop.active = false;
 	drop.y = -1000;
 	drop.speed = 0;
+	drop.nudgeX = 0;
+	drop.nudgeY = 0;
 }
 
 function inactiveDrop(): Drop {
-	return { x: 0, y: -1000, length: 3, speed: 0, drift: 0, lean: 1, depth: 0, active: false };
+	return {
+		x: 0,
+		y: -1000,
+		length: 3,
+		speed: 0,
+		drift: 0,
+		nudgeX: 0,
+		nudgeY: 0,
+		lean: 1,
+		depth: 0,
+		active: false
+	};
 }
 
 function inactiveSplash(): Splash {

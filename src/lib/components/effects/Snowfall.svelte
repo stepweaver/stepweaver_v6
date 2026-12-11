@@ -17,6 +17,14 @@
 		resolveChannels,
 		type ChannelTarget
 	} from '$lib/effects/conditions';
+	import {
+		createEnvForces,
+		createEnvInput,
+		decayEnvInput,
+		notePointer,
+		noteScroll,
+		writeEnvForces
+	} from '$lib/effects/input/state';
 	import { paintGlass } from '$lib/effects/glass/render';
 	import {
 		createGlassWorld,
@@ -81,6 +89,12 @@
 		const storm = createStormClock(performance.now());
 		const blend = createBlend();
 		const surfaces = createSurfaceCache();
+		const envInput = createEnvInput();
+		const env = createEnvForces();
+		let originX = 0;
+		let originY = 0;
+		let pointerStamp = 0;
+		let scrollStamp = 0;
 		const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 		const measured: SurfaceRect[] = [];
 		let surfaceNodes: HTMLElement[] = [];
@@ -227,6 +241,7 @@
 				return false;
 			}
 			if (!blendIsIdle(blend)) return false;
+			if (env.pointerStrength > 0.05 || Math.abs(env.scrollStrength) > 0.05) return false;
 			if (!snowIsSettled(world, snowForce)) return false;
 			if (rainHasBody(rain) || glassHasBody(glass)) return false;
 			return bolt <= 0;
@@ -259,15 +274,22 @@
 			channels = readChannels();
 			approachBlend(blend, blendTarget(channels), dt);
 			const snowForce = presentSnow(channels, blend);
-			stepSnow(world, dt, snowForce);
-			stepRain(rain, dt, presentRain(channels, blend));
-			stepGlass(glass, dt, {
-				spawnPerSecond: blend.glass * (channels.rain > 0 ? 14 : 6),
-				windX: channels.rainWind * 0.15
-			});
+			decayEnvInput(envInput, dt);
+			writeEnvForces(envInput, env);
+			stepSnow(world, dt, snowForce, env);
+			stepRain(rain, dt, presentRain(channels, blend), env);
+			stepGlass(
+				glass,
+				dt,
+				{
+					spawnPerSecond: blend.glass * (channels.rain > 0 ? 14 : 6),
+					windX: channels.rainWind * 0.15
+				},
+				env
+			);
 			if (channels.glass === 0 && blend.glass < 0.02) dismissGlass(glass);
-			stepHeat(heat, dt, box.width, box.height);
-			stepFog(fog, dt, box.width);
+			stepHeat(heat, dt, box.width, box.height, env);
+			stepFog(fog, dt, box.width, env);
 			bolt = stepStorm(storm, now, channels.storm > 0.4 && blend.storm > 0.25, Math.random);
 			framesSincePaint += 1;
 			if (framesSincePaint >= paintStride) {
@@ -328,7 +350,37 @@
 			if (!frame && !reduced) renderAll();
 		}
 
+		function refreshOrigin() {
+			const rect = host.getBoundingClientRect();
+			originX = rect.left;
+			originY = rect.top;
+		}
+
+		function onPointerMove(event: PointerEvent) {
+			const now = performance.now();
+			const dt = pointerStamp === 0 ? 0 : (now - pointerStamp) / 1000;
+			pointerStamp = now;
+			notePointer(
+				envInput,
+				event.clientX - originX,
+				event.clientY - originY,
+				dt,
+				event.pointerType
+			);
+			if (event.pointerType !== 'touch') ensureLoop();
+		}
+
+		function onScroll() {
+			const now = performance.now();
+			const dt = scrollStamp === 0 ? 0 : (now - scrollStamp) / 1000;
+			const changed = noteScroll(envInput, window.scrollY || 0, dt);
+			if (changed) scrollStamp = now;
+			refreshOrigin();
+			invalidateAndPaint();
+		}
+
 		refreshSurfaces = invalidateAndPaint;
+		refreshOrigin();
 
 		const unsubscribe = subscribeSnowSession(applySnapshot);
 		const unsubscribeManual = subscribeManual(() => {
@@ -347,9 +399,10 @@
 		resizeObserver.observe(host);
 		motion.addEventListener('change', onMotion);
 		document.addEventListener('visibilitychange', onVisibility);
-		window.addEventListener('scroll', invalidateAndPaint, { passive: true });
+		window.addEventListener('pointermove', onPointerMove, { passive: true });
+		window.addEventListener('scroll', onScroll, { passive: true });
 		window.addEventListener('pageshow', onVisibility);
-		window.visualViewport?.addEventListener('scroll', invalidateAndPaint);
+		window.visualViewport?.addEventListener('scroll', onScroll);
 		window.visualViewport?.addEventListener('resize', invalidateAndPaint);
 
 		surfaces.invalidate();
@@ -366,9 +419,10 @@
 			resizeObserver.disconnect();
 			motion.removeEventListener('change', onMotion);
 			document.removeEventListener('visibilitychange', onVisibility);
-			window.removeEventListener('scroll', invalidateAndPaint);
+			window.removeEventListener('pointermove', onPointerMove);
+			window.removeEventListener('scroll', onScroll);
 			window.removeEventListener('pageshow', onVisibility);
-			window.visualViewport?.removeEventListener('scroll', invalidateAndPaint);
+			window.visualViewport?.removeEventListener('scroll', onScroll);
 			window.visualViewport?.removeEventListener('resize', invalidateAndPaint);
 		};
 	});

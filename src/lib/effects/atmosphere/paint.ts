@@ -12,8 +12,8 @@ export function paintFog(
 	const light = isLightAppearance(theme);
 	const rgb = light ? '92, 108, 120' : '176, 190, 204';
 	for (const wisp of field.wisps) {
-		const x = Math.round(wisp.x / 4) * 4;
-		const y = Math.round(wisp.y / 4) * 4;
+		const x = Math.round((wisp.x + wisp.disturbX) / 4) * 4;
+		const y = Math.round((wisp.y + wisp.disturbY) / 4) * 4;
 		ctx.fillStyle = `rgba(${rgb},${Math.min(0.16, wisp.alpha * strength)})`;
 		ctx.fillRect(x, y, wisp.w, wisp.h);
 	}

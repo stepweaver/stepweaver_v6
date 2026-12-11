@@ -22,6 +22,17 @@ test('manual scenes render on the homepage and payroll stays dry', async ({ page
 	await show(page, 'fog', 'fog', 'fog');
 	await show(page, 'storm', 'storm', 'storm');
 
+	await page.route('**/api/weather?**', async (route) => {
+		const url = new URL(route.request().url());
+		url.searchParams.set('fixture', 'mist');
+		await route.continue({ url: url.toString() });
+	});
+	await page.goto('/');
+	await expect(page.locator('.snow-canvas')).toHaveAttribute('data-scene', 'mist');
+	await page.waitForTimeout(1100);
+	await page.screenshot({ path: 'test-results/environment/mist.png', fullPage: false });
+	await page.unroute('**/api/weather?**');
+
 	await page.goto('/terminal');
 	const input = page.getByRole('textbox', { name: 'Command' });
 	await expect(input).toHaveAttribute('data-ready', 'true');
@@ -68,4 +79,9 @@ async function show(
 	const canvas = page.locator('.snow-canvas');
 	await expect(canvas).toHaveAttribute('data-scene', scene);
 	if (name === 'glass') await expect(canvas).toHaveAttribute('data-glass', 'on');
+	await page.waitForTimeout(name === 'storm' ? 1600 : 1100);
+	await page.screenshot({
+		path: `test-results/environment/${name}.png`,
+		fullPage: false
+	});
 }

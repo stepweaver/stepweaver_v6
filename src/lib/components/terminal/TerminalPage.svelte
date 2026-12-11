@@ -277,6 +277,8 @@
 		display: grid;
 		grid-template-columns: 1fr;
 		gap: 0.35rem 0.75rem;
+		max-block-size: 8.75rem;
+		overflow: auto;
 		padding: 0 0.75rem 0.7rem;
 		background: color-mix(in oklab, var(--panel) 45%, transparent);
 	}
