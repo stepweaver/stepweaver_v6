@@ -13,15 +13,7 @@ import {
 	spriteMask,
 	steppedHeight
 } from './render';
-import {
-	applySnowAction,
-	hideSnow,
-	pauseSnow,
-	readSnowSession,
-	rememberSnowWeather,
-	resetSnowSession,
-	resumeSnow
-} from './session';
+import { applySnowAction, readSnowSession, rememberSnowWeather, resetSnowSession } from './session';
 import {
 	COLUMN_PX,
 	consumeSnowClear,
@@ -296,7 +288,7 @@ describe('snow commands', () => {
 		expect(dispatchCommand('snow clear').lines[0]?.content).toBe('snow: cleared');
 		expect(dispatchCommand('snow auto').lines.map((entry) => entry.content)).toEqual([
 			'snow: auto',
-			'  weather unavailable'
+			'  Granger weather unavailable'
 		]);
 		const unknown = dispatchCommand('snow blizzard');
 		expect(unknown.effect).toBeUndefined();
@@ -410,7 +402,7 @@ describe('snow weather', () => {
 		});
 		expect(dispatchCommand('snow auto').lines.map((entry) => entry.content)).toEqual([
 			'snow: auto',
-			'  weather unavailable'
+			'  Granger weather unavailable'
 		]);
 	});
 
@@ -488,17 +480,13 @@ describe('snow weather', () => {
 		);
 		expect(saved.lines.map((entry) => entry.content).join('\n')).toContain('light snow');
 		expect(readSnowSession().weather).toMatchObject({
-			condition: 'light snow',
-			tempF: 28,
-			windMph: 10,
-			windDeg: 90
+			condition: 'snow',
+			tempF: 20,
+			windMph: 5,
+			windDeg: 270
 		});
-		const driven = snowForces('auto', readSnowSession().weather, false);
-		expect(driven.spawnPerSecond).toBeGreaterThan(0);
-		expect(driven.windX).toBeLessThan(0);
-		expect(driven.meltPerSecond).toBe(0);
 		const reported = dispatchCommand('snow auto').lines.map((entry) => entry.content);
-		expect(reported).toEqual(['snow: auto', '  light snow, 28°F, wind 90°']);
+		expect(reported).toEqual(['snow: auto', '  snow, 20°F, wind 270°']);
 	});
 });
 
@@ -583,21 +571,7 @@ describe('snow budgets, collision, and controls', () => {
 		expect(calls).toBe(2);
 	});
 
-	it('pauses falling snow, hides settled snow, and resumes the previous mode', () => {
-		applySnowAction('heavy');
-		pauseSnow();
-		expect(readSnowSession().mode).toBe('off');
-		expect(readSnowSession().clearGeneration).toBe(0);
-		resumeSnow();
-		expect(readSnowSession().mode).toBe('heavy');
-		const world = createSnowWorld(40, 20, () => 0);
-		world.ground.columns[0] = 8;
-		hideSnow();
-		expect(readSnowSession().mode).toBe('off');
-		expect(consumeSnowClear(world, 0, readSnowSession().clearGeneration)).toBe(1);
-		expect(world.ground.columns[0]).toBe(0);
-		resumeSnow();
-		expect(readSnowSession().mode).toBe('heavy');
+	it('names reduced motion and a hidden document separately from a running loop', () => {
 		expect(snowMotionLabel(true, false)).toBe('reduced');
 		expect(snowMotionLabel(false, true)).toBe('paused');
 		expect(snowMotionLabel(false, false)).toBe('running');

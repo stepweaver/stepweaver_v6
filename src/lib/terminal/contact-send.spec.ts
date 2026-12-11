@@ -153,7 +153,6 @@ async function send(current: ContactDraft, response: Response | Error) {
 	const outcome = await performEffect(
 		{ type: 'contact-send', draft: current },
 		fetchImpl,
-		async () => null,
 		TURNSTILE_TEST_PASS_TOKEN
 	);
 	return {

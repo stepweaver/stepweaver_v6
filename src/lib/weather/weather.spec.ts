@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { GRANGER_INDIANA } from '$lib/effects/environment';
 import { formatCityTime, formatWeatherLines, type WeatherReport } from '$lib/weather/format';
 import { clearWeatherCache, lookupWeather } from '$lib/server/weather/lookup';
-import { performEffect } from '$lib/terminal/effects';
+import { dispatchCommand } from '$lib/terminal/commands';
 
 describe('weather', () => {
 	it('labels units and the city local clock', () => {
@@ -136,16 +137,27 @@ describe('weather', () => {
 		expect(result.ok && 'choices' in result && result.choices).toHaveLength(2);
 	});
 
-	it('keeps city entry available after location is denied', async () => {
-		const outcome = await performEffect(
-			{ type: 'geo-weather', forecast: false },
-			async () => Response.json({ error: 'Weather is not configured.' }, { status: 503 }),
-			async () => null
-		);
-		const text = outcome.lines.map((line) => line.content).join('\n');
-		expect(text).toContain('Location was not shared');
-		expect(text).toContain('weather <city>');
-		expect(outcome.mode).toBe('shell');
+	it('reads Granger when no city is given and does not ask for this device', () => {
+		const current = dispatchCommand('weather');
+		expect(current.effect).toEqual({
+			type: 'weather-at',
+			lat: GRANGER_INDIANA.lat,
+			lon: GRANGER_INDIANA.lon,
+			forecast: false
+		});
+		const forecast = dispatchCommand('weather --forecast');
+		expect(forecast.effect).toEqual({
+			type: 'weather-at',
+			lat: GRANGER_INDIANA.lat,
+			lon: GRANGER_INDIANA.lon,
+			forecast: true
+		});
+		const text = `${current.lines.map((line) => line.content).join('\n')}\n${forecast.lines
+			.map((line) => line.content)
+			.join('\n')}`;
+		expect(text).toContain('Granger');
+		expect(text).not.toContain('New York');
+		expect(text.toLowerCase()).not.toContain('device');
 	});
 
 	it('keeps real zeros and leaves missing measurements unknown', async () => {

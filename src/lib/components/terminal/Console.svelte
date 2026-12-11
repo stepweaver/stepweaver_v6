@@ -147,7 +147,7 @@
 		const screen = screenEl;
 		const follow = !screen || screen.scrollHeight - screen.clientHeight - screen.scrollTop <= 2;
 		const anchor = screen?.scrollTop ?? 0;
-		const outcome = await performEffect(effect, fetch, undefined, turnstileToken);
+		const outcome = await performEffect(effect, fetch, turnstileToken);
 		if (effect.type === 'contact-send') {
 			turnstileToken = '';
 			challenge?.reset();

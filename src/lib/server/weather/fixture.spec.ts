@@ -32,6 +32,18 @@ describe('weather fixture', () => {
 		expect(selected.report.forecast).toHaveLength(1);
 	});
 
+	it('resolves the configured Granger observation', () => {
+		const byCoordinates = lookupWeatherFixture({ lat: '41.753', lon: '-86.111' });
+		expect(byCoordinates.ok).toBe(true);
+		if (!byCoordinates.ok || !('report' in byCoordinates)) throw new Error('expected a report');
+		expect(byCoordinates.report.location).toBe('Granger, Indiana, US');
+		expect(byCoordinates.report.forecast).toEqual([]);
+		const byName = lookupWeatherFixture({ query: 'Granger, IN', forecast: true });
+		expect(byName.ok).toBe(true);
+		if (!byName.ok || !('report' in byName)) throw new Error('expected a report');
+		expect(byName.report.forecast).toHaveLength(1);
+	});
+
 	it('does not invent a report for an unknown place', () => {
 		expect(lookupWeatherFixture({ query: 'Atlantis' }).ok).toBe(false);
 		expect(lookupWeatherFixture({ lat: '10', lon: '10' }).ok).toBe(false);

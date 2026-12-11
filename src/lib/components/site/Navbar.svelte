@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import EnvironmentToggle from '$lib/components/effects/EnvironmentToggle.svelte';
 	import LambdaText from '$lib/components/site/LambdaText.svelte';
 	import { requestPaletteToggle } from '$lib/components/site/palette-bus';
-	import SnowControls from '$lib/components/effects/SnowControls.svelte';
 	import ThemeControls from '$lib/components/site/ThemeControls.svelte';
 	import { identity } from '$lib/data/identity';
 	import { PRIMARY_NAV } from '$lib/data/navigation';
@@ -10,7 +10,6 @@
 	let menuOpen = $state(false);
 	let openedAt = '';
 	const path = $derived(page.url.pathname);
-	const snowAllowed = $derived(path !== '/payroll' && !path.startsWith('/payroll/'));
 
 	$effect(() => {
 		if (menuOpen && path !== openedAt) menuOpen = false;
@@ -44,12 +43,10 @@
 
 		<div class="header-tools">
 			<button type="button" class="palette-link" onclick={requestPaletteToggle}>Search</button>
-			{#if snowAllowed}
-				<div class="header-snow">
-					<SnowControls />
-				</div>
-			{/if}
 			<ThemeControls />
+			<div class="header-effects">
+				<EnvironmentToggle />
+			</div>
 
 			<button
 				type="button"
@@ -86,9 +83,7 @@
 				{/each}
 				<div class="mobile-appearance">
 					<ThemeControls variant="menu" />
-					{#if snowAllowed}
-						<SnowControls />
-					{/if}
+					<EnvironmentToggle variant="menu" />
 				</div>
 			</div>
 		</nav>
@@ -125,7 +120,7 @@
 		flex-shrink: 0;
 	}
 
-	.header-snow {
+	.header-effects {
 		display: none;
 	}
 
@@ -251,7 +246,7 @@
 			display: flex;
 		}
 
-		.header-snow {
+		.header-effects {
 			display: block;
 		}
 

@@ -1,3 +1,4 @@
+import { GRANGER_INDIANA } from '$lib/effects/environment';
 import type { WeatherReport } from '$lib/weather/format';
 import type { WeatherChoice, WeatherLookup } from './lookup';
 
@@ -5,6 +6,8 @@ import type { WeatherChoice, WeatherLookup } from './lookup';
 export function weatherFixtureEnabled(devMode: boolean, source: string | undefined): boolean {
 	return devMode && source === 'fixture';
 }
+
+const GRANGER = { ...GRANGER_INDIANA, label: 'Granger, Indiana, US' };
 
 const CHOICES: WeatherChoice[] = [
 	{ lat: 41.683, lon: -86.25, label: 'South Bend, Indiana, US' },
@@ -26,6 +29,9 @@ export function lookupWeatherFixture(input: {
 		const lat = Number(latText);
 		const lon = Number(lonText);
 		if (!validLatLon(lat, lon)) return { ok: false, status: 400, error: 'Invalid coordinates.' };
+		if (near(GRANGER.lat, lat) && near(GRANGER.lon, lon)) {
+			return { ok: true, status: 200, report: report(GRANGER.label, input.forecast === true) };
+		}
 		const match = CHOICES.find((choice) => near(choice.lat, lat) && near(choice.lon, lon));
 		if (!match) return { ok: false, status: 404, error: 'Location not found.' };
 		return { ok: true, status: 200, report: report(match.label, input.forecast === true) };
@@ -36,6 +42,9 @@ export function lookupWeatherFixture(input: {
 	if (query.length > 120) return { ok: false, status: 400, error: 'City name is too long.' };
 	if (query.toLowerCase() === 'unconfigured') {
 		return { ok: false, status: 503, error: 'Weather is not configured.' };
+	}
+	if (query.toLowerCase().startsWith('granger')) {
+		return { ok: true, status: 200, report: report(GRANGER.label, input.forecast === true) };
 	}
 	if (query.toLowerCase() === 'south bend') {
 		return { ok: true, status: 200, choices: CHOICES.map((choice) => ({ ...choice })) };

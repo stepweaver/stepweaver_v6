@@ -1,12 +1,10 @@
 import { deserialize } from '$app/forms';
 import type { ActionResult } from '@sveltejs/kit';
-import { applySnowAction, rememberSnowWeather } from '$lib/effects/snow/session';
-import { snowWeatherFromReport } from '$lib/effects/snow/weather';
+import { applySnowAction } from '$lib/effects/snow/session';
 import { formatWeatherLines, type WeatherReport } from '$lib/weather/format';
 import type { ContactDraft, ShellEffect, TerminalLine, WeatherOption } from './types';
 
 type FetchLike = typeof fetch;
-type GeoReader = () => Promise<{ lat: number; lon: number } | null>;
 
 export type EffectOutcome = {
 	lines: TerminalLine[];
@@ -18,15 +16,12 @@ export type EffectOutcome = {
 export async function performEffect(
 	effect: ShellEffect,
 	fetchImpl: FetchLike = fetch,
-	geo: GeoReader = readGeoPosition,
 	turnstileToken = ''
 ): Promise<EffectOutcome> {
 	if (effect.type === 'snow') {
 		applySnowAction(effect.action);
 		return { lines: [] };
 	}
-	if (effect.type === 'geo-weather')
-		return geoWeather(effect.forecast, fetchImpl, geo ?? readGeoPosition);
 	if (effect.type === 'weather') return cityWeather(effect.query, effect.forecast, fetchImpl);
 	if (effect.type === 'weather-at') {
 		const outcome = await coordinateWeather(effect.lat, effect.lon, effect.forecast, fetchImpl);
@@ -36,40 +31,6 @@ export async function performEffect(
 	if (effect.type === 'chat') return askLambda(effect.message, fetchImpl);
 	if (effect.type === 'contact-send') return sendContact(effect.draft, turnstileToken, fetchImpl);
 	return { lines: [] };
-}
-
-export function readGeoPosition(): Promise<{ lat: number; lon: number } | null> {
-	if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null);
-	return new Promise((resolve) => {
-		navigator.geolocation.getCurrentPosition(
-			(position) => resolve({ lat: position.coords.latitude, lon: position.coords.longitude }),
-			() => resolve(null),
-			{ timeout: 10_000, maximumAge: 300_000, enableHighAccuracy: false }
-		);
-	});
-}
-
-async function geoWeather(
-	forecast: boolean,
-	fetchImpl: FetchLike,
-	geo: GeoReader
-): Promise<EffectOutcome> {
-	const position = await geo();
-	if (!position) {
-		const fallback = await cityWeather('New York', forecast, fetchImpl);
-		return {
-			...fallback,
-			lines: [
-				{
-					content:
-						'Location was not shared. Showing New York. Type weather <city> for another city.',
-					variant: 'warning'
-				},
-				...fallback.lines
-			]
-		};
-	}
-	return coordinateWeather(position.lat, position.lon, forecast, fetchImpl);
 }
 
 async function cityWeather(
@@ -144,7 +105,6 @@ async function readWeather(
 				weather: null
 			};
 		}
-		rememberSnowWeather(snowWeatherFromReport(data));
 		return {
 			lines: formatWeatherLines(data).map((entry) => ({
 				content: entry.text,

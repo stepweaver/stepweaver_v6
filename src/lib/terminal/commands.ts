@@ -1,3 +1,4 @@
+import { GRANGER_INDIANA } from '$lib/effects/environment';
 import { readSnowSession } from '$lib/effects/snow/session';
 import {
 	interpretSnowCommand,
@@ -83,7 +84,7 @@ const MODULES: readonly CommandModule[] = [
 	{
 		title: 'Weather',
 		tag: 'MOD-04',
-		body: 'City lookup, optional location, and a forecast labeled in city local time.',
+		body: 'City lookup and a forecast labeled in city local time. With no city, the reading is Granger, Indiana.',
 		command: 'weather'
 	},
 	{
@@ -107,7 +108,7 @@ const MODULES: readonly CommandModule[] = [
 	{
 		title: 'Snow',
 		tag: 'MOD-08',
-		body: 'Pixel snow on the glass. Light, heavy, off, clear, status, or automatic from the last successful weather lookup.',
+		body: 'Pixel snow on the glass. Light, heavy, off, clear, status, or automatic Granger weather.',
 		command: 'snow'
 	}
 ];
@@ -198,11 +199,13 @@ function weatherLines(args: string[]): CommandResult {
 		.trim();
 	if (!query) {
 		return {
-			lines: [
-				line('No city given. Trying this device, then New York.', 'dimmed'),
-				line('A city still works if location is denied: weather South Bend', 'dimmed')
-			],
-			effect: { type: 'geo-weather', forecast }
+			lines: [line('Looking up Granger, IN...', 'dimmed')],
+			effect: {
+				type: 'weather-at',
+				lat: GRANGER_INDIANA.lat,
+				lon: GRANGER_INDIANA.lon,
+				forecast
+			}
 		};
 	}
 	return {

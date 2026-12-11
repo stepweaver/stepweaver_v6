@@ -23,7 +23,6 @@ export type ContactDraft = {
 export type ShellEffect =
 	| { type: 'navigate'; href: string; external: boolean }
 	| { type: 'weather'; query: string; forecast: boolean }
-	| { type: 'geo-weather'; forecast: boolean }
 	| { type: 'weather-at'; lat: number; lon: number; forecast: boolean; note?: string }
 	| { type: 'contact-send'; draft: ContactDraft }
 	| { type: 'chat'; message: string }

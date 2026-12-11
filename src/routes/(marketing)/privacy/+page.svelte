@@ -26,7 +26,10 @@
 		<section>
 			<h2>Cookies</h2>
 
-			<p>Theme preference is stored in localStorage only. No tracking cookies are used.</p>
+			<p>
+				Theme and environmental-effects preferences are stored in localStorage only. No tracking
+				cookies are used.
+			</p>
 		</section>
 
 		<section>

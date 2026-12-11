@@ -106,9 +106,8 @@ export function snowMotionLabel(reducedMotion: boolean, documentHidden: boolean)
 
 /**
  * Automatic intensity, wind, and melt follow `snapshot.weather`, which is the
- * last successful lookup kept in the snow session. A fresher shared weather
- * response replaces it only when that lookup succeeds. This command does not
- * request a new forecast.
+ * last successful Granger observation. A failed refresh leaves that reading
+ * in place. This command does not request a new forecast.
  */
 export function snowStatusReport(
 	snapshot: SnowSessionSnapshot,
@@ -125,11 +124,11 @@ export function snowStatusReport(
 function statusWeather(snapshot: SnowSessionSnapshot): string {
 	const weather = snapshot.weather;
 	if (!weather || !weather.condition.trim()) {
-		return '  weather: unavailable. automatic mode stays idle until a lookup succeeds';
+		return '  weather: unavailable. automatic mode stays idle until Granger weather is read';
 	}
 	const temp =
 		weather.tempF === null ? 'temperature unavailable' : `${Math.round(weather.tempF)}°F`;
-	return `  weather: ${weather.condition}, ${temp}. automatic mode uses this latest successful lookup`;
+	return `  weather: ${weather.condition}, ${temp}. automatic mode follows Granger, Indiana`;
 }
 
 export function snowReport(
@@ -145,7 +144,7 @@ export function snowReport(
 }
 
 function autoDetail(weather: SnowWeather | null): string {
-	if (!weather || !weather.condition.trim()) return '  weather unavailable';
+	if (!weather || !weather.condition.trim()) return '  Granger weather unavailable';
 	const temp =
 		weather.tempF === null ? 'temperature unavailable' : `${Math.round(weather.tempF)}°F`;
 	const wind =
