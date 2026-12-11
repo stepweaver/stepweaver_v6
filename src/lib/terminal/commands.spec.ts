@@ -39,6 +39,12 @@ describe('terminal commands', () => {
 			'roll',
 			'weather',
 			'snow',
+			'environment',
+			'rain',
+			'glass',
+			'heat',
+			'fog',
+			'storm',
 			'contact',
 			'chat',
 			'blackjack',
@@ -186,7 +192,8 @@ describe('terminal commands', () => {
 			'contact',
 			'chat',
 			'blackjack',
-			'snow'
+			'snow',
+			'environment'
 		]);
 	});
 });

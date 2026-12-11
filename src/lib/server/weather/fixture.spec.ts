@@ -44,6 +44,25 @@ describe('weather fixture', () => {
 		expect(byName.report.forecast).toHaveLength(1);
 	});
 
+	it('selects a synthetic scene without changing the default clear day', () => {
+		const storm = lookupWeatherFixture({ lat: '41.753', lon: '-86.111', preset: 'storm' });
+		expect(storm.ok).toBe(true);
+		if (!storm.ok || !('report' in storm)) throw new Error('expected a storm report');
+		expect(storm.report.condition).toBe('thunderstorm');
+		expect(storm.report.tempF).toBe(68);
+
+		const heat = lookupWeatherFixture({ query: 'Granger', preset: 'heat' });
+		expect(heat.ok).toBe(true);
+		if (!heat.ok || !('report' in heat)) throw new Error('expected a heat report');
+		expect(heat.report.tempF).toBe(94);
+
+		const unknown = lookupWeatherFixture({ lat: '41.753', lon: '-86.111', preset: 'monsoon' });
+		expect(unknown.ok).toBe(true);
+		if (!unknown.ok || !('report' in unknown)) throw new Error('expected the default report');
+		expect(unknown.report.condition).toBe('clear sky');
+		expect(unknown.report.tempF).toBe(42);
+	});
+
 	it('does not invent a report for an unknown place', () => {
 		expect(lookupWeatherFixture({ query: 'Atlantis' }).ok).toBe(false);
 		expect(lookupWeatherFixture({ lat: '10', lon: '10' }).ok).toBe(false);

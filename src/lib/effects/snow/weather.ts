@@ -12,6 +12,10 @@ export const SNOW_SPAWN_PER_SECOND: Record<'light' | 'moderate' | 'heavy', numbe
 	heavy: 40
 };
 
+/** Denser than heavy, with a fixed crosswind so the command does not borrow Granger's wind. */
+export const BLIZZARD_SPAWN_PER_SECOND = 64;
+export const BLIZZARD_WIND_X = 36;
+
 export const MOBILE_SPAWN_SCALE = 0.42;
 const FREEZING_F = 32;
 
@@ -20,7 +24,8 @@ export function snowWeatherFromReport(report: WeatherReport): SnowWeather {
 		condition: typeof report.condition === 'string' ? report.condition : '',
 		tempF: finiteOrNull(report.tempF),
 		windMph: finiteOrNull(report.windMph),
-		windDeg: finiteOrNull(report.windDeg)
+		windDeg: finiteOrNull(report.windDeg),
+		humidity: finiteOrNull(report.humidity)
 	};
 }
 
@@ -65,6 +70,13 @@ export function snowForces(
 ): SnowForces {
 	if (mode === 'off') return { spawnPerSecond: 0, windX: 0, meltPerSecond: 0 };
 	const density = mobile ? MOBILE_SPAWN_SCALE : 1;
+	if (mode === 'blizzard') {
+		return {
+			spawnPerSecond: BLIZZARD_SPAWN_PER_SECOND * density,
+			windX: BLIZZARD_WIND_X,
+			meltPerSecond: 0
+		};
+	}
 	if (mode !== 'auto') {
 		return {
 			spawnPerSecond: SNOW_SPAWN_PER_SECOND[mode] * density,
@@ -88,6 +100,7 @@ export function interpretSnowCommand(args: string[]): SnowAction | 'status' | nu
 	if (
 		word === 'light' ||
 		word === 'heavy' ||
+		word === 'blizzard' ||
 		word === 'off' ||
 		word === 'clear' ||
 		word === 'auto' ||
@@ -105,9 +118,10 @@ export function snowMotionLabel(reducedMotion: boolean, documentHidden: boolean)
 }
 
 /**
- * Automatic intensity, wind, and melt follow `snapshot.weather`, which is the
- * last successful Granger observation. A failed refresh leaves that reading
- * in place. This command does not request a new forecast.
+ * Automatic intensity, wind, and melt follow the shared Granger observation.
+ * A failed refresh leaves that reading in place until it is older than the
+ * freshness bound, after which automatic mode idles. This command does not
+ * request a new forecast.
  */
 export function snowStatusReport(
 	snapshot: SnowSessionSnapshot,

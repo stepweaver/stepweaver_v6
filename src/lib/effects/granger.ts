@@ -5,7 +5,8 @@ import type { WeatherReport } from '$lib/weather/format';
 
 /**
  * Current conditions only. The forecast is a terminal lookup, not an input to the effect.
- * A failure leaves the last successful Granger reading in place.
+ * A failure leaves the last successful Granger reading in place. The scene stops
+ * following it once the observation is older than the freshness bound.
  */
 export async function refreshGrangerWeather(
 	fetchImpl: typeof fetch = fetch,

@@ -1,18 +1,34 @@
 import { resetEnvironmentPreference, writeEnvironmentPreference } from '$lib/effects/environment';
+import {
+	readManual,
+	resetManual,
+	setGlassEnabled,
+	setManualAtmosphere,
+	type ManualAtmosphere
+} from '$lib/effects/manual';
+import { readObservation, rememberObservation, resetObservation } from '$lib/effects/observation';
 import type { SnowAction, SnowMode, SnowSessionSnapshot, SnowWeather } from './types';
 
 type Listener = (_snapshot: SnowSessionSnapshot) => void;
 
 let mode: SnowMode = 'auto';
 let clearGeneration = 0;
-let weather: SnowWeather | null = null;
 const listeners = new Set<Listener>();
 
 export function readSnowSession(): SnowSessionSnapshot {
+	const stored = readObservation();
 	return {
 		mode,
 		clearGeneration,
-		weather: weather ? { ...weather } : null
+		weather: stored
+			? {
+					condition: stored.condition,
+					tempF: stored.tempF,
+					windMph: stored.windMph,
+					windDeg: stored.windDeg,
+					humidity: stored.humidity ?? null
+				}
+			: null
 	};
 }
 
@@ -24,7 +40,8 @@ export function subscribeSnowSession(listener: Listener): () => void {
 export function resetSnowSession() {
 	mode = 'auto';
 	clearGeneration = 0;
-	weather = null;
+	resetObservation();
+	resetManual();
 	resetEnvironmentPreference();
 	emit();
 }
@@ -34,6 +51,14 @@ export function applySnowAction(action: SnowAction) {
 	else {
 		mode = action;
 		writeEnvironmentPreference(action === 'off' ? 'off' : 'on');
+		if (action === 'off') {
+			setManualAtmosphere({ kind: 'off' });
+			setGlassEnabled(false);
+		} else if (action === 'auto') {
+			setManualAtmosphere({ kind: 'auto' });
+		} else {
+			setManualAtmosphere({ kind: 'snow', intensity: action });
+		}
 	}
 	emit();
 }
@@ -42,17 +67,35 @@ export function applySnowAction(action: SnowAction) {
 export function setEnvironmentalEffects(enabled: boolean) {
 	if (enabled) {
 		if (mode === 'off') mode = 'auto';
+		setManualAtmosphere({ kind: 'auto' });
+		setGlassEnabled(false);
 	} else {
 		clearGeneration += 1;
 		mode = 'off';
+		setManualAtmosphere({ kind: 'off' });
+		setGlassEnabled(false);
 	}
 	writeEnvironmentPreference(enabled ? 'on' : 'off');
 	emit();
 }
 
-/** Keeps the last successful reading. A failed lookup should not call this. */
+/**
+ * A manual rain, heat, fog, storm, or clear scene still uses the shared toggle.
+ * Snow intensity is left behind so the manual scene is the one on screen.
+ */
+export function enableEnvironmentForManual() {
+	mode = 'auto';
+	writeEnvironmentPreference('on');
+	emit();
+}
+
+export function readManualAtmosphere(): ManualAtmosphere {
+	return readManual().atmosphere;
+}
+
+/** Keeps the last successful reading and stamps it as fresh. A failed lookup should not call this. */
 export function rememberSnowWeather(next: SnowWeather | null) {
-	weather = next ? { ...next } : null;
+	rememberObservation(next, Date.now());
 	emit();
 }
 

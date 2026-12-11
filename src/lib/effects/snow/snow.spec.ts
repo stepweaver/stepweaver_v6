@@ -290,15 +290,19 @@ describe('snow commands', () => {
 			'snow: auto',
 			'  Granger weather unavailable'
 		]);
-		const unknown = dispatchCommand('snow blizzard');
+		expect(dispatchCommand('snow blizzard').effect).toEqual({ type: 'snow', action: 'blizzard' });
+		expect(dispatchCommand('snow blizzard').lines[0]?.content).toBe('snow: blizzard');
+		const unknown = dispatchCommand('snow sideways');
 		expect(unknown.effect).toBeUndefined();
-		expect(unknown.lines[0]?.content).toBe('Usage: snow [light|heavy|off|clear|auto|status]');
+		expect(unknown.lines[0]?.content).toBe(
+			'Usage: snow [light|heavy|blizzard|off|clear|auto|status]'
+		);
 		expect(dispatchCommand('snow light extra').effect).toBeUndefined();
 		const help = dispatchCommand('help')
 			.lines.map((entry) => entry.content)
 			.join('\n');
 		expect(help).toContain(
-			'snow [light|heavy|off|clear|auto|status]: Settle pixel snow on the glass'
+			'snow [light|heavy|blizzard|off|clear|auto|status]: Settle pixel snow on the glass'
 		);
 		expect(dispatchCommand('snow status').effect).toBeUndefined();
 		expect(dispatchCommand('snow status').lines.map((entry) => entry.content)).toEqual(

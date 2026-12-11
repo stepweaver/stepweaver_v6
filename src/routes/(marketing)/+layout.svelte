@@ -10,7 +10,9 @@
 
 	let { children } = $props();
 	const consoleRoute = $derived(page.url.pathname === '/terminal');
-	const privateDashboard = $derived(page.url.pathname === '/payroll');
+	const privateDashboard = $derived(
+		page.url.pathname === '/payroll' || page.url.pathname.startsWith('/payroll/')
+	);
 
 	let main: HTMLElement | undefined;
 	let pageFade: Animation | undefined;

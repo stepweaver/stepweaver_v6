@@ -8,7 +8,7 @@ Status recorded 10 December 2026 from this working tree. Verified means a unit t
 - Editorial image delivery keeps one deadline across redirects and body reads (`editorial-image-response.ts`).
 - Payroll responses take `private, no-store` from `applyPayrollPrivacy`, including paths that return `fail()` or redirect without their own `setHeaders`.
 - Field Journal publication remains explicit opt-in.
-- Snow particle caps are 300 desktop and 100 mobile. Spawn rates are 8 / 20 / 40 per second on desktop, scaled by 0.42 on mobile. Manual modes do not melt or take wind from a warm observation. Automatic mode uses the last successful lookup.
+- Snow particle caps are 300 desktop and 100 mobile. Spawn rates are 8 / 20 / 40 per second on desktop, scaled by 0.42 on mobile. Manual snow modes do not melt or take wind from a warm observation. Automatic mode uses the last successful Granger lookup while it is younger than 30 minutes. A failed refresh keeps that reading until the bound, then automatic mode idles and leftover snow and wetness fade. Rain, splashes, glass droplets, heat columns, and fog wisps each have a fixed pool. The canvas stays 1× CSS pixels and does not use a full-page filter.
 - Surface geometry is cached until navigation, resize, or scroll. The canvas backing store is 1× CSS pixels.
 - The circuit and snow loops stop while the document is hidden and when reduced motion is requested.
 - CarrierCycle compare-and-swap keeps two overlapping additions. Corrupt reads do not write. Legacy import refuses a second write and a bad payload.

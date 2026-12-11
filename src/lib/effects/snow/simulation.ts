@@ -8,8 +8,9 @@ import type { SnowForces } from './types';
 export type Rng = () => number;
 
 export const COLUMN_PX = 4;
-export const MAX_GROUND_PX = 40;
-export const MAX_SURFACE_PX = 16;
+/** Taller banks than the first snow pass. Columns still stop at this cap. */
+export const MAX_GROUND_PX = 56;
+export const MAX_SURFACE_PX = 24;
 /** Neighbor columns may differ by one visible bank step before snow moves across. */
 export const REPOSE_PX = 4;
 export const ACCUMULATION_STEP_PX = 4;
@@ -332,14 +333,14 @@ function activate(flake: Flake, world: SnowWorld) {
 function rollAppearance(rng: Rng): { kind: SpriteKind; size: number; depth: number } {
 	const roll = unit(rng);
 	const depthNoise = unit(rng);
-	if (roll < 0.58) return { kind: 'pixel', size: 2, depth: depthNoise * 0.28 };
-	if (roll < 0.84) {
-		return { kind: 'cluster', size: roll < 0.72 ? 3 : 4, depth: 0.3 + depthNoise * 0.28 };
+	if (roll < 0.4) return { kind: 'pixel', size: 3, depth: depthNoise * 0.28 };
+	if (roll < 0.7) {
+		return { kind: 'cluster', size: roll < 0.55 ? 4 : 5, depth: 0.28 + depthNoise * 0.3 };
 	}
-	if (roll < 0.96) {
-		return { kind: 'cross', size: roll < 0.9 ? 4 : 5, depth: 0.62 + depthNoise * 0.22 };
+	if (roll < 0.93) {
+		return { kind: 'cross', size: roll < 0.82 ? 5 : 6, depth: 0.58 + depthNoise * 0.24 };
 	}
-	return { kind: 'crystal', size: 6, depth: 0.9 + depthNoise * 0.1 };
+	return { kind: 'crystal', size: 6, depth: 0.88 + depthNoise * 0.12 };
 }
 
 function unit(rng: Rng): number {

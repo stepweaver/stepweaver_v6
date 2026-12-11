@@ -1,5 +1,13 @@
 import { deserialize } from '$app/forms';
 import type { ActionResult } from '@sveltejs/kit';
+import {
+	applyEnvironmentCommand,
+	applyFogCommand,
+	applyGlassCommand,
+	applyHeatCommand,
+	applyRainCommand,
+	applyStormCommand
+} from '$lib/effects/control';
 import { applySnowAction } from '$lib/effects/snow/session';
 import { formatWeatherLines, type WeatherReport } from '$lib/weather/format';
 import type { ContactDraft, ShellEffect, TerminalLine, WeatherOption } from './types';
@@ -20,6 +28,30 @@ export async function performEffect(
 ): Promise<EffectOutcome> {
 	if (effect.type === 'snow') {
 		applySnowAction(effect.action);
+		return { lines: [] };
+	}
+	if (effect.type === 'environment') {
+		applyEnvironmentCommand(effect.action);
+		return { lines: [] };
+	}
+	if (effect.type === 'rain') {
+		applyRainCommand(effect.action);
+		return { lines: [] };
+	}
+	if (effect.type === 'glass') {
+		applyGlassCommand(effect.action);
+		return { lines: [] };
+	}
+	if (effect.type === 'heat') {
+		applyHeatCommand(effect.action);
+		return { lines: [] };
+	}
+	if (effect.type === 'fog') {
+		applyFogCommand(effect.action);
+		return { lines: [] };
+	}
+	if (effect.type === 'storm') {
+		applyStormCommand(effect.action);
 		return { lines: [] };
 	}
 	if (effect.type === 'weather') return cityWeather(effect.query, effect.forecast, fetchImpl);

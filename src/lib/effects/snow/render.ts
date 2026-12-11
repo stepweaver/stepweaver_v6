@@ -134,9 +134,9 @@ export function spriteMask(kind: SpriteKind, variant: number): Mask {
 export function snowCap(column: number): { insetLeft: number; insetRight: number; raise: number } {
 	const kind = ((column * 13 + 5) >>> 0) % 5;
 	if (kind === 0) return { insetLeft: 0, insetRight: 2, raise: 0 };
-	if (kind === 1) return { insetLeft: 2, insetRight: 0, raise: 2 };
-	if (kind === 2) return { insetLeft: 0, insetRight: 0, raise: 2 };
-	if (kind === 3) return { insetLeft: 1, insetRight: 1, raise: 0 };
+	if (kind === 1) return { insetLeft: 2, insetRight: 0, raise: 4 };
+	if (kind === 2) return { insetLeft: 0, insetRight: 0, raise: 4 };
+	if (kind === 3) return { insetLeft: 1, insetRight: 1, raise: 2 };
 	return { insetLeft: 0, insetRight: 0, raise: 0 };
 }
 
@@ -150,9 +150,24 @@ export function renderSnow(
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
 	ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 	ctx.imageSmoothingEnabled = false;
+	paintSnow(ctx, world, palette, pixel);
+}
+
+/** Draws drifts and flakes without clearing. The atmosphere frame clears once. */
+export function paintSnow(
+	ctx: CanvasRenderingContext2D,
+	world: SnowWorld,
+	palette: SnowPalette,
+	pixel: number
+) {
 	paintField(ctx, world.ground, palette, pixel);
 	for (const surface of world.surfaces) paintField(ctx, surface, palette, pixel);
 	paintFlakes(ctx, world, palette, pixel);
+}
+
+function spriteCell(kind: SpriteKind, pixel: number): number {
+	const base = kind === 'pixel' ? 3 : kind === 'cluster' ? 4 : kind === 'cross' ? 4 : 5;
+	return Math.max(2, Math.round(base * pixel));
 }
 
 function paintFlakes(
@@ -171,10 +186,7 @@ function paintFlakes(
 		const originX = Math.round(flake.x * pixel);
 		const originY = Math.round(flake.y * pixel);
 		const mask = spriteMask(flake.kind, flake.variant);
-		const cell =
-			flake.kind === 'pixel'
-				? Math.max(2, Math.round(flake.size * pixel))
-				: Math.max(2, Math.round(2 * pixel));
+		const cell = spriteCell(flake.kind, pixel);
 		for (let row = 0; row < mask.length; row++) {
 			const line = mask[row];
 			if (!line) continue;

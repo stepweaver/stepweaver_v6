@@ -26,6 +26,12 @@ export type ShellEffect =
 	| { type: 'weather-at'; lat: number; lon: number; forecast: boolean; note?: string }
 	| { type: 'contact-send'; draft: ContactDraft }
 	| { type: 'chat'; message: string }
-	| { type: 'snow'; action: SnowAction };
+	| { type: 'snow'; action: SnowAction }
+	| { type: 'environment'; action: 'auto' | 'off' }
+	| { type: 'rain'; action: 'light' | 'moderate' | 'heavy' | 'off' }
+	| { type: 'glass'; action: 'on' | 'off' }
+	| { type: 'heat'; action: 'on' | 'off' }
+	| { type: 'fog'; action: 'on' | 'off' }
+	| { type: 'storm'; action: 'on' | 'off' };
 
 export type ShellMode = 'shell' | 'codex' | 'contact' | 'weather' | 'blackjack' | 'adventure';

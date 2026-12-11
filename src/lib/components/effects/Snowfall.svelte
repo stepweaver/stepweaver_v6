@@ -1,7 +1,41 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { renderSnow, snowCanvasSize, snowPalette } from '$lib/effects/snow/render';
+	import { paintBolt, paintFog, paintHeat, paintStormShelf } from '$lib/effects/atmosphere/paint';
+	import {
+		createFogField,
+		createHeatField,
+		createStormClock,
+		stepFog,
+		stepHeat,
+		stepStorm
+	} from '$lib/effects/atmosphere/field';
+	import {
+		blendTarget,
+		presentRain,
+		presentSnow,
+		resolveChannels,
+		type ChannelTarget
+	} from '$lib/effects/conditions';
+	import { paintGlass } from '$lib/effects/glass/render';
+	import {
+		createGlassWorld,
+		dismissGlass,
+		glassHasBody,
+		stepGlass,
+		syncGlassViewport
+	} from '$lib/effects/glass/simulation';
+	import { readManual, subscribeManual } from '$lib/effects/manual';
+	import { observationIsFresh, subscribeObservation } from '$lib/effects/observation';
+	import { paintRain, rainPalette } from '$lib/effects/rain/render';
+	import {
+		createRainWorld,
+		rainHasBody,
+		stepRain,
+		syncRainSurfaces,
+		syncRainViewport
+	} from '$lib/effects/rain/simulation';
+	import { paintSnow, snowCanvasSize, snowPalette } from '$lib/effects/snow/render';
 	import { readSnowSession, subscribeSnowSession } from '$lib/effects/snow/session';
 	import {
 		COLUMN_PX,
@@ -18,11 +52,12 @@
 	} from '$lib/effects/snow/simulation';
 	import { createSurfaceCache } from '$lib/effects/snow/surfaces';
 	import type { SnowSessionSnapshot } from '$lib/effects/snow/types';
-	import { snowForces } from '$lib/effects/snow/weather';
+	import { approachBlend, blendIsIdle, createBlend } from '$lib/effects/transition';
 	import { currentTheme } from '$lib/theme/apply-theme';
 	import type { ThemeId } from '$lib/theme/themes';
 
 	let canvas = $state<HTMLCanvasElement>();
+	let glassCanvas = $state<HTMLCanvasElement>();
 	let refreshSurfaces: (() => void) | null = null;
 
 	afterNavigate(() => {
@@ -31,12 +66,20 @@
 
 	onMount(() => {
 		const canvasEl = canvas;
+		const glassEl = glassCanvas;
 		const layer = canvasEl?.parentElement;
-		if (!canvasEl || !layer) return;
+		if (!canvasEl || !glassEl || !layer) return;
 		const node: HTMLCanvasElement = canvasEl;
+		const glassNode: HTMLCanvasElement = glassEl;
 		const host: HTMLElement = layer;
 
 		const world = createSnowWorld(host.clientWidth || 1, host.clientHeight || 1);
+		const rain = createRainWorld(host.clientWidth || 1, host.clientHeight || 1);
+		const glass = createGlassWorld(host.clientWidth || 1, host.clientHeight || 1);
+		let heat = createHeatField(host.clientWidth || 1, host.clientHeight || 1);
+		let fog = createFogField(host.clientWidth || 1, host.clientHeight || 1);
+		const storm = createStormClock(performance.now());
+		const blend = createBlend();
 		const surfaces = createSurfaceCache();
 		const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 		const measured: SurfaceRect[] = [];
@@ -45,6 +88,8 @@
 		let reduced = motion.matches;
 		let snapshot: SnowSessionSnapshot = readSnowSession();
 		let seenClear = snapshot.clearGeneration;
+		let channels: ChannelTarget = readChannels();
+		let bolt = 0;
 		let alive = true;
 		let frame = 0;
 		let lastTime = 0;
@@ -55,6 +100,18 @@
 		let paintStride = 1;
 		let framesSincePaint = 0;
 		const ctx = node.getContext('2d');
+		const glassCtx = glassNode.getContext('2d');
+
+		function readChannels(): ChannelTarget {
+			const manual = readManual();
+			return resolveChannels({
+				manual: manual.atmosphere,
+				glass: manual.glass,
+				weather: readSnowSession().weather,
+				fresh: observationIsFresh(Date.now()),
+				mobile: (viewWidth || host.clientWidth) < MOBILE_VIEWPORT_PX
+			});
+		}
 
 		function collectSurfaces() {
 			surfaceNodes = [];
@@ -84,12 +141,12 @@
 			return measured;
 		}
 
-		function resizeCanvas(width: number, height: number) {
+		function resizeCanvas(target: HTMLCanvasElement, width: number, height: number) {
 			const size = snowCanvasSize(width, height, window.devicePixelRatio || 1);
 			scale = size.scale;
-			if (node.width !== size.width || node.height !== size.height) {
-				node.width = size.width;
-				node.height = size.height;
+			if (target.width !== size.width || target.height !== size.height) {
+				target.width = size.width;
+				target.height = size.height;
 			}
 		}
 
@@ -101,31 +158,78 @@
 				viewWidth = width;
 				viewHeight = height;
 				syncViewport(world, width, height);
-				resizeCanvas(width, height);
+				syncRainViewport(rain, width, height);
+				syncGlassViewport(glass, width, height);
+				heat = createHeatField(width, height);
+				fog = createFogField(width, height);
+				resizeCanvas(node, width, height);
+				resizeCanvas(glassNode, width, height);
 				surfaces.invalidate();
 			}
 			if (surfaces.isDirty()) {
 				collectSurfaces();
-				syncSurfaces(world, surfaces.read(measureSurfaces));
+				const rects = surfaces.read(measureSurfaces);
+				syncSurfaces(world, rects);
+				syncRainSurfaces(rain, rects);
 			}
 			return { width, height };
 		}
 
-		function paint() {
-			if (!ensureLayout() || !ctx) return;
-			renderSnow(ctx, world, snowPalette(theme), scale);
+		function renderAll() {
+			if (!ensureLayout() || !ctx || !glassCtx) return;
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ctx.clearRect(0, 0, node.width, node.height);
+			ctx.imageSmoothingEnabled = false;
+			paintFog(ctx, fog, blend.fog, theme);
+			paintHeat(ctx, heat, blend.heat, viewWidth, viewHeight);
+			paintStormShelf(ctx, blend.storm, viewWidth);
+			paintSnow(ctx, world, snowPalette(theme), scale);
+			paintRain(ctx, rain, rainPalette(theme), scale);
+			paintBolt(ctx, bolt, viewWidth, viewHeight, Math.floor(storm.startedAt) || 3);
+			glassCtx.setTransform(1, 0, 0, 1, 0, 0);
+			glassCtx.clearRect(0, 0, glassNode.width, glassNode.height);
+			glassCtx.imageSmoothingEnabled = false;
+			if (blend.glass > 0.02) paintGlass(glassCtx, glass, theme, scale);
 		}
 
 		function clearCanvas() {
-			if (!ctx) return;
-			ctx.setTransform(1, 0, 0, 1, 0, 0);
-			ctx.clearRect(0, 0, node.width, node.height);
+			if (ctx) {
+				ctx.setTransform(1, 0, 0, 1, 0, 0);
+				ctx.clearRect(0, 0, node.width, node.height);
+			}
+			if (glassCtx) {
+				glassCtx.setTransform(1, 0, 0, 1, 0, 0);
+				glassCtx.clearRect(0, 0, glassNode.width, glassNode.height);
+			}
 		}
 
 		function mark() {
+			channels = readChannels();
+			const manual = readManual();
 			node.dataset.mode = snapshot.mode;
+			node.dataset.scene = channels.scene;
+			node.dataset.intensity = channels.intensity;
+			node.dataset.glass = manual.glass ? 'on' : 'off';
 			node.dataset.motion = reduced ? 'reduced' : document.hidden ? 'hidden' : 'run';
 			node.dataset.quality = paintStride > 1 ? 'reduced' : 'full';
+			glassNode.dataset.glass = manual.glass ? 'on' : 'off';
+		}
+
+		function sceneResting(snowForce: ReturnType<typeof presentSnow>): boolean {
+			if (
+				channels.snow > 0 ||
+				channels.rain > 0 ||
+				channels.heat > 0 ||
+				channels.fog > 0 ||
+				channels.storm > 0 ||
+				channels.glass > 0
+			) {
+				return false;
+			}
+			if (!blendIsIdle(blend)) return false;
+			if (!snowIsSettled(world, snowForce)) return false;
+			if (rainHasBody(rain) || glassHasBody(glass)) return false;
+			return bolt <= 0;
 		}
 
 		function stop() {
@@ -152,15 +256,26 @@
 				frame = 0;
 				return;
 			}
-			const forces = snowForces(snapshot.mode, snapshot.weather, box.width < MOBILE_VIEWPORT_PX);
-			stepSnow(world, dt, forces);
+			channels = readChannels();
+			approachBlend(blend, blendTarget(channels), dt);
+			const snowForce = presentSnow(channels, blend);
+			stepSnow(world, dt, snowForce);
+			stepRain(rain, dt, presentRain(channels, blend));
+			stepGlass(glass, dt, {
+				spawnPerSecond: blend.glass * (channels.rain > 0 ? 14 : 6),
+				windX: channels.rainWind * 0.15
+			});
+			if (channels.glass === 0 && blend.glass < 0.02) dismissGlass(glass);
+			stepHeat(heat, dt, box.width, box.height);
+			stepFog(fog, dt, box.width);
+			bolt = stepStorm(storm, now, channels.storm > 0.4 && blend.storm > 0.25, Math.random);
 			framesSincePaint += 1;
-			if (framesSincePaint >= paintStride && ctx) {
-				renderSnow(ctx, world, snowPalette(theme), scale);
+			if (framesSincePaint >= paintStride) {
+				renderAll();
 				framesSincePaint = 0;
 				mark();
 			}
-			if (snowIsSettled(world, forces)) {
+			if (sceneResting(snowForce)) {
 				frame = 0;
 				return;
 			}
@@ -184,7 +299,7 @@
 			if (!alive || reduced) return;
 			surfaces.invalidate();
 			ensureLoop();
-			if (!frame) paint();
+			if (!frame) renderAll();
 		}
 
 		function onTheme() {
@@ -192,7 +307,9 @@
 			if (next === theme) return;
 			theme = next;
 			if (reduced || frame) return;
-			if (snowHasBody(world)) paint();
+			if (snowHasBody(world) || rainHasBody(rain) || glassHasBody(glass) || !blendIsIdle(blend)) {
+				renderAll();
+			}
 		}
 
 		function onMotion() {
@@ -208,12 +325,19 @@
 			seenClear = consumeSnowClear(world, seenClear, next.clearGeneration);
 			snapshot = next;
 			ensureLoop();
-			if (!frame && !reduced) paint();
+			if (!frame && !reduced) renderAll();
 		}
 
 		refreshSurfaces = invalidateAndPaint;
 
 		const unsubscribe = subscribeSnowSession(applySnapshot);
+		const unsubscribeManual = subscribeManual(() => {
+			ensureLoop();
+			if (!frame && !reduced) renderAll();
+		});
+		const unsubscribeObservation = subscribeObservation(() => {
+			ensureLoop();
+		});
 		const observer = new MutationObserver(onTheme);
 		observer.observe(document.documentElement, {
 			attributes: true,
@@ -236,6 +360,8 @@
 			refreshSurfaces = null;
 			stop();
 			unsubscribe();
+			unsubscribeManual();
+			unsubscribeObservation();
 			observer.disconnect();
 			resizeObserver.disconnect();
 			motion.removeEventListener('change', onMotion);
@@ -249,7 +375,14 @@
 </script>
 
 <div class="snow-layer" inert aria-hidden="true">
-	<canvas bind:this={canvas} class="snow-canvas" data-mode="auto" data-motion="run"></canvas>
+	<canvas
+		bind:this={canvas}
+		class="snow-canvas"
+		data-mode="auto"
+		data-scene="clear"
+		data-motion="run"
+	></canvas>
+	<canvas bind:this={glassCanvas} class="glass-canvas" data-glass="off"></canvas>
 </div>
 
 <style>
@@ -262,7 +395,10 @@
 		pointer-events: none;
 	}
 
-	.snow-canvas {
+	.snow-canvas,
+	.glass-canvas {
+		position: absolute;
+		inset: 0;
 		display: block;
 		width: 100%;
 		height: 100%;
@@ -270,8 +406,13 @@
 		image-rendering: crisp-edges;
 	}
 
+	.glass-canvas[data-glass='off'] {
+		visibility: hidden;
+	}
+
 	@media (prefers-reduced-motion: reduce) {
-		.snow-canvas {
+		.snow-canvas,
+		.glass-canvas {
 			visibility: hidden;
 		}
 	}

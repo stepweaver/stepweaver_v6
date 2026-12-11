@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { refreshGrangerWeather } from '$lib/effects/granger';
 import {
+	observationIsFresh,
+	rememberObservation,
+	OBSERVATION_MAX_AGE_MS
+} from '$lib/effects/observation';
+import {
 	applySnowAction,
 	readSnowSession,
 	resetSnowSession,
@@ -148,5 +153,16 @@ describe('environmental effects', () => {
 		}, controller.signal);
 		expect(aborted).toBe(false);
 		expect(readSnowSession().weather?.condition).toBe('light snow');
+	});
+
+	it('stops trusting a Granger reading after the freshness bound', () => {
+		rememberObservation(
+			{ condition: 'thunderstorm', tempF: 70, windMph: 20, windDeg: 200, humidity: 90 },
+			0
+		);
+		expect(readSnowSession().weather?.condition).toBe('thunderstorm');
+		expect(observationIsFresh(OBSERVATION_MAX_AGE_MS)).toBe(true);
+		expect(observationIsFresh(OBSERVATION_MAX_AGE_MS + 1)).toBe(false);
+		expect(readSnowSession().weather?.condition).toBe('thunderstorm');
 	});
 });

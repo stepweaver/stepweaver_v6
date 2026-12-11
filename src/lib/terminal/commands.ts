@@ -1,3 +1,10 @@
+import {
+	environmentStatusLines,
+	interpretEnvironmentCommand,
+	interpretGlassCommand,
+	interpretRainCommand,
+	interpretToggleCommand
+} from '$lib/effects/control';
 import { GRANGER_INDIANA } from '$lib/effects/environment';
 import { readSnowSession } from '$lib/effects/snow/session';
 import {
@@ -108,8 +115,14 @@ const MODULES: readonly CommandModule[] = [
 	{
 		title: 'Snow',
 		tag: 'MOD-08',
-		body: 'Pixel snow on the glass. Light, heavy, off, clear, status, or automatic Granger weather.',
+		body: 'Pixel snow on the glass. Light, heavy, blizzard, off, clear, status, or automatic Granger weather.',
 		command: 'snow'
+	},
+	{
+		title: 'Environment',
+		tag: 'MOD-09',
+		body: 'Rain, wet glass, heat, fog, and storms. Manual scenes ignore Granger. environment auto follows it again.',
+		command: 'environment'
 	}
 ];
 
@@ -214,10 +227,12 @@ function weatherLines(args: string[]): CommandResult {
 	};
 }
 
+const SNOW_USAGE = 'Usage: snow [light|heavy|blizzard|off|clear|auto|status]';
+
 function snowLines(args: string[]): CommandResult {
 	const action = interpretSnowCommand(args);
 	if (!action) {
-		return { lines: [line('Usage: snow [light|heavy|off|clear|auto|status]', 'warning')] };
+		return { lines: [line(SNOW_USAGE, 'warning')] };
 	}
 	if (action === 'status') {
 		const reduced =
@@ -235,6 +250,51 @@ function snowLines(args: string[]): CommandResult {
 		),
 		effect: { type: 'snow', action }
 	};
+}
+
+function environmentLines(args: string[]): CommandResult {
+	const action = interpretEnvironmentCommand(args);
+	if (!action) return { lines: [line('Usage: environment [auto|status|off]', 'warning')] };
+	if (action === 'status') {
+		const reduced =
+			typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const hidden = typeof document !== 'undefined' && document.hidden;
+		return {
+			lines: environmentStatusLines(reduced, hidden).map((entry) => line(entry.content, entry.tone))
+		};
+	}
+	return {
+		lines: [line(`environment: ${action}`, 'success')],
+		effect: { type: 'environment', action }
+	};
+}
+
+function rainLines(args: string[]): CommandResult {
+	const action = interpretRainCommand(args);
+	if (!action) return { lines: [line('Usage: rain [light|heavy|off]', 'warning')] };
+	return {
+		lines: [line(`rain: ${action}`, 'success')],
+		effect: { type: 'rain', action }
+	};
+}
+
+function glassLines(args: string[]): CommandResult {
+	const action = interpretGlassCommand(args);
+	if (!action) return { lines: [line('Usage: glass <on|off>', 'warning')] };
+	return {
+		lines: [line(`glass: ${action}`, 'success')],
+		effect: { type: 'glass', action }
+	};
+}
+
+function sceneLines(name: 'heat' | 'fog' | 'storm', args: string[]): CommandResult {
+	const action = interpretToggleCommand(args);
+	if (!action) return { lines: [line(`Usage: ${name} [off]`, 'warning')] };
+	const content = `${name}: ${action === 'on' ? name : 'off'}`;
+	if (name === 'heat')
+		return { lines: [line(content, 'success')], effect: { type: 'heat', action } };
+	if (name === 'fog') return { lines: [line(content, 'success')], effect: { type: 'fog', action } };
+	return { lines: [line(content, 'success')], effect: { type: 'storm', action } };
 }
 
 function chatLines(args: string[]): CommandResult {
@@ -325,9 +385,45 @@ const COMMANDS: readonly CommandSpec[] = [
 	},
 	{
 		name: 'snow',
-		usage: 'snow [light|heavy|off|clear|auto|status]',
+		usage: 'snow [light|heavy|blizzard|off|clear|auto|status]',
 		summary: 'Settle pixel snow on the glass',
 		run: (args) => snowLines(args)
+	},
+	{
+		name: 'environment',
+		usage: 'environment [auto|status|off]',
+		summary: 'Follow Granger weather or turn effects off',
+		run: (args) => environmentLines(args)
+	},
+	{
+		name: 'rain',
+		usage: 'rain [light|heavy|off]',
+		summary: 'Pixel rain on the glass',
+		run: (args) => rainLines(args)
+	},
+	{
+		name: 'glass',
+		usage: 'glass <on|off>',
+		summary: 'Wet glass on the windshield',
+		run: (args) => glassLines(args)
+	},
+	{
+		name: 'heat',
+		usage: 'heat [off]',
+		summary: 'Heat shimmer and haze',
+		run: (args) => sceneLines('heat', args)
+	},
+	{
+		name: 'fog',
+		usage: 'fog [off]',
+		summary: 'Fog and mist',
+		run: (args) => sceneLines('fog', args)
+	},
+	{
+		name: 'storm',
+		usage: 'storm [off]',
+		summary: 'Thunderstorm without rapid flashing',
+		run: (args) => sceneLines('storm', args)
 	},
 	{
 		name: 'contact',

@@ -20,8 +20,9 @@ export const GET: RequestHandler = async (event) => {
 	const lat = event.url.searchParams.get('lat');
 	const lon = event.url.searchParams.get('lon');
 	const forecast = event.url.searchParams.get('forecast') === 'true';
+	const preset = event.url.searchParams.get('fixture');
 	const result = weatherFixtureEnabled(dev, readServerEnv(event.platform, 'WEATHER_SOURCE'))
-		? lookupWeatherFixture({ query, lat, lon, forecast })
+		? lookupWeatherFixture({ query, lat, lon, forecast, preset })
 		: await lookupWeather({
 				apiKey: readServerEnv(event.platform, 'OPENWEATHER_API_KEY'),
 				query,

@@ -159,7 +159,7 @@ A retired project may become a historical case study with no demo button. That s
 
 Domain logic is in `src/lib/terminal` (parser, commands, session, history, routes, Codex, contact wizard, blackjack, adventure). Presentation is `Console.svelte` and `TerminalPage.svelte`.
 
-Shell commands: `help`, `clear`, `resume`, `cd`, `codex`, `roll`, `weather`, `snow`, `contact`, `chat`, `blackjack`, `zork`, `cancel`. `cd` only resolves destinations in `src/lib/terminal/routes.ts`, plus `codex` → writing and `dice` → dice roller. Routes this app does not serve are rejected. `cd` does not read the writing catalog. `codex` requests `GET /api/palette/writing` on first use, then `ls`, `dir`, `grep`, `filter`, and `cat` reuse that response. Until that response arrives, the console shows "Loading writing" and will not start contact, a game, or another command. Text typed during the wait stays in the input. The request aborts after 20 seconds if the response or its body has not finished. That timeout, like any other failure, says writing could not be loaded and the next writing command tries again. Blackjack and the adventure keep their own modes, including adventure save and restore in `localStorage`. Dice history uses the same engine and storage key as `/dice-roller`.
+Shell commands: `help`, `clear`, `resume`, `cd`, `codex`, `roll`, `weather`, `snow`, `environment`, `rain`, `glass`, `heat`, `fog`, `storm`, `contact`, `chat`, `blackjack`, `zork`, `cancel`. `cd` only resolves destinations in `src/lib/terminal/routes.ts`, plus `codex` → writing and `dice` → dice roller. Routes this app does not serve are rejected. `cd` does not read the writing catalog. `codex` requests `GET /api/palette/writing` on first use, then `ls`, `dir`, `grep`, `filter`, and `cat` reuse that response. Until that response arrives, the console shows "Loading writing" and will not start contact, a game, or another command. Text typed during the wait stays in the input. The request aborts after 20 seconds if the response or its body has not finished. That timeout, like any other failure, says writing could not be loaded and the next writing command tries again. Blackjack and the adventure keep their own modes, including adventure save and restore in `localStorage`. Dice history uses the same engine and storage key as `/dice-roller`.
 
 The desktop prompt sits at the end of the transcript. Narrow viewports keep the input in a sticky console frame. Effects (weather, chat, contact send) run in the browser with a 20 second abort.
 
@@ -169,9 +169,29 @@ The site launcher and terminal `chat` both `POST /api/chat`. `src/lib/server/lam
 
 Per-IP limiting is the `CHAT_RATE_LIMITER` binding (20 requests per 60 seconds). The site-wide daily attempt counter is the `LambdaDailyBudget` Durable Object. `effectiveDailyAttemptCap` is 200 through 13 December 2026 UTC and 100 from 14 December 2026 00:00 UTC, matching the announced Groq free-tier daily request count. That cap is attempts, not tokens. There is still no spend alert or provider circuit breaker. The per-IP limiter can exceed the announced 10 requests per minute; a Groq 429 falls through to OpenAI and spends another attempt.
 
-## Snow
+## Environment
 
-`Snowfall.svelte` draws pixel sprites on one canvas above the signature circuit and λ sprite. It mounts only while environmental effects are enabled and the visitor has not requested reduced motion. Manual `snow light`, `snow`, and `snow heavy` ignore the stored temperature and wind. `snow auto` and the default follow the latest successful observation for Granger, Indiana. The client requests that observation from `GET /api/weather` with fixed coordinates and no forecast, and only while effects are enabled, motion is allowed, and the tab is visible. It waits 10 minutes between requests, matching the server cache. A failed lookup keeps the previous reading. A city lookup in the terminal does not replace it. `snow off` and the Effects toggle disable the effect, remove the canvas, and stop those requests. The choice is stored in `localStorage` under `stepweaver-environment`. With no stored choice, reduced motion keeps the effect off. The signature background is independent of this toggle. `/payroll` does not mount the effect. The snow loop stops while `document.hidden` is true. Surface rectangles are measured on navigation, resize, and scroll, not on every frame. The canvas backing store is 1 CSS pixel per pixel and is displayed with `image-rendering: pixelated`.
+`Snowfall.svelte` draws the environmental canvas above the signature circuit and λ sprite. It mounts only while environmental effects are enabled and the visitor has not requested reduced motion. The header control is one Effects on/off toggle. There is no temperature readout, weather badge, or location picker.
+
+The shared observation is Granger, Indiana. The client requests it from `GET /api/weather` with fixed coordinates and no forecast, and only while effects are enabled, motion is allowed, and the tab is visible. One request is in flight at a time. It waits 10 minutes between requests, matching the server cache. A failed lookup keeps the previous reading. That reading stops driving automatic scenes after 30 minutes, which is three missed refreshes. Residuals then melt and dry instead of vanishing. A city lookup in the terminal does not replace the Granger reading.
+
+Automatic mode chooses snow, rain, heat, fog, mist, or a thunderstorm from the condition text, temperature, humidity, and wind. Manual commands ignore that reading until `environment auto`:
+
+- `environment auto`, `environment status`, `environment off`
+- `snow` with `light`, `heavy`, `blizzard`, `off`, `clear`, `auto`, `status`
+- `rain`, `rain light`, `rain heavy`, `rain off`
+- `glass on`, `glass off`
+- `heat`, `heat off`
+- `fog`, `fog off`
+- `storm`, `storm off`
+
+`snow light`, `snow`, `snow heavy`, and `snow blizzard` do not melt or take wind from a stored warm observation. Blizzard uses its own crosswind. Rain, heat, fog, glass, and storms are the same kind of manual scene. Glass is optional and stays off until `glass on`. Turning one manual scene off holds a clear scene so Granger cannot immediately replace it.
+
+Snow drifts and rain wetness share cached surface rectangles, measured on navigation, resize, and scroll, not on every frame. Channels blend over about 2.4 seconds. Snow caps stay 300 desktop and 100 mobile, at 8 / 20 / 40 flakes per second before the mobile scale. Rain, splashes, droplets, heat columns, and fog wisps use their own fixed pools. Thunder is a slow bolt with at least 6.5 seconds between blooms. Nothing samples the page or applies a full-frame CSS filter.
+
+`snow off`, `environment off`, and the Effects toggle remove the canvas and stop weather requests. The choice is stored in `localStorage` under `stepweaver-environment`. With no stored choice, reduced motion keeps the effect off. The signature background is independent of this toggle. `/payroll` does not mount the effect. The loop stops while `document.hidden` is true. The canvas backing store is 1 CSS pixel per pixel and is displayed with `image-rendering: pixelated`.
+
+Development fixture mode can answer Granger with `fixture=clear|snow-light|snow|snow-heavy|blizzard|rain-light|rain|rain-heavy|storm|fog|mist|heat`. Production ignores that parameter. The unnamed fixture stays a clear 42°F day.
 
 ## Weather and contact
 
