@@ -3,11 +3,11 @@
  * Unlayered intentionally so local component hover styles cannot mask a press.
  */
 :is(button, a.action-link, a.nav-link, a.mobile-link, a.site-logo, summary):not(
-	:disabled,
-	[aria-disabled='true'],
-	.backdrop,
-	[data-signal-feedback='off']
-):active {
+		:disabled,
+		[aria-disabled='true'],
+		.backdrop,
+		[data-signal-feedback='off']
+	):active {
 	background-color: color-mix(in oklch, var(--neon) 24%, var(--surface));
 	box-shadow:
 		inset 0 0 0 2px var(--neon),
