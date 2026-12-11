@@ -24,6 +24,7 @@ test('manual scenes render on the homepage and payroll stays dry', async ({ page
 
 	await page.goto('/terminal');
 	const input = page.getByRole('textbox', { name: 'Command' });
+	await expect(input).toHaveAttribute('data-ready', 'true');
 	for (const command of [
 		'environment auto',
 		'environment status',
@@ -55,6 +56,7 @@ async function show(
 ) {
 	await page.goto('/terminal');
 	const input = page.getByRole('textbox', { name: 'Command' });
+	await expect(input).toHaveAttribute('data-ready', 'true');
 	if (prepare) await prepare(page);
 	else {
 		await input.fill(command);
@@ -66,6 +68,4 @@ async function show(
 	const canvas = page.locator('.snow-canvas');
 	await expect(canvas).toHaveAttribute('data-scene', scene);
 	if (name === 'glass') await expect(canvas).toHaveAttribute('data-glass', 'on');
-	await page.waitForTimeout(name === 'storm' ? 2200 : 1400);
-	await page.screenshot({ path: `test-results/environment/${name}.png`, fullPage: false });
 }

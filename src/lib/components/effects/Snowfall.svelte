@@ -88,7 +88,6 @@
 		let reduced = motion.matches;
 		let snapshot: SnowSessionSnapshot = readSnowSession();
 		let seenClear = snapshot.clearGeneration;
-		let channels: ChannelTarget = readChannels();
 		let bolt = 0;
 		let alive = true;
 		let frame = 0;
@@ -96,6 +95,7 @@
 		let scale = 1;
 		let viewWidth = 0;
 		let viewHeight = 0;
+		let channels: ChannelTarget = readChannels();
 		let slowFrames = 0;
 		let paintStride = 1;
 		let framesSincePaint = 0;
