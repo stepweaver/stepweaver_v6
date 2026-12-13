@@ -4,17 +4,7 @@ City letter carriers in this payroll app can record time spent performing rural 
 
 ## What the timecard stores
 
-The daily tour gains an optional **Crossed crafts — Rural** flag, default off.
-
-When the flag is on, the tour records:
-
-- Target craft: rural.
-- Scope: entire shift or part of the shift.
-- Partial rural hours, only for a partial shift.
-- A remedy multiplier, default `0.50`.
-- Grievance status: Unreviewed, Pending, Awarded, Paid, or Denied. Default Unreviewed.
-- Optional non-identifying notes.
-- Optional awarded dollars, paid dollars, a payment date, and a pay-period reference.
+The daily tour records work performed: City (default), Rural, or Both. Only Both requires rural hours. Grievance administration is a separate save on an existing rural assignment.
 
 An entire shift does not store a rural-hour number. Those hours are the tour's paid work hours at calculation time, so editing Begin Tour, End Tour, or the unpaid meal recalculates them. Unpaid breaks and non-work leave are not rural hours. Rural hours sit inside paid work hours. They are not added on top.
 
@@ -54,7 +44,7 @@ Notes must not contain customer names or addresses. The form does not ask for th
 
 ## Storage
 
-The same Carrier's Log page remains the record. There is no second database. These columns are optional. A log that does not have them still loads, and older rows stay city-only. No backfill runs. A save that turns the flag on writes the columns and fails without changing clock rings if they are missing.
+The same Carrier's Log page remains the record. There is no second database. These columns are optional. A log that does not have them still loads, and older rows stay city-only. No backfill runs. Ordinary work entry writes only the flag, scope, and partial rural hours when applicable. A separate grievance edit writes only grievance metadata. Historical columns remain supported; no schema migration or backfill is required.
 
 | Property                     | Type      | Notes                                                |
 | ---------------------------- | --------- | ---------------------------------------------------- |

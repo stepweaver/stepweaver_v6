@@ -1083,7 +1083,7 @@ describe('notion payroll reader', () => {
 		expect(page.includes('No unpaid lunch')).toBe(true);
 		expect(page.includes('USPS reported')).toBe(false);
 		expect(page.includes('?/addEntry')).toBe(true);
-		expect(page.includes('Crossed crafts — Rural')).toBe(true);
+		expect(page.includes('Rural carrier — Cross Craft')).toBe(true);
 		expect(page.includes('?/saveCrossCraft')).toBe(true);
 		expect(page.includes('weekly-reconciliation')).toBe(false);
 		const route = readFileSync(

@@ -130,8 +130,10 @@ function crossCraftFields(form: FormData):
 			};
 	  }
 	| { ok: false } {
-	const crossCraft = boundedText(form, 'crossCraft', 8);
-	const scope = boundedText(form, 'crossCraftScope', 8);
+	const work = boundedText(form, 'workPerformed', 8);
+	if (!work.ok || !['city', 'rural', 'mixed'].includes(work.value)) return { ok: false };
+	const crossCraft = work.value === 'city' ? '' : 'on';
+	const scope = work.value === 'mixed' ? 'partial' : 'full';
 	const ruralHours = boundedText(form, 'crossCraftRuralHours', 8);
 	const notes = boundedText(form, 'crossCraftNotes', 280);
 	const multiplier = boundedText(form, 'crossCraftMultiplier', 8);
@@ -141,8 +143,6 @@ function crossCraftFields(form: FormData):
 	const paymentDate = boundedText(form, 'crossCraftPaymentDate', 10);
 	const paymentPeriod = boundedText(form, 'crossCraftPaymentPeriod', 32);
 	if (
-		!crossCraft.ok ||
-		!scope.ok ||
 		!ruralHours.ok ||
 		!notes.ok ||
 		!multiplier.ok ||
@@ -157,8 +157,8 @@ function crossCraftFields(form: FormData):
 	return {
 		ok: true,
 		fields: {
-			crossCraft: crossCraft.value,
-			crossCraftScope: scope.value,
+			crossCraft,
+			crossCraftScope: scope,
 			crossCraftRuralHours: ruralHours.value,
 			crossCraftNotes: notes.value,
 			crossCraftMultiplier: multiplier.value,
@@ -719,6 +719,7 @@ export const actions: Actions = {
 			databaseId: request.databaseId,
 			fields: {
 				pageId: textField(form, 'pageId', 64) ?? '',
+				grievanceOnly: form.get('grievanceOnly') === 'yes',
 				...crossCraft.fields
 			}
 		});

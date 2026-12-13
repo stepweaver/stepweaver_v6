@@ -5,7 +5,7 @@ import { queryNotionDatabase } from '$lib/server/writing/notion';
 import { measureShift } from '$lib/server/payroll/shift';
 import { settleTimeline, type TimelineRecord } from '$lib/server/payroll/earnings';
 import {
-	crossCraftProperties,
+	workAssignmentProperties,
 	parseTourEntryForm,
 	tourEntryCreateBody,
 	updateTourCrossCraft
@@ -514,14 +514,33 @@ describe('cross-craft remedy', () => {
 });
 
 describe('cross-craft persistence', () => {
+	it('stores only work facts for a mixed tour and no craft fields for city work', () => {
+		const city = parseTourEntryForm(entryBase);
+		const mixed = parseTourEntryForm({
+			...entryBase,
+			crossCraft: 'on',
+			crossCraftScope: 'partial',
+			crossCraftRuralHours: '2.25'
+		});
+		if (!city.ok || !mixed.ok) throw new Error('Expected valid tours');
+		const parent = { databaseId: 'db', dataSourceId: 'source-1' };
+		const cityProperties = tourEntryCreateBody(parent, city.draft).properties;
+		const mixedProperties = tourEntryCreateBody(parent, mixed.draft).properties;
+		expect(Object.keys(cityProperties).filter((key) => key.startsWith('Cross Craft'))).toEqual([]);
+		expect(Object.keys(mixedProperties).filter((key) => key.startsWith('Cross Craft'))).toEqual([
+			'Cross Craft',
+			'Cross Craft Scope',
+			'Cross Craft Rural Hours'
+		]);
+		expect(mixedProperties['Cross Craft Rural Hours']).toEqual({ number: 2.25 });
+	});
+
 	it('round-trips a full shift without storing rural hours', () => {
 		const parsed = parseTourEntryForm({
 			...entryBase,
 			date: '2026-11-29',
 			crossCraft: 'on',
-			crossCraftScope: 'full',
-			crossCraftNotes: 'Sunday rural coverage',
-			crossCraftMultiplier: '0.50'
+			crossCraftScope: 'full'
 		});
 		expect(parsed.ok).toBe(true);
 		if (!parsed.ok) return;
@@ -540,7 +559,12 @@ describe('cross-craft persistence', () => {
 		if (!shift || shift.kind !== 'shift') return;
 		expect(shift.crossCraft?.scope).toBe('full');
 		expect(shift.crossCraft?.partialRuralUnits).toBeNull();
-		expect(shift.crossCraft?.notes).toBe('Sunday rural coverage');
+		expect(shift.crossCraft?.notes).toBeNull();
+		expect(shift.crossCraft?.remedyMultiplierHundredths).toBe(50);
+		expect(Object.keys(properties).filter((key) => key.startsWith('Cross Craft'))).toEqual([
+			'Cross Craft',
+			'Cross Craft Scope'
+		]);
 		const stale = parsePayrollPages([
 			{
 				properties: {
@@ -622,9 +646,12 @@ describe('cross-craft persistence', () => {
 			}
 		});
 		expect(outside.ok).toBe(false);
-		const patch = crossCraftProperties(assignment(), 'patch');
+		const patch = workAssignmentProperties(assignment(), 'patch');
 		expect(patch['Cross Craft Rural Hours']).toEqual({ number: null });
 		expect(patch).not.toHaveProperty('Start Time');
+		expect(patch).not.toHaveProperty('Cross Craft Status');
+		expect(patch).not.toHaveProperty('Cross Craft Paid');
+		expect(patch).not.toHaveProperty('Cross Craft Multiplier');
 	});
 
 	it('loads when cross-craft columns are absent and reads them when present', async () => {
