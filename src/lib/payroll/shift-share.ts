@@ -25,7 +25,7 @@ export function buildShiftShare(input: {
 		.sort((a, b) => a.date.localeCompare(b.date));
 	if (days.length === 0) return null;
 
-	const lines: string[] = [];
+	const lines = ['Employee Shift Report'];
 	const identity = [profile.displayName, profile.position]
 		.map((value) => value.trim())
 		.filter(Boolean);
