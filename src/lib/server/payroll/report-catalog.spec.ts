@@ -67,7 +67,14 @@ describe('simple shift sharing', () => {
 			scope: { kind: 'shift', date },
 			includeNotes: true
 		});
-		expect(result?.text).toContain('Hours worked: 8.00 hours');
+		expect(result?.text).toBe(
+			[
+				'Date: 2026-11-16',
+				'Hours worked: 8.00 hours (8h 00m)',
+				'Cross Craft: Yes — Rural',
+				'Rural hours: 8.00 hours (8h 00m)'
+			].join('\n')
+		);
 		expect(result?.text).toContain('Cross Craft: Yes — Rural');
 		expect(result?.text).toContain('Rural hours: 8.00 hours');
 		expect(result?.text).not.toContain('Notes:');
