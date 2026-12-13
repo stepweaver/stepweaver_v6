@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '@sveltejs/kit';
 	import {
 		formatPostalHours,
 		GRIEVANCE_STATUSES,
@@ -76,12 +78,13 @@
 	let beginTour = $state('');
 	let endTour = $state('');
 	let lunchMinutesInput = $state('');
-	let crossCraft = $state(false);
-	let crossCraftScope = $state<'full' | 'partial'>('full');
+	let workPerformed = $state<'city' | 'rural' | 'mixed'>('city');
+	let savingTour = $state(false);
 	let ruralHours = $state('');
 	let tourClientError = $state('');
 	let editClientError = $state('');
-	let crossCraftEdit = $state<Record<string, boolean>>({});
+	let crossCraftEdit = $state<Record<string, 'city' | 'rural' | 'mixed'>>({});
+	let savingCrossCraft = $state(false);
 	let entryMiles = $state('');
 	let entryWeight = $state('');
 	let publishPublic = $state(false);
@@ -155,12 +158,12 @@
 
 	/** Form value for an optional number. Null stays blank — never stringified as 0. */
 	const ruralPreview = $derived.by(() => {
-		if (!crossCraft) return null;
+		if (workPerformed === 'city') return null;
 		const paid = paidUnitsFromTour(beginTour, endTour, unpaidLunch, lunchMinutesInput);
 		if (paid === null) return null;
-		if (crossCraftScope === 'full') return { rural: formatPostalHours(paid), city: '0.00' };
+		if (workPerformed === 'rural') return { rural: formatPostalHours(paid), city: '0.00' };
 		const rural = parsePostalDuration(ruralHours);
-		if (rural === null || rural <= 0 || rural > paid) return null;
+		if (rural === null || rural <= 0 || rural >= paid) return null;
 		return { rural: formatPostalHours(rural), city: formatPostalHours(paid - rural) };
 	});
 
@@ -171,8 +174,8 @@
 			return typeof value === 'string' ? value : '';
 		};
 		return {
-			enabled: data.get('crossCraft') === 'on',
-			scope: text('crossCraftScope'),
+			enabled: text('workPerformed') !== 'city',
+			scope: text('workPerformed') === 'mixed' ? 'partial' : 'full',
 			ruralHours: text('crossCraftRuralHours'),
 			notes: text('crossCraftNotes'),
 			multiplier: text('crossCraftMultiplier'),
@@ -184,38 +187,58 @@
 		};
 	}
 
-	function onTourSubmit(event: SubmitEvent) {
-		const form = event.currentTarget;
-		if (!(form instanceof HTMLFormElement)) return;
+	const submitTour: SubmitFunction = ({ formElement, cancel }) => {
+		if (savingTour) {
+			cancel();
+			return;
+		}
 		const paid = paidUnitsFromTour(beginTour, endTour, unpaidLunch, lunchMinutesInput);
-		const result = validateCrossCraftEntry(readCrossCraft(form), paid);
+		const result = validateCrossCraftEntry(readCrossCraft(formElement), paid);
 		if (!result.ok) {
-			event.preventDefault();
+			cancel();
 			tourClientError = result.error;
 			return;
 		}
 		tourClientError = '';
-	}
+		savingTour = true;
+		return async ({ update }) => {
+			try {
+				await update({ reset: false });
+			} finally {
+				savingTour = false;
+			}
+		};
+	};
 
-	function onCrossCraftSubmit(event: SubmitEvent) {
-		const form = event.currentTarget;
-		if (!(form instanceof HTMLFormElement)) return;
-		const raw = form.dataset.paidUnits ?? '';
+	const submitCrossCraft: SubmitFunction = ({ formElement, cancel }) => {
+		if (savingCrossCraft) {
+			cancel();
+			return;
+		}
+		const raw = formElement.dataset.paidUnits ?? '';
 		const paid = raw === '' ? null : Number(raw);
 		const result = validateCrossCraftEntry(
-			readCrossCraft(form),
+			readCrossCraft(formElement),
 			Number.isInteger(paid) ? paid : null
 		);
 		if (!result.ok) {
-			event.preventDefault();
+			cancel();
 			editClientError = result.error;
 			return;
 		}
 		editClientError = '';
-	}
+		savingCrossCraft = true;
+		return async ({ update }) => {
+			try {
+				await update({ reset: false });
+			} finally {
+				savingCrossCraft = false;
+			}
+		};
+	};
 
-	function editEnabled(pageId: string, initial: boolean): boolean {
-		return pageId in crossCraftEdit ? crossCraftEdit[pageId] === true : initial;
+	function editWork(pageId: string, enabled: boolean, scope: string | null): 'city' | 'rural' | 'mixed' {
+		return crossCraftEdit[pageId] ?? (enabled ? (scope === 'partial' ? 'mixed' : 'rural') : 'city');
 	}
 
 	function optionalNumberValue(value: number | null): string {
@@ -752,7 +775,7 @@
 																class="entry-form cross-craft-panel"
 																autocomplete="off"
 																data-paid-units={row.paidUnits ?? ''}
-																onsubmit={onCrossCraftSubmit}
+																use:enhance={submitCrossCraft}
 															>
 																<input type="hidden" name="csrf" value={data.csrf ?? ''} />
 																<input type="hidden" name="pageId" value={row.pageId} />
@@ -763,160 +786,150 @@
 																		value={weekly.serviceWeekStart}
 																	/>
 																{/if}
-																<label class="check cross-craft-flag" for={`cross-${row.pageId}`}>
-																	<input
-																		id={`cross-${row.pageId}`}
-																		name="crossCraft"
-																		type="checkbox"
-																		checked={editEnabled(row.pageId, row.enabled)}
+																<div class="field">
+																	<label for={`work-${row.pageId}`}>Work performed</label>
+																	<select
+																		id={`work-${row.pageId}`}
+																		name="workPerformed"
+																		value={editWork(row.pageId, row.enabled, row.scope)}
 																		onchange={(event) => {
-																			crossCraftEdit[row.pageId] = (
-																				event.currentTarget as HTMLInputElement
-																			).checked;
+																			const value = event.currentTarget.value;
+																			if (value === 'city' || value === 'rural' || value === 'mixed') {
+																				crossCraftEdit[row.pageId] = value;
+																			}
 																		}}
-																	/>
-																	<span>Crossed crafts — Rural</span>
-																</label>
+																	>
+																		<option value="city">City carrier</option>
+																		<option value="rural">Rural carrier — Cross Craft</option>
+																		<option value="mixed">Both city and rural</option>
+																	</select>
+																</div>
 																{#if row.start}
 																	<p class="meta">Tour {row.start}</p>
 																{/if}
-																{#if editEnabled(row.pageId, row.enabled)}
-																	<fieldset class="cross-craft-scope">
-																		<legend>How much of your shift?</legend>
-																		<label class="cross-craft-choice">
-																			<input
-																				type="radio"
-																				name="crossCraftScope"
-																				value="full"
-																				checked={row.scope !== 'partial'}
-																			/>
-																			<span>Entire shift</span>
-																		</label>
-																		<label class="cross-craft-choice">
-																			<input
-																				type="radio"
-																				name="crossCraftScope"
-																				value="partial"
-																				checked={row.scope === 'partial'}
-																			/>
-																			<span>Part of shift</span>
-																		</label>
-																		<div class="field cross-craft-hours">
-																			<label for={`rural-${row.pageId}`}>Rural hours</label>
-																			<input
-																				id={`rural-${row.pageId}`}
-																				name="crossCraftRuralHours"
-																				type="text"
-																				inputmode="decimal"
-																				value={row.ruralHours}
-																				placeholder="2.00"
-																				maxlength="8"
-																				autocomplete="off"
-																			/>
-																		</div>
-																	</fieldset>
-																	<details class="cross-craft-more">
-																		<summary>Grievance record</summary>
-																		<div class="field">
-																			<label for={`status-${row.pageId}`}>Status</label>
-																			<select id={`status-${row.pageId}`} name="crossCraftStatus">
-																				{#each GRIEVANCE_STATUSES as status (status)}
-																					<option value={status} selected={row.status === status}>
-																						{GRIEVANCE_STATUS_LABEL[status]}
-																					</option>
-																				{/each}
-																			</select>
-																		</div>
-																		<div class="entry-grid journal-fields">
-																			<div class="field">
-																				<label for={`awarded-${row.pageId}`}>Awarded dollars</label>
-																				<input
-																					id={`awarded-${row.pageId}`}
-																					name="crossCraftAwarded"
-																					type="text"
-																					inputmode="decimal"
-																					value={row.awarded}
-																					maxlength="16"
-																					autocomplete="off"
-																				/>
-																			</div>
-																			<div class="field">
-																				<label for={`paid-${row.pageId}`}>Paid dollars</label>
-																				<input
-																					id={`paid-${row.pageId}`}
-																					name="crossCraftPaid"
-																					type="text"
-																					inputmode="decimal"
-																					value={row.paid}
-																					maxlength="16"
-																					autocomplete="off"
-																				/>
-																			</div>
-																		</div>
-																		<div class="entry-grid journal-fields">
-																			<div class="field">
-																				<label for={`pay-date-${row.pageId}`}>Payment date</label>
-																				<input
-																					id={`pay-date-${row.pageId}`}
-																					name="crossCraftPaymentDate"
-																					type="date"
-																					value={row.paymentDate}
-																				/>
-																			</div>
-																			<div class="field">
-																				<label for={`pay-period-${row.pageId}`}>Pay period</label>
-																				<input
-																					id={`pay-period-${row.pageId}`}
-																					name="crossCraftPaymentPeriod"
-																					type="text"
-																					value={row.paymentPayPeriod}
-																					placeholder="2026-PP26"
-																					maxlength="32"
-																					autocomplete="off"
-																				/>
-																			</div>
-																		</div>
-																		<div class="field">
-																			<label for={`notes-${row.pageId}`}
-																				>Notes, no names or addresses</label
-																			>
-																			<input
-																				id={`notes-${row.pageId}`}
-																				name="crossCraftNotes"
-																				type="text"
-																				value={row.notes}
-																				maxlength="280"
-																				autocomplete="off"
-																			/>
-																		</div>
-																		<div class="field">
-																			<label for={`multiplier-${row.pageId}`}
-																				>Remedy multiplier</label
-																			>
-																			<input
-																				id={`multiplier-${row.pageId}`}
-																				name="crossCraftMultiplier"
-																				type="text"
-																				inputmode="decimal"
-																				value={row.multiplier}
-																				maxlength="8"
-																				autocomplete="off"
-																			/>
-																		</div>
-																	</details>
+																{#if editWork(row.pageId, row.enabled, row.scope) === 'mixed'}
+																	<div class="field">
+																		<label for={`rural-${row.pageId}`}>Rural hours</label>
+																		<input
+																			id={`rural-${row.pageId}`}
+																			name="crossCraftRuralHours"
+																			type="text"
+																			inputmode="decimal"
+																			value={row.ruralHours}
+																			placeholder="2.00"
+																			maxlength="8"
+																			required
+																		/>
+																	</div>
 																{/if}
 																{#if editClientError}
 																	<p class="form-status-error" role="alert">{editClientError}</p>
 																{/if}
 																{#if form?.crossCraftError}
-																	<p class="form-status-error" role="alert">
-																		{form.crossCraftError}
-																	</p>
+																	<p class="form-status-error" role="alert">{form.crossCraftError}</p>
 																{/if}
-																{#if editEnabled(row.pageId, row.enabled) || row.enabled}
-																	<button type="submit">Save cross-craft</button>
+																<button type="submit" disabled={savingCrossCraft}>Save work performed</button>
+																</form>
+																{#if row.enabled}
+																	<details class="cross-craft-more">
+																		<summary>Grievance record</summary>
+																		<form method="POST" action="?/saveCrossCraft" class="entry-form" use:enhance={submitCrossCraft} data-paid-units={row.paidUnits ?? ''}>
+																			<input type="hidden" name="csrf" value={data.csrf ?? ''} />
+																			<input type="hidden" name="pageId" value={row.pageId} />
+																			<input type="hidden" name="week" value={weekly?.serviceWeekStart ?? ''} />
+																			<input type="hidden" name="grievanceOnly" value="yes" />
+																			<input type="hidden" name="workPerformed" value={row.scope === 'partial' ? 'mixed' : 'rural'} />
+																			<input type="hidden" name="crossCraftRuralHours" value={row.ruralHours} />
+																				<div class="field">
+																					<label for={`status-${row.pageId}`}>Status</label>
+																					<select id={`status-${row.pageId}`} name="crossCraftStatus">
+																						{#each GRIEVANCE_STATUSES as status (status)}
+																							<option value={status} selected={row.status === status}>
+																								{GRIEVANCE_STATUS_LABEL[status]}
+																							</option>
+																						{/each}
+																					</select>
+																				</div>
+																				<div class="entry-grid journal-fields">
+																					<div class="field">
+																						<label for={`awarded-${row.pageId}`}>Awarded dollars</label>
+																						<input
+																							id={`awarded-${row.pageId}`}
+																							name="crossCraftAwarded"
+																							type="text"
+																							inputmode="decimal"
+																							value={row.awarded}
+																							maxlength="16"
+																							autocomplete="off"
+																						/>
+																					</div>
+																					<div class="field">
+																						<label for={`paid-${row.pageId}`}>Paid dollars</label>
+																						<input
+																							id={`paid-${row.pageId}`}
+																							name="crossCraftPaid"
+																							type="text"
+																							inputmode="decimal"
+																							value={row.paid}
+																							maxlength="16"
+																							autocomplete="off"
+																						/>
+																					</div>
+																				</div>
+																				<div class="entry-grid journal-fields">
+																					<div class="field">
+																						<label for={`pay-date-${row.pageId}`}>Payment date</label>
+																						<input
+																							id={`pay-date-${row.pageId}`}
+																							name="crossCraftPaymentDate"
+																							type="date"
+																							value={row.paymentDate}
+																						/>
+																					</div>
+																					<div class="field">
+																						<label for={`pay-period-${row.pageId}`}>Pay period</label>
+																						<input
+																							id={`pay-period-${row.pageId}`}
+																							name="crossCraftPaymentPeriod"
+																							type="text"
+																							value={row.paymentPayPeriod}
+																							placeholder="2026-PP26"
+																							maxlength="32"
+																							autocomplete="off"
+																						/>
+																					</div>
+																				</div>
+																				<div class="field">
+																					<label for={`notes-${row.pageId}`}
+																						>Notes, no names or addresses</label
+																					>
+																					<input
+																						id={`notes-${row.pageId}`}
+																						name="crossCraftNotes"
+																						type="text"
+																						value={row.notes}
+																						maxlength="280"
+																						autocomplete="off"
+																					/>
+																				</div>
+																				<div class="field">
+																					<label for={`multiplier-${row.pageId}`}
+																						>Remedy multiplier</label
+																					>
+																					<input
+																						id={`multiplier-${row.pageId}`}
+																						name="crossCraftMultiplier"
+																						type="text"
+																						inputmode="decimal"
+																						value={row.multiplier}
+																						maxlength="8"
+																						autocomplete="off"
+																					/>
+																				</div>
+																			<button type="submit" disabled={savingCrossCraft}>Save grievance record</button>
+																		</form>
+																	</details>
 																{/if}
-															</form>
 														{/each}
 													{/if}
 													{#if day.timeline.length > 0}
@@ -1132,7 +1145,7 @@
 							action="?/addEntry"
 							class="entry-form"
 							autocomplete="off"
-							onsubmit={onTourSubmit}
+							use:enhance={submitTour}
 						>
 							<h2 id="add-tour">Add a tour</h2>
 							<p class="meta">
@@ -1231,143 +1244,36 @@
 								/>
 								<span>Amazon delivery (Sunday starts checked)</span>
 							</label>
-							<label class="check cross-craft-flag" for="entry-cross-craft">
-								<input
-									id="entry-cross-craft"
-									name="crossCraft"
-									type="checkbox"
-									bind:checked={crossCraft}
-									onchange={(event) => {
-										const input = event.target;
-										if (input instanceof HTMLInputElement && input.checked) {
-											crossCraftScope = 'full';
-										}
-									}}
-								/>
-								<span>Crossed crafts — Rural</span>
-							</label>
-							{#if crossCraft}
-								<fieldset class="cross-craft-scope">
-									<legend>How much of your shift?</legend>
-									<label class="cross-craft-choice">
-										<input
-											type="radio"
-											name="crossCraftScope"
-											value="full"
-											checked={crossCraftScope === 'full'}
-											onchange={() => (crossCraftScope = 'full')}
-										/>
-										<span>Entire shift</span>
-									</label>
-									<label class="cross-craft-choice">
-										<input
-											type="radio"
-											name="crossCraftScope"
-											value="partial"
-											checked={crossCraftScope === 'partial'}
-											onchange={() => (crossCraftScope = 'partial')}
-										/>
-										<span>Part of shift</span>
-									</label>
-								</fieldset>
-								{#if crossCraftScope === 'partial'}
-									<div class="field">
-										<label for="entry-rural-hours">Rural hours</label>
-										<input
-											id="entry-rural-hours"
-											name="crossCraftRuralHours"
-											type="text"
-											inputmode="decimal"
-											placeholder="2.00"
-											maxlength="8"
-											autocomplete="off"
-											bind:value={ruralHours}
-											required
-										/>
-									</div>
-								{/if}
-								{#if ruralPreview}
-									<p class="meta">
-										Rural {ruralPreview.rural} · city {ruralPreview.city}. Unpaid lunch is not
-										included.
-									</p>
-								{:else if crossCraftScope === 'full'}
-									<p class="meta">Rural hours follow paid work hours and exclude unpaid lunch.</p>
-								{/if}
-								<details class="cross-craft-more">
-									<summary>Grievance record</summary>
-									<div class="field">
-										<label for="entry-cross-status">Status</label>
-										<select id="entry-cross-status" name="crossCraftStatus">
-											{#each GRIEVANCE_STATUSES as status (status)}
-												<option value={status}>{GRIEVANCE_STATUS_LABEL[status]}</option>
-											{/each}
-										</select>
-									</div>
-									<div class="entry-grid journal-fields">
-										<div class="field">
-											<label for="entry-awarded">Awarded dollars</label>
-											<input
-												id="entry-awarded"
-												name="crossCraftAwarded"
-												type="text"
-												inputmode="decimal"
-												maxlength="16"
-												autocomplete="off"
-											/>
-										</div>
-										<div class="field">
-											<label for="entry-paid">Paid dollars</label>
-											<input
-												id="entry-paid"
-												name="crossCraftPaid"
-												type="text"
-												inputmode="decimal"
-												maxlength="16"
-												autocomplete="off"
-											/>
-										</div>
-									</div>
-									<div class="entry-grid journal-fields">
-										<div class="field">
-											<label for="entry-payment-date">Payment date</label>
-											<input id="entry-payment-date" name="crossCraftPaymentDate" type="date" />
-										</div>
-										<div class="field">
-											<label for="entry-payment-period">Pay period</label>
-											<input
-												id="entry-payment-period"
-												name="crossCraftPaymentPeriod"
-												type="text"
-												placeholder="2026-PP26"
-												maxlength="32"
-												autocomplete="off"
-											/>
-										</div>
-									</div>
-									<div class="field">
-										<label for="entry-cross-notes">Notes, no names or addresses</label>
-										<input
-											id="entry-cross-notes"
-											name="crossCraftNotes"
-											type="text"
-											maxlength="280"
-											autocomplete="off"
-										/>
-									</div>
-									<div class="field">
-										<label for="entry-multiplier">Remedy multiplier</label>
-										<input
-											id="entry-multiplier"
-											name="crossCraftMultiplier"
-											type="text"
-											inputmode="decimal"
-											placeholder="0.50"
-											maxlength="8"
-											autocomplete="off"
-										/>
-									</div>
-								</details>
+							<div class="field">
+								<label for="entry-work">Work performed</label>
+								<select id="entry-work" name="workPerformed" bind:value={workPerformed}>
+									<option value="city">City carrier</option>
+									<option value="rural">Rural carrier — Cross Craft</option>
+									<option value="mixed">Both city and rural</option>
+								</select>
+							</div>
+							{#if workPerformed === 'mixed'}
+								<div class="field">
+									<label for="entry-rural-hours">Rural hours</label>
+									<input
+										id="entry-rural-hours"
+										name="crossCraftRuralHours"
+										type="text"
+										inputmode="decimal"
+										placeholder="2.00"
+										maxlength="8"
+										bind:value={ruralHours}
+										required
+									/>
+								</div>
+							{/if}
+							{#if ruralPreview}
+								<p class="meta">
+									Rural {ruralPreview.rural} · city {ruralPreview.city}. Unpaid lunch is not
+									included.
+								</p>
+							{:else if workPerformed === 'rural'}
+								<p class="meta">Rural hours follow paid work hours and exclude unpaid lunch.</p>
 							{/if}
 							<label class="check" for="entry-lunch">
 								<input id="entry-lunch" type="checkbox" bind:checked={unpaidLunch} />
@@ -1413,7 +1319,7 @@
 							{#if form?.entryError}
 								<p class="form-status-error" role="alert">{form.entryError}</p>
 							{/if}
-							<button type="submit">Add tour</button>
+							<button type="submit" disabled={savingTour}>{savingTour ? 'Saving…' : 'Add tour'}</button>
 						</form>
 					</section>
 				{/if}

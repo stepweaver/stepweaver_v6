@@ -17,6 +17,8 @@
  * (ELM 432.23). One clock unit is 0.01 hour.
  */
 
+import { mealUnitsFromLunchMinutes, parseClock, parseLunchLengthInput } from '$lib/payroll/clock';
+
 export const DEFAULT_REMEDY_MULTIPLIER_HUNDREDTHS = 50;
 export const MAX_REMEDY_MULTIPLIER_HUNDREDTHS = 200;
 export const CROSS_CRAFT_NOTE_MAX = 280;
@@ -124,43 +126,6 @@ function hasControl(value: string): boolean {
 	return false;
 }
 
-function unitsFromMinutes(minutes: number): number {
-	return Math.round((minutes * 100) / 60);
-}
-
-function parseRing(value: string): number | null {
-	const trimmed = value.trim();
-	const decimal = /^(\d{1,2})\.(\d{2})$/.exec(trimmed);
-	if (decimal) {
-		const hour = Number(decimal[1]);
-		const hundredths = Number(decimal[2]);
-		if (hour > 23 || hundredths > 99) return null;
-		return hour * 100 + hundredths;
-	}
-	const hhmm = /^(\d{1,2}):(\d{2})$/.exec(trimmed);
-	if (!hhmm) return null;
-	const hour = Number(hhmm[1]);
-	const minute = Number(hhmm[2]);
-	if (hour > 23 || minute > 59) return null;
-	return hour * 100 + unitsFromMinutes(minute);
-}
-
-/** Meal length in hundredths, matching the tour form's lunch parser. */
-function mealUnitsFromInput(raw: string): number | null {
-	const trimmed = raw.trim();
-	if (!trimmed || !/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
-	const value = Number(trimmed);
-	if (!Number.isFinite(value) || value <= 0 || value > 240) return null;
-	if (Number.isInteger(value)) return unitsFromMinutes(value);
-	const asMinutes = (value * 100) / 60;
-	const minuteUnits = Math.round(asMinutes);
-	if (Math.abs(asMinutes - minuteUnits) < 1e-9 && minuteUnits >= 1) return minuteUnits;
-	const asHours = value * 100;
-	const hourUnits = Math.round(asHours);
-	if (value <= 4 && Math.abs(asHours - hourUnits) < 1e-9 && hourUnits >= 1) return hourUnits;
-	return null;
-}
-
 /**
  * Paid work hundredths for a tour form. Unpaid lunch is removed.
  * Returns null when the rings cannot be measured; the server measurement
@@ -172,13 +137,14 @@ export function paidUnitsFromTour(
 	unpaidLunch: boolean,
 	lunchRaw: string
 ): number | null {
-	const start = parseRing(begin);
-	const endClock = parseRing(end);
+	const start = parseClock(begin);
+	const endClock = parseClock(end);
 	if (start === null || endClock === null) return null;
 	const finish = endClock <= start ? endClock + UNITS_PER_DAY : endClock;
 	const duration = finish - start;
 	if (!unpaidLunch) return duration;
-	const meal = mealUnitsFromInput(lunchRaw);
+	const minutes = parseLunchLengthInput(lunchRaw);
+	const meal = minutes === null ? null : mealUnitsFromLunchMinutes(minutes);
 	if (meal === null || meal > duration) return null;
 	return duration - meal;
 }
@@ -443,6 +409,12 @@ export function validateCrossCraftEntry(
 		paymentDate,
 		paymentPayPeriod: period || null
 	};
+	if (paidUnits === null) {
+		return { ok: false, error: 'Enter valid paid work hours before recording rural work.' };
+	}
+	if (scope === 'partial' && partialRuralUnits === paidUnits) {
+		return { ok: false, error: 'Choose an entire rural shift when all paid hours are rural.' };
+	}
 	if (paidUnits !== null) {
 		const resolved = resolveRuralUnits(assignment, paidUnits);
 		if (!resolved.ok) return { ok: false, error: resolved.reason };

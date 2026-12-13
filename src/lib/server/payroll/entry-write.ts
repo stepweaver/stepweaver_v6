@@ -251,7 +251,7 @@ export function parseTourEntryForm(fields: {
 	return { ok: true, draft };
 }
 
-export function crossCraftProperties(
+export function workAssignmentProperties(
 	assignment: CrossCraftAssignment | null,
 	mode: 'create' | 'patch'
 ): Record<string, unknown> {
@@ -260,10 +260,23 @@ export function crossCraftProperties(
 	}
 	const properties: Record<string, unknown> = {
 		'Cross Craft': { checkbox: true },
-		'Cross Craft Target': { rich_text: richText('rural') },
 		'Cross Craft Scope': {
 			rich_text: richText(assignment.scope === 'partial' ? 'partial' : 'full')
-		},
+		}
+	};
+	if (assignment.scope === 'partial' && assignment.partialRuralUnits !== null) {
+		properties['Cross Craft Rural Hours'] = {
+			number: hourNumberFromUnits(assignment.partialRuralUnits)
+		};
+	} else if (mode === 'patch') {
+		properties['Cross Craft Rural Hours'] = { number: null };
+	}
+	return properties;
+}
+
+/** Grievance metadata is edited deliberately, never as a side effect of work entry. */
+export function grievanceProperties(assignment: CrossCraftAssignment): Record<string, unknown> {
+	return {
 		'Cross Craft Notes': { rich_text: richText(assignment.notes ?? '') },
 		'Cross Craft Multiplier': {
 			number: (assignment.remedyMultiplierHundredths ?? 50) / 100
@@ -280,14 +293,6 @@ export function crossCraftProperties(
 		},
 		'Cross Craft Payment Period': { rich_text: richText(assignment.paymentPayPeriod ?? '') }
 	};
-	if (assignment.scope === 'partial' && assignment.partialRuralUnits !== null) {
-		properties['Cross Craft Rural Hours'] = {
-			number: hourNumberFromUnits(assignment.partialRuralUnits)
-		};
-	} else if (mode === 'patch') {
-		properties['Cross Craft Rural Hours'] = { number: null };
-	}
-	return properties;
 }
 
 function richText(content: string) {
@@ -314,7 +319,7 @@ export function tourEntryCreateBody(
 	if (draft.weightLbs !== null) {
 		properties['Weight Lbs'] = { number: draft.weightLbs };
 	}
-	Object.assign(properties, crossCraftProperties(draft.crossCraft ?? null, 'create'));
+	Object.assign(properties, workAssignmentProperties(draft.crossCraft ?? null, 'create'));
 	return {
 		parent: parent.dataSourceId
 			? { type: 'data_source_id', data_source_id: parent.dataSourceId }
@@ -458,6 +463,7 @@ export async function updateTourCrossCraft(options: {
 	databaseId: string;
 	fields: {
 		pageId: string;
+		grievanceOnly?: boolean;
 		crossCraft?: string;
 		crossCraftScope?: string;
 		crossCraftRuralHours?: string;
@@ -542,6 +548,18 @@ export async function updateTourCrossCraft(options: {
 			},
 			ruleFor(shift.date, CARRIER_PAY_RULES)
 		);
+		// A grievance edit cannot change the recorded work assignment.
+		if (options.fields.grievanceOnly) {
+			if (!shift.crossCraft || shift.crossCraft.scope === 'invalid') {
+				return { ok: false, error: 'Save the work assignment before editing its grievance.' };
+			}
+			form.enabled = true;
+			form.scope = shift.crossCraft.scope;
+			form.ruralHours =
+				shift.crossCraft.partialRuralUnits === null
+					? ''
+					: String(hourNumberFromUnits(shift.crossCraft.partialRuralUnits));
+		}
 		const crossCraft = validateCrossCraftEntry(form, measured.paidUnits);
 		if (!crossCraft.ok) return crossCraft;
 		if (crossCraft.assignment && measured.paidUnits === null) {
@@ -558,7 +576,10 @@ export async function updateTourCrossCraft(options: {
 				'Content-Type': 'application/json'
 			},
 			body: JSON.stringify({
-				properties: crossCraftProperties(crossCraft.assignment, 'patch')
+				properties:
+					options.fields.grievanceOnly && crossCraft.assignment
+						? grievanceProperties(crossCraft.assignment)
+						: workAssignmentProperties(crossCraft.assignment, 'patch')
 			})
 		});
 		if (!patched.ok || patched.status >= 300) {
