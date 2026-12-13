@@ -72,12 +72,16 @@ describe('simple shift sharing', () => {
 				'Date: 2026-11-16',
 				'Hours worked: 8.00 hours (8h 00m)',
 				'Cross Craft: Yes — Rural',
-				'Rural hours: 8.00 hours (8h 00m)'
+				'Rural hours: 8.00 hours (8h 00m)',
+				'',
+				'λstepweaver',
+				'https://www.stepweaver.dev/'
 			].join('\n')
 		);
 		expect(result?.text).toContain('Cross Craft: Yes — Rural');
 		expect(result?.text).toContain('Rural hours: 8.00 hours');
 		expect(result?.text).not.toContain('Notes:');
+		expect(result?.text).not.toContain('/payroll');
 		expect(result?.text).not.toContain('100');
 		expect(result?.filename).toBe('shift-report-2026-11-16.txt');
 	});
