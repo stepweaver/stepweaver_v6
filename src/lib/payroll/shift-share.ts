@@ -9,9 +9,7 @@ function hours(units: number | null): string {
 }
 
 function inScope(date: string, scope: ReportScope): boolean {
-	return scope.kind === 'shift'
-		? date === scope.date
-		: date >= scope.start && date <= scope.end;
+	return scope.kind === 'shift' ? date === scope.date : date >= scope.start && date <= scope.end;
 }
 
 /** A single plain-text representation for preview, messaging, download and printing. */
@@ -30,12 +28,14 @@ export function buildShiftShare(input: {
 	if (days.length === 0) return null;
 
 	const lines = ['Employee Shift Report'];
-	const identity = [profile.displayName, profile.position].map((value) => value.trim()).filter(Boolean);
+	const identity = [profile.displayName, profile.position]
+		.map((value) => value.trim())
+		.filter(Boolean);
 	if (identity.length) lines.push(identity.join(' — '));
 	for (const day of days) {
 		lines.push('', `Date: ${day.date}`);
 		const total = day.shifts.reduce<number | null>(
-			(sum, shift) => sum === null || shift.netUnits === null ? null : sum + shift.netUnits,
+			(sum, shift) => (sum === null || shift.netUnits === null ? null : sum + shift.netUnits),
 			0
 		);
 		const overlap = day.shifts.some((shift) => shift.reasons.includes('overlapping-shifts'));
