@@ -1,0 +1,75 @@
+import type { ActivityEntry, ReportProfile, TimekeepingDiscrepancy } from './documentation';
+import { formatHoursPair, type ReportCatalog, type ReportScope } from './report';
+
+export const SHIFT_SHARE_DISCLAIMER = 'Employee-maintained record; not an official USPS timecard.';
+
+function hours(units: number | null): string {
+	const pair = formatHoursPair(units);
+	return pair ? `${pair.decimal} hours (${pair.hoursMinutes})` : 'Not confirmed';
+}
+
+function inScope(date: string, scope: ReportScope): boolean {
+	return scope.kind === 'shift'
+		? date === scope.date
+		: date >= scope.start && date <= scope.end;
+}
+
+/** A single plain-text representation for preview, messaging, download and printing. */
+export function buildShiftShare(input: {
+	catalog: ReportCatalog;
+	profile: ReportProfile;
+	activity: readonly ActivityEntry[];
+	discrepancies: readonly TimekeepingDiscrepancy[];
+	scope: ReportScope;
+	includeNotes: boolean;
+}): { text: string; filename: string } | null {
+	const { catalog, profile, activity, discrepancies, scope, includeNotes } = input;
+	const days = catalog.days
+		.filter((day) => inScope(day.date, scope) && day.shifts.length > 0)
+		.sort((a, b) => a.date.localeCompare(b.date));
+	if (days.length === 0) return null;
+
+	const lines = ['Employee Shift Report'];
+	const identity = [profile.displayName, profile.position].map((value) => value.trim()).filter(Boolean);
+	if (identity.length) lines.push(identity.join(' — '));
+	for (const day of days) {
+		lines.push('', `Date: ${day.date}`);
+		const total = day.shifts.reduce<number | null>(
+			(sum, shift) => sum === null || shift.netUnits === null ? null : sum + shift.netUnits,
+			0
+		);
+		const overlap = day.shifts.some((shift) => shift.reasons.includes('overlapping-shifts'));
+		lines.push(`Hours worked: ${hours(overlap ? null : total)}`);
+		const rural = day.shifts.filter((shift) => shift.crossCraft);
+		if (rural.length) {
+			const ruralTotal = rural.reduce<number | null>((sum, shift) => {
+				const units = shift.crossCraft?.ruralUnits ?? null;
+				return sum === null || units === null ? null : sum + units;
+			}, 0);
+			lines.push('Cross Craft: Yes — Rural', `Rural hours: ${hours(overlap ? null : ruralTotal)}`);
+		} else {
+			lines.push('Cross Craft: Not flagged');
+		}
+		if (includeNotes) {
+			const notes = [
+				...day.shifts.flatMap((shift) => [shift.note, shift.crossCraft?.note]),
+				...activity
+					.filter((entry) => entry.shiftDate === day.date && entry.includeInReport)
+					.map((entry) => entry.body),
+				...discrepancies
+					.filter((entry) => entry.shiftDate === day.date && entry.includeInReport)
+					.flatMap((entry) => [entry.description, entry.requestedCorrection])
+			]
+				.map((note) => note?.trim())
+				.filter((note): note is string => Boolean(note));
+			if (notes.length) lines.push('Notes:', ...[...new Set(notes)].map((note) => `- ${note}`));
+		}
+	}
+	lines.push('', SHIFT_SHARE_DISCLAIMER);
+	const start = scope.kind === 'shift' ? scope.date : scope.start;
+	const end = scope.kind === 'shift' ? scope.date : scope.end;
+	return {
+		text: lines.join('\n'),
+		filename: `shift-report-${start}${end === start ? '' : `-to-${end}`}.txt`
+	};
+}

@@ -67,6 +67,8 @@ export type ReportCatalogShift = {
 	incomplete: boolean;
 	reasons: string[];
 	note: string | null;
+	/** Only assignment facts, never grievance amounts. */
+	crossCraft?: { ruralUnits: number | null; note: string | null } | null;
 };
 
 export type CatalogHoursSource = 'clock-rings' | 'paid-leave' | 'non-working' | 'unavailable';

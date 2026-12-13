@@ -339,10 +339,10 @@ describe('sharing fallback and print layout', () => {
 			new URL('../components/payroll/ShiftReportSheet.svelte', import.meta.url),
 			'utf8'
 		);
-		expect(source).toContain('break-inside: avoid');
+		expect(source).toContain('@media print');
 		expect(source).toContain('#ffffff');
-		expect(source).toContain('table-layout: fixed');
-		expect(source).toContain('max-width: 720px');
+		expect(source).toContain('white-space: pre-wrap');
+		expect(source).toContain('navigator.share({ text: preview.text })');
 		expect(source).toContain('overflow-wrap: anywhere');
 		expect(source).not.toContain('includePay');
 		expect(source).not.toContain('hourly rate');
