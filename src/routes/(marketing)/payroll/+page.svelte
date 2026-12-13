@@ -1777,8 +1777,6 @@
 						profile={workspace?.reportProfile ?? { displayName: '', position: '', station: '' }}
 						activity={workspace?.activityLog ?? []}
 						discrepancies={workspace?.discrepancies ?? []}
-						csrf={data.csrf ?? ''}
-						canWrite={data.canWriteCycle}
 						weekStart={weekly.serviceWeekStart}
 						weekEnd={weekly.serviceWeekEnd}
 						period={data.reportPeriod}

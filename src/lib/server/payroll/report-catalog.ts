@@ -75,6 +75,22 @@ function shiftFacts(
 				? elapsed - measurement.paidUnits
 				: null;
 	const reasons = [...new Set([...measurement.reasons, ...extraReasons])];
+	const assignment = shift.crossCraft;
+	const paid = measurement.paidUnits;
+	const partial = assignment?.partialRuralUnits;
+	const ruralUnits =
+		!assignment || paid === null || extraReasons.length > 0
+			? null
+			: assignment.scope === 'full'
+				? paid
+				: assignment.scope === 'partial' &&
+					  partial !== null &&
+					  partial !== undefined &&
+					  Number.isInteger(partial) &&
+					  partial > 0 &&
+					  partial <= paid
+					? partial
+					: null;
 	return {
 		source: 'personally-recorded',
 		beginTour: presentRing(shift.start),
@@ -87,7 +103,8 @@ function shiftFacts(
 		netUnits: measurement.paidUnits,
 		incomplete: measurement.status !== 'complete' || extraReasons.length > 0,
 		reasons,
-		note: shift.privateNote?.trim() ? shift.privateNote.trim() : null
+		note: shift.privateNote?.trim() ? shift.privateNote.trim() : null,
+		crossCraft: assignment ? { ruralUnits, note: assignment.notes?.trim() || null } : null
 	};
 }
 

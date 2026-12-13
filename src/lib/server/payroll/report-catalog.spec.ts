@@ -4,6 +4,8 @@ import { serviceWeekEnd, serviceWeekStart } from './clock';
 import { settleTimeline, type TimelineRecord } from './earnings';
 import { CARRIER_PAY_RULES } from './parameters';
 import { buildReportCatalog } from './report-catalog';
+import { assignmentFromStored } from '$lib/payroll/cross-craft';
+import { buildShiftShare } from '$lib/payroll/shift-share';
 
 const SCHEDULE = {
 	rules: CARRIER_PAY_RULES,
@@ -37,6 +39,42 @@ function classifiedUnits(day: {
 	if (!row) return 0;
 	return row.regularUnits + row.overtimeUnits + row.penaltyUnits + row.extendedUnits;
 }
+
+describe('simple shift sharing', () => {
+	it('reports full rural paid hours even without notes or grievance compensation', () => {
+		const date = '2026-11-16';
+		const record = {
+			...shift(date, '08:00', '16:30', 30, '12:00'),
+			crossCraft: assignmentFromStored({
+				target: 'rural',
+				scope: 'full',
+				ruralHours: null,
+				notes: null,
+				multiplier: null,
+				status: 'paid',
+				awarded: 100,
+				paid: 100,
+				paymentDate: null,
+				paymentPayPeriod: null
+			})
+		};
+		const { catalog } = catalogFor([record]);
+		const result = buildShiftShare({
+			catalog,
+			profile: { displayName: '', position: '', station: '' },
+			activity: [],
+			discrepancies: [],
+			scope: { kind: 'shift', date },
+			includeNotes: true
+		});
+		expect(result?.text).toContain('Hours worked: 8.00 hours');
+		expect(result?.text).toContain('Cross Craft: Yes — Rural');
+		expect(result?.text).toContain('Rural hours: 8.00 hours');
+		expect(result?.text).not.toContain('Notes:');
+		expect(result?.text).not.toContain('100');
+		expect(result?.filename).toBe('shift-report-2026-11-16.txt');
+	});
+});
 
 describe('report catalog uses the payroll engine', () => {
 	it('matches a single shift, including the unpaid break', () => {
