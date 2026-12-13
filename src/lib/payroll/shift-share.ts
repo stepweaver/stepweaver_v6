@@ -1,8 +1,6 @@
 import type { ActivityEntry, ReportProfile, TimekeepingDiscrepancy } from './documentation';
 import { formatHoursPair, type ReportCatalog, type ReportScope } from './report';
 
-export const SHIFT_SHARE_DISCLAIMER = 'Employee-maintained record; not an official USPS timecard.';
-
 function hours(units: number | null): string {
 	const pair = formatHoursPair(units);
 	return pair ? `${pair.decimal} hours (${pair.hoursMinutes})` : 'Not confirmed';
@@ -27,13 +25,14 @@ export function buildShiftShare(input: {
 		.sort((a, b) => a.date.localeCompare(b.date));
 	if (days.length === 0) return null;
 
-	const lines = ['Employee Shift Report'];
+	const lines: string[] = [];
 	const identity = [profile.displayName, profile.position]
 		.map((value) => value.trim())
 		.filter(Boolean);
 	if (identity.length) lines.push(identity.join(' — '));
 	for (const day of days) {
-		lines.push('', `Date: ${day.date}`);
+		if (lines.length > 0) lines.push('');
+		lines.push(`Date: ${day.date}`);
 		const total = day.shifts.reduce<number | null>(
 			(sum, shift) => (sum === null || shift.netUnits === null ? null : sum + shift.netUnits),
 			0
@@ -65,7 +64,6 @@ export function buildShiftShare(input: {
 			if (notes.length) lines.push('Notes:', ...[...new Set(notes)].map((note) => `- ${note}`));
 		}
 	}
-	lines.push('', SHIFT_SHARE_DISCLAIMER);
 	const start = scope.kind === 'shift' ? scope.date : scope.start;
 	const end = scope.kind === 'shift' ? scope.date : scope.end;
 	return {
