@@ -1,4 +1,5 @@
 import type { ActivityEntry, ReportProfile, TimekeepingDiscrepancy } from './documentation';
+import { absoluteSiteUrl } from '$lib/seo/origin';
 import { formatHoursPair, type ReportCatalog, type ReportScope } from './report';
 
 function hours(units: number | null): string {
@@ -64,6 +65,8 @@ export function buildShiftShare(input: {
 			if (notes.length) lines.push('Notes:', ...[...new Set(notes)].map((note) => `- ${note}`));
 		}
 	}
+	// Public portfolio only: never expose the private payroll route or shift data in a URL.
+	lines.push('', 'λstepweaver', absoluteSiteUrl('/'));
 	const start = scope.kind === 'shift' ? scope.date : scope.start;
 	const end = scope.kind === 'shift' ? scope.date : scope.end;
 	return {
