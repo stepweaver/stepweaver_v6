@@ -69,6 +69,8 @@ describe('simple shift sharing', () => {
 		});
 		expect(result?.text).toBe(
 			[
+				'Employee Shift Report',
+				'',
 				'Date: 2026-11-16',
 				'Hours worked: 8.00 hours (8h 00m)',
 				'Cross Craft: Yes — Rural',
