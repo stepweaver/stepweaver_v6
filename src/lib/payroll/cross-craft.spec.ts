@@ -514,6 +514,27 @@ describe('cross-craft remedy', () => {
 });
 
 describe('cross-craft persistence', () => {
+	it('stores only work facts for a mixed tour and no craft fields for city work', () => {
+		const city = parseTourEntryForm(entryBase);
+		const mixed = parseTourEntryForm({
+			...entryBase,
+			crossCraft: 'on',
+			crossCraftScope: 'partial',
+			crossCraftRuralHours: '2.25'
+		});
+		if (!city.ok || !mixed.ok) throw new Error('Expected valid tours');
+		const parent = { databaseId: 'db', dataSourceId: 'source-1' };
+		const cityProperties = tourEntryCreateBody(parent, city.draft).properties;
+		const mixedProperties = tourEntryCreateBody(parent, mixed.draft).properties;
+		expect(Object.keys(cityProperties).filter((key) => key.startsWith('Cross Craft'))).toEqual([]);
+		expect(Object.keys(mixedProperties).filter((key) => key.startsWith('Cross Craft'))).toEqual([
+			'Cross Craft',
+			'Cross Craft Scope',
+			'Cross Craft Rural Hours'
+		]);
+		expect(mixedProperties['Cross Craft Rural Hours']).toEqual({ number: 2.25 });
+	});
+
 	it('round-trips a full shift without storing rural hours', () => {
 		const parsed = parseTourEntryForm({
 			...entryBase,

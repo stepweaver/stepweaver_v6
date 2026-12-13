@@ -132,8 +132,8 @@ function crossCraftFields(form: FormData):
 	| { ok: false } {
 	const work = boundedText(form, 'workPerformed', 8);
 	if (!work.ok || !['city', 'rural', 'mixed'].includes(work.value)) return { ok: false };
-	const crossCraft = { ok: true as const, value: work.value === 'city' ? '' : 'on' };
-	const scope = { ok: true as const, value: work.value === 'mixed' ? 'partial' : 'full' };
+	const crossCraft = work.value === 'city' ? '' : 'on';
+	const scope = work.value === 'mixed' ? 'partial' : 'full';
 	const ruralHours = boundedText(form, 'crossCraftRuralHours', 8);
 	const notes = boundedText(form, 'crossCraftNotes', 280);
 	const multiplier = boundedText(form, 'crossCraftMultiplier', 8);
@@ -143,8 +143,6 @@ function crossCraftFields(form: FormData):
 	const paymentDate = boundedText(form, 'crossCraftPaymentDate', 10);
 	const paymentPeriod = boundedText(form, 'crossCraftPaymentPeriod', 32);
 	if (
-		!crossCraft.ok ||
-		!scope.ok ||
 		!ruralHours.ok ||
 		!notes.ok ||
 		!multiplier.ok ||
@@ -159,8 +157,8 @@ function crossCraftFields(form: FormData):
 	return {
 		ok: true,
 		fields: {
-			crossCraft: crossCraft.value,
-			crossCraftScope: scope.value,
+			crossCraft,
+			crossCraftScope: scope,
 			crossCraftRuralHours: ruralHours.value,
 			crossCraftNotes: notes.value,
 			crossCraftMultiplier: multiplier.value,

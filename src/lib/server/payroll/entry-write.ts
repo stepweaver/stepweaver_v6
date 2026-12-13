@@ -568,6 +568,7 @@ export async function updateTourCrossCraft(options: {
 				error: 'Paid work hours are not known, so rural hours were not saved.'
 			};
 		}
+		if (!crossCraft.assignment && !shift.crossCraft) return { ok: true };
 		const patched = await options.fetcher(`https://api.notion.com/v1/pages/${pageId}`, {
 			method: 'PATCH',
 			headers: {

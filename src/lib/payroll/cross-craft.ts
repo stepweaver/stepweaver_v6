@@ -415,10 +415,8 @@ export function validateCrossCraftEntry(
 	if (scope === 'partial' && partialRuralUnits === paidUnits) {
 		return { ok: false, error: 'Choose an entire rural shift when all paid hours are rural.' };
 	}
-	if (paidUnits !== null) {
-		const resolved = resolveRuralUnits(assignment, paidUnits);
-		if (!resolved.ok) return { ok: false, error: resolved.reason };
-	}
+	const resolved = resolveRuralUnits(assignment, paidUnits);
+	if (!resolved.ok) return { ok: false, error: resolved.reason };
 	return { ok: true, assignment };
 }
 
