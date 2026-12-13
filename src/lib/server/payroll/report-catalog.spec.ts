@@ -69,13 +69,14 @@ describe('simple shift sharing', () => {
 		});
 		expect(result?.text).toBe(
 			[
+				'Employee Shift Report',
+				'',
 				'Date: 2026-11-16',
 				'Hours worked: 8.00 hours (8h 00m)',
 				'Cross Craft: Yes — Rural',
 				'Rural hours: 8.00 hours (8h 00m)',
 				'',
-				'λstepweaver',
-				'https://www.stepweaver.dev/'
+				'via stepweaver.dev'
 			].join('\n')
 		);
 		expect(result?.text).toContain('Cross Craft: Yes — Rural');
