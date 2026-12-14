@@ -231,7 +231,6 @@
 	.intents,
 	button {
 		font-family: var(--font-family-ocr);
-		min-block-size: var(--touch-target);
 	}
 
 	.kicker {
@@ -302,7 +301,6 @@
 		color: var(--neon);
 	}
 
-
 	form > :not(:last-child) {
 		margin-bottom: var(--space-lg);
 	}
@@ -360,6 +358,7 @@
 	}
 
 	button {
+		min-block-size: var(--touch-target);
 		padding: 0.5rem 1rem;
 	}
 

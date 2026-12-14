@@ -15,6 +15,7 @@ const routes = [
 
 for (const route of routes) {
 	test(`open content uses the page gutter on ${route.path}`, async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto(route.path);
 		const outer = page.locator(route.outer).first();
 		const inner = page.locator(route.inner).first();
@@ -28,8 +29,7 @@ for (const route of routes) {
 				return {
 					padding: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
 					border: parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth),
-					overflow:
-						document.documentElement.scrollWidth - document.documentElement.clientWidth
+					overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
 				};
 			});
 			expect(metrics.padding, `nested padding at ${width}px`).toBe(0);
@@ -59,6 +59,6 @@ test('contact controls retain their boundary and keyboard focus', async ({ page 
 
 	await input.focus();
 	await page.keyboard.press('Tab');
-	const focused = page.locator(':focus');
-	await expect(focused).toHaveCSS('outline-style', 'solid');
+	await expect(page.locator('.field input').nth(1)).toBeFocused();
+	await expect(page.locator('.field input').nth(1)).toHaveCSS('outline-style', 'solid');
 });

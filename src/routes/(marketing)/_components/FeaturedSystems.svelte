@@ -91,6 +91,7 @@
 		min-inline-size: 0;
 		padding-block-start: var(--space-md);
 		border-block-start: 1px solid var(--border-muted);
+
 		&:hover .featured-card-title {
 			color: var(--neon);
 		}

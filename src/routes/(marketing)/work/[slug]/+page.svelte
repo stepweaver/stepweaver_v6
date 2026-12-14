@@ -172,10 +172,6 @@
 		gap: var(--space-md);
 	}
 
-	.panel {
-		padding: var(--space-md);
-	}
-
 	.panel-label {
 		color: var(--text-label);
 		font-size: var(--font-size-xs);

@@ -149,8 +149,8 @@
 		color: var(--text-meta);
 	}
 
-
 	.overview {
+		min-inline-size: 0;
 		display: grid;
 		gap: var(--space-xl);
 	}

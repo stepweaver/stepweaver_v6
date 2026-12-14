@@ -80,8 +80,6 @@
 	.article-tags a {
 		font-family: var(--font-family-ocr);
 		letter-spacing: var(--letter-spacing-wide);
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
 	}
 
 	.back a,
@@ -152,8 +150,8 @@
 	}
 
 	.article-tags a {
-		border: 1px solid color-mix(in oklab, var(--border) 40%, transparent);
-		padding: 0.25rem 0.5rem;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 		color: var(--text-secondary);
 		transition: color var(--duration) var(--ease);
 	}
