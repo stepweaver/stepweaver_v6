@@ -36,7 +36,7 @@
 	.work {
 		max-inline-size: var(--content-width-wide);
 		margin-inline: auto;
-		padding: var(--page-top-space, var(--space-3xl)) var(--space-md) var(--space-2xl);
+		padding: var(--page-top-space, var(--space-3xl)) var(--page-gutter) var(--space-2xl);
 	}
 
 	.intro {
@@ -79,19 +79,16 @@
 
 	.project-grid {
 		display: grid;
-		grid-template-columns: 1fr;
-		gap: 1px;
-		border: 1px solid color-mix(in oklab, var(--border) 20%, transparent);
-		background: color-mix(in oklab, var(--border) 15%, transparent);
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-lg);
 	}
 
 	.project-card {
 		display: block;
-		background: var(--panel);
-		padding: var(--space-lg);
-		transition:
-			background-color var(--duration) var(--ease),
-			color var(--duration) var(--ease);
+		transition: color var(--duration) var(--ease);
+		min-inline-size: 0;
+		border-block-start: 1px solid var(--border-muted);
+		padding-block-start: var(--space-md);
 	}
 
 	.project-card h3 {
@@ -109,20 +106,12 @@
 	}
 
 	@media (hover: hover) {
-		.project-card:hover {
-			background: var(--surface);
-		}
-
 		.project-card:hover h3 {
 			color: var(--neon);
 		}
 	}
 
 	@media (min-width: 40rem) {
-		.work {
-			padding-inline: var(--space-lg);
-		}
-
 		h1 {
 			font-size: 2.25rem;
 			line-height: 2.5rem;
@@ -131,7 +120,7 @@
 
 	@media (min-width: 48rem) {
 		.project-grid {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 </style>

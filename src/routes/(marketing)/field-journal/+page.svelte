@@ -170,7 +170,7 @@
 		max-inline-size: 46rem;
 		min-inline-size: 0;
 		margin-inline: auto;
-		padding: var(--page-top-space, var(--space-3xl)) var(--space-md) var(--space-2xl);
+		padding: var(--page-top-space, var(--space-3xl)) var(--page-gutter) var(--space-2xl);
 	}
 
 	.kicker,
@@ -220,8 +220,8 @@
 
 	.notice {
 		margin-top: var(--space-lg);
-		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
-		padding: 1.25rem;
+		border-block-start: 1px solid var(--border-muted);
+		padding-block-start: var(--space-md);
 	}
 
 	.notice p + p {

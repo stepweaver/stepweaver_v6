@@ -62,7 +62,7 @@
 		gap: 3rem;
 		max-inline-size: var(--content-width-narrow);
 		margin-inline: auto;
-		padding: var(--page-top-space, var(--space-3xl)) var(--space-md) var(--space-2xl);
+		padding: var(--page-top-space, var(--space-3xl)) var(--page-gutter) var(--space-2xl);
 	}
 
 	.kicker {
@@ -106,16 +106,15 @@
 
 	.offers {
 		display: grid;
-		grid-template-columns: 1fr;
-		gap: 1px;
-		border: 1px solid color-mix(in oklab, var(--border) 20%, transparent);
-		background: color-mix(in oklab, var(--border) 15%, transparent);
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-lg);
 	}
 
 	.offer {
 		scroll-margin-top: var(--space-3xl);
-		background: var(--panel);
-		padding: var(--space-lg);
+		min-inline-size: 0;
+		border-block-start: 1px solid var(--border-muted);
+		padding-block-start: var(--space-md);
 	}
 
 	.offer h2 {
@@ -147,9 +146,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-md);
-		border: 1px solid color-mix(in oklab, var(--border) 25%, transparent);
-		background: var(--surface);
-		padding: var(--space-lg);
+		border-block-start: 1px solid var(--border-muted);
+		padding-block-start: var(--space-lg);
 	}
 
 	.next-copy {
@@ -161,10 +159,6 @@
 	}
 
 	@media (min-width: 40rem) {
-		.services {
-			padding-inline: var(--space-lg);
-		}
-
 		h1 {
 			font-size: 3rem;
 			line-height: 1;
@@ -179,13 +173,12 @@
 			flex-direction: row;
 			align-items: center;
 			justify-content: space-between;
-			padding: var(--space-xl);
 		}
 	}
 
 	@media (min-width: 48rem) {
 		.offers {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 </style>

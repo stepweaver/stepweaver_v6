@@ -65,7 +65,8 @@
 		position: relative;
 		z-index: 16;
 		background: var(--canvas);
-		padding-inline: var(--space-md);
+		padding-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px))
+			max(var(--page-gutter), env(safe-area-inset-right, 0px));
 		padding-block: var(--space-lg);
 		border-block-start: 1px solid var(--border-muted);
 	}
@@ -97,6 +98,8 @@
 	.site-footer-links {
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap;
+		justify-content: center;
 		gap: var(--space-md);
 		font-size: var(--font-size-xs);
 		color: var(--text-muted);

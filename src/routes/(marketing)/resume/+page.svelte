@@ -141,7 +141,7 @@
 	.resume-inner {
 		max-inline-size: var(--content-width-narrow);
 		margin-inline: auto;
-		padding-inline: var(--space-md);
+		padding-inline: var(--page-gutter);
 	}
 
 	.resume-header {
@@ -190,9 +190,6 @@
 	.sheet {
 		display: grid;
 		gap: 2.5rem;
-		border: 1px solid color-mix(in oklab, var(--neon) 20%, transparent);
-		background: var(--surface);
-		padding: var(--space-lg);
 	}
 
 	.section-label,
@@ -247,9 +244,7 @@
 	}
 
 	.skill-group {
-		border: 1px solid color-mix(in oklab, var(--border) 25%, transparent);
-		background: color-mix(in oklab, var(--panel) 15%, transparent);
-		padding: var(--space-md);
+		min-inline-size: 0;
 	}
 
 	.group-label {
@@ -268,11 +263,10 @@
 	}
 
 	.skill-list li {
-		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
-		padding: 0.25rem 0.5rem;
 		color: var(--text-secondary);
 		font-size: var(--font-size-xs);
 		line-height: 1rem;
+		overflow-wrap: anywhere;
 	}
 
 	.plain-label {
@@ -289,8 +283,8 @@
 	}
 
 	.role {
-		border: 1px solid color-mix(in oklab, var(--border) 25%, transparent);
-		padding: 1.25rem;
+		border-block-start: 1px solid var(--border-muted);
+		padding-block-start: var(--space-md);
 	}
 
 	.role-header {
@@ -326,17 +320,9 @@
 	}
 
 	@media (min-width: 40rem) {
-		.resume-inner {
-			padding-inline: var(--space-lg);
-		}
-
 		h1 {
 			font-size: 2.25rem;
 			line-height: 2.5rem;
-		}
-
-		.sheet {
-			padding: var(--space-xl);
 		}
 	}
 

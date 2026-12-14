@@ -39,10 +39,6 @@
 </script>
 
 <section class="operator-card" data-snow-surface="operator-card" aria-label="Operator profile">
-	<span class="corner tl"></span>
-	<span class="corner tr"></span>
-	<span class="corner bl"></span>
-	<span class="corner br"></span>
 
 	<header class="card-top">
 		<div>
@@ -110,46 +106,14 @@
 		position: relative;
 		display: grid;
 		gap: var(--space-md);
-		padding: var(--space-lg);
-		background: color-mix(in srgb, var(--panel) 88%, transparent);
-		border: 1px solid var(--border-muted);
 		color: var(--text);
+		padding-block: var(--space-md);
+		border-block: 1px solid var(--border-muted);
+		min-inline-size: 0;
 	}
 
 	.matrix {
 		min-inline-size: 0;
-	}
-
-	.corner {
-		position: absolute;
-		inline-size: 0.7rem;
-		block-size: 0.7rem;
-		border-color: var(--neon);
-		border-style: solid;
-	}
-
-	.tl {
-		inset-block-start: 0.4rem;
-		inset-inline-start: 0.4rem;
-		border-width: 1px 0 0 1px;
-	}
-
-	.tr {
-		inset-block-start: 0.4rem;
-		inset-inline-end: 0.4rem;
-		border-width: 1px 1px 0 0;
-	}
-
-	.bl {
-		inset-block-end: 0.4rem;
-		inset-inline-start: 0.4rem;
-		border-width: 0 0 1px 1px;
-	}
-
-	.br {
-		inset-block-end: 0.4rem;
-		inset-inline-end: 0.4rem;
-		border-width: 0 1px 1px 0;
 	}
 
 	.card-top,
@@ -239,13 +203,18 @@
 
 	.actions a,
 	.tags li {
-		border: 1px solid var(--border-muted);
-		padding: 0.35rem 0.6rem;
 		font-size: var(--font-size-xs);
 	}
 
+	.actions a {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--touch-target);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+
 	.actions a:first-child {
-		border-color: var(--neon);
 		color: var(--neon);
 	}
 

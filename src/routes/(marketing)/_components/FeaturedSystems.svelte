@@ -55,7 +55,7 @@
 
 <style>
 	.featured {
-		padding-inline: var(--space-lg);
+		padding-inline: var(--page-gutter);
 		padding-block: var(--space-2xl);
 		background: var(--canvas);
 		color: var(--text);
@@ -83,20 +83,14 @@
 	.featured-grid {
 		display: grid;
 		grid-template-columns: 1fr;
-		gap: 1px;
-		border: 1px solid var(--border-muted);
-		background: var(--border-muted);
+		gap: var(--space-lg);
 	}
 
 	.featured-card {
 		display: block;
-		padding: var(--space-lg);
-		background: var(--panel);
-		transition: background-color var(--duration) var(--ease);
-
-		&:hover {
-			background: color-mix(in oklch, var(--neon) 4%, var(--panel));
-		}
+		min-inline-size: 0;
+		padding-block-start: var(--space-md);
+		border-block-start: 1px solid var(--border-muted);
 
 		&:hover .featured-card-title {
 			color: var(--neon);

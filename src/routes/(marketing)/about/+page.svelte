@@ -108,7 +108,7 @@
 	.about {
 		max-width: 56rem;
 		margin-inline: auto;
-		padding: var(--page-top-space, var(--space-3xl)) var(--space-md) var(--space-2xl);
+		padding: var(--page-top-space, var(--space-3xl)) var(--page-gutter) var(--space-2xl);
 	}
 
 	.intro {
@@ -149,13 +149,8 @@
 		color: var(--text-meta);
 	}
 
-	.panel {
-		border: 1px solid color-mix(in oklab, var(--neon) 20%, transparent);
-		background-color: var(--surface);
-		padding: var(--space-lg);
-	}
-
 	.overview {
+		min-inline-size: 0;
 		display: grid;
 		gap: var(--space-xl);
 	}
@@ -216,9 +211,8 @@
 	}
 
 	.consulting {
-		border: 1px solid color-mix(in oklab, var(--border) 25%, transparent);
-		background-color: color-mix(in oklab, var(--panel) 15%, transparent);
-		padding: var(--space-md);
+		border-block-start: 1px solid var(--border-muted);
+		padding-block-start: var(--space-md);
 	}
 
 	.consulting-link {
@@ -291,17 +285,9 @@
 	}
 
 	@media (min-width: 40rem) {
-		.about {
-			padding-inline: var(--space-lg);
-		}
-
 		.name {
 			font-size: 2.25rem;
 			line-height: 2.5rem;
-		}
-
-		.panel {
-			padding: var(--space-xl);
 		}
 
 		.stack {

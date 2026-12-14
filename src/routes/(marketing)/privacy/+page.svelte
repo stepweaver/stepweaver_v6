@@ -56,7 +56,7 @@
 	.privacy {
 		max-inline-size: 48rem;
 		margin-inline: auto;
-		padding: var(--page-top-space, var(--space-3xl)) var(--space-md) var(--space-2xl);
+		padding: var(--page-top-space, var(--space-3xl)) var(--page-gutter) var(--space-2xl);
 	}
 
 	.intro {
@@ -93,9 +93,6 @@
 	.policy {
 		display: grid;
 		gap: var(--space-lg);
-		border: 1px solid color-mix(in oklab, var(--border) 25%, transparent);
-		background: var(--surface);
-		padding: var(--space-lg);
 	}
 
 	h2 {
@@ -114,16 +111,6 @@
 	@media (hover: hover) {
 		.policy a:hover {
 			color: var(--accent);
-		}
-	}
-
-	@media (min-width: 40rem) {
-		.privacy {
-			padding-inline: var(--space-lg);
-		}
-
-		.policy {
-			padding: var(--space-xl);
 		}
 	}
 </style>
