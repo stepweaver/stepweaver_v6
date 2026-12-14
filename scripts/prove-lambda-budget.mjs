@@ -5,22 +5,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+	effectiveDailyAttemptCap,
+	LAMBDA_DAILY_BUDGET_OBJECT,
+	nextUtcMidnight
+} from '../src/lib/server/lambda/budget.ts';
+import {
 	BUDGET_EXPORT,
 	ensureWorkerBudgetExport,
 	WORKER_ENTRY
 } from './ensure-worker-budget-export.mjs';
 
-const budgetSource = readFileSync(
-	new URL('../src/lib/server/lambda/budget.ts', import.meta.url),
-	'utf8'
-);
-const cap = Number(budgetSource.match(/export const LAMBDA_DAILY_ATTEMPT_CAP = (\d+)/)?.[1]);
-const objectName = budgetSource.match(/export const LAMBDA_DAILY_BUDGET_OBJECT = '([^']+)'/)?.[1];
 const wranglerConfig = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
 
-if (cap !== 200 || !objectName) {
-	throw new Error('The daily budget constants could not be read from budget.ts.');
-}
 if (!wranglerConfig.includes('"name": "LAMBDA_DAILY_BUDGET"')) {
 	throw new Error('wrangler.jsonc is missing the LAMBDA_DAILY_BUDGET binding.');
 }
@@ -101,7 +97,10 @@ const mf = new Miniflare({
 
 try {
 	const namespace = await mf.getDurableObjectNamespace('LAMBDA_DAILY_BUDGET', 'stepweaver-v6');
-	const stub = namespace.getByName(objectName);
+	const stub = namespace.getByName(LAMBDA_DAILY_BUDGET_OBJECT);
+	const now = Date.now();
+	const cap = effectiveDailyAttemptCap(now);
+	const expectedResetAt = nextUtcMidnight(now);
 	for (let used = 0; used < cap - 1; used += 1) {
 		const result = await stub.reserve();
 		if (result?.granted !== true) {
@@ -119,7 +118,7 @@ try {
 		);
 	}
 	const resetAt = denials[0].resetAt;
-	if (typeof resetAt !== 'number' || resetAt <= Date.now() || resetAt % 86_400_000 !== 0) {
+	if (resetAt !== expectedResetAt || resetAt <= Date.now()) {
 		throw new Error(`Denial did not return the next UTC midnight: ${resetAt}`);
 	}
 	const persisted = await stub.reserve();
@@ -127,7 +126,7 @@ try {
 		throw new Error('The granted overlapping reservation was not stored.');
 	}
 	console.log(
-		`LambdaDailyBudget export verified in ${WORKER_ENTRY} and the production bundle. Overlapping reservations with one slot left: 1 grant, 1 denial, resetAt=${resetAt}.`
+		`LambdaDailyBudget export verified in ${WORKER_ENTRY} and the production bundle (effective cap=${cap}). Overlapping reservations with one slot left: 1 grant, 1 denial, resetAt=${resetAt}.`
 	);
 } finally {
 	await mf.dispose();
