@@ -522,7 +522,7 @@
 	.roller {
 		max-inline-size: 72rem;
 		margin-inline: auto;
-		padding: var(--page-top-space, var(--space-xl)) var(--space-md) var(--space-2xl);
+		padding: var(--page-top-space, var(--space-xl)) var(--page-gutter) var(--space-2xl);
 	}
 
 	.intro {
@@ -579,9 +579,8 @@
 
 	.panel {
 		min-inline-size: 0;
-		padding: 0.8rem;
-		border: 1px solid var(--border-muted);
-		background: color-mix(in oklab, var(--panel) 55%, transparent);
+		border-block-start: 1px solid var(--border-muted);
+		padding-block: var(--space-md);
 	}
 
 	.label {

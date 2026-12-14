@@ -101,7 +101,7 @@
 	.writing-home {
 		max-inline-size: var(--content-width-wide);
 		margin-inline: auto;
-		padding: 0 var(--space-lg) var(--space-2xl);
+		padding: 0 var(--page-gutter) var(--space-2xl);
 	}
 
 	.writing-head {
@@ -138,18 +138,14 @@
 	.lead,
 	.card {
 		display: block;
-		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
-		background: var(--surface);
 		color: var(--text);
-	}
-
-	.lead.has-photo,
-	.card.has-photo {
-		padding: 0;
+		min-inline-size: 0;
+		border-block-start: 1px solid var(--border-muted);
+		padding-block-start: var(--space-md);
 	}
 
 	.copy {
-		padding: var(--space-md);
+		padding-block: var(--space-sm) var(--space-md);
 	}
 
 	.photo {
@@ -216,11 +212,11 @@
 	}
 
 	.notice {
-		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
-		padding: var(--space-md);
 		color: var(--text-secondary);
 		font-size: var(--font-size-sm);
 		line-height: var(--line-height-body);
+		border-block-start: 1px solid var(--border-muted);
+		padding-block-start: var(--space-md);
 	}
 
 	@media (width >= 64rem) {
@@ -234,7 +230,8 @@
 			display: flex;
 			flex-direction: column;
 			justify-content: flex-end;
-			padding: var(--space-lg);
+			padding-block: var(--space-lg);
+			padding-inline-start: var(--space-lg);
 		}
 
 		.lead h2 {

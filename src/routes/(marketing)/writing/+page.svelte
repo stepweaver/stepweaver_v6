@@ -151,7 +151,7 @@
 	.writing {
 		max-inline-size: 48rem;
 		margin-inline: auto;
-		padding: var(--page-top-space, var(--space-3xl)) var(--space-md) var(--space-2xl);
+		padding: var(--page-top-space, var(--space-3xl)) var(--page-gutter) var(--space-2xl);
 	}
 
 	.intro {
@@ -211,8 +211,8 @@
 	}
 
 	.notice {
-		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
-		padding: 1.25rem;
+		border-block-start: 1px solid var(--border-muted);
+		padding-block-start: var(--space-md);
 	}
 
 	.stale {
@@ -230,8 +230,11 @@
 	}
 
 	.tag {
-		border: 1px solid transparent;
-		padding: 0.25rem 0.5rem;
+		border-block-end: 1px solid transparent;
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--touch-target);
+		padding-inline: 0.25rem;
 		font-size: var(--font-size-xs);
 		line-height: 1rem;
 		letter-spacing: 0.025em;
@@ -241,20 +244,21 @@
 	.tag-active {
 		border-color: var(--neon);
 		color: var(--neon);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 
 	.tag-idle {
-		border-color: color-mix(in oklab, var(--border) 30%, transparent);
 		color: var(--text-meta);
 	}
 
 	.posts {
-		border: 1px solid color-mix(in oklab, var(--border) 25%, transparent);
+		min-inline-size: 0;
 	}
 
 	.posts > li {
-		background: var(--surface);
-		padding: 1.25rem;
+		padding-block: var(--space-md);
+		min-inline-size: 0;
 	}
 
 	.posts > li + li {
@@ -345,10 +349,6 @@
 	}
 
 	@media (min-width: 40rem) {
-		.writing {
-			padding-inline: var(--space-lg);
-		}
-
 		h1 {
 			font-size: 2.25rem;
 			line-height: 2.5rem;

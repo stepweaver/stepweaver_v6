@@ -414,9 +414,8 @@
 		}
 
 		.panel {
-			padding: 0.7rem 0.75rem;
-			border: 1px solid var(--border-muted);
-			background: color-mix(in oklab, var(--panel) 40%, transparent);
+			padding-block: var(--space-sm);
+			border-block-start: 1px solid var(--border-muted);
 		}
 
 		.panel-label {
@@ -450,9 +449,8 @@
 		}
 
 		.module {
-			padding: 0.55rem 0.65rem;
-			border: 1px solid var(--border-muted);
-			background: color-mix(in oklab, var(--panel) 35%, transparent);
+			padding-block: var(--space-sm);
+			border-block-start: 1px solid var(--border-muted);
 		}
 
 		.module + .module {

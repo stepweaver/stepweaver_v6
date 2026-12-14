@@ -31,6 +31,9 @@
 		--content-width-wide: 80rem;
 		--content-width-narrow: 64rem;
 
+		/* One horizontal gutter for reading surfaces and site chrome. */
+		--page-gutter: clamp(1rem, 3vw, 1.5rem);
+
 		--nav-height: 3.5rem;
 
 		/* Minimum interactive target for dense mobile controls. */

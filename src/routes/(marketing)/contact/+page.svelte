@@ -219,7 +219,7 @@
 	.contact {
 		max-inline-size: 42rem;
 		margin-inline: auto;
-		padding: var(--page-top-space, var(--space-3xl)) var(--space-md) var(--space-2xl);
+		padding: var(--page-top-space, var(--space-3xl)) var(--page-gutter) var(--space-2xl);
 	}
 
 	.intro {
@@ -231,6 +231,7 @@
 	.intents,
 	button {
 		font-family: var(--font-family-ocr);
+		min-block-size: var(--touch-target);
 	}
 
 	.kicker {
@@ -301,11 +302,6 @@
 		color: var(--neon);
 	}
 
-	form {
-		border: 1px solid color-mix(in oklab, var(--border) 25%, transparent);
-		background: var(--surface);
-		padding: var(--space-lg);
-	}
 
 	form > :not(:last-child) {
 		margin-bottom: var(--space-lg);
@@ -320,13 +316,15 @@
 	.field input,
 	.field textarea {
 		box-sizing: border-box;
-		width: 100%;
+		inline-size: 100%;
+		min-inline-size: 0;
+		min-block-size: var(--touch-target);
 		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
 		background: var(--panel);
 		padding: 0.5rem 0.75rem;
 		color: var(--text);
 		font-family: var(--font-family-ibm);
-		font-size: var(--font-size-sm);
+		font-size: var(--font-size-base);
 		line-height: 1.25rem;
 		transition: border-color var(--duration) var(--ease);
 	}
@@ -338,7 +336,6 @@
 	.field input:focus,
 	.field textarea:focus {
 		border-color: var(--neon);
-		outline: none;
 	}
 
 	.field-error,
@@ -391,17 +388,9 @@
 	}
 
 	@media (min-width: 40rem) {
-		.contact {
-			padding-inline: var(--space-lg);
-		}
-
 		h1 {
 			font-size: 2.25rem;
 			line-height: 2.5rem;
-		}
-
-		form {
-			padding: var(--space-xl);
 		}
 	}
 </style>

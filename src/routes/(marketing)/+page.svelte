@@ -49,7 +49,7 @@
 	.hero {
 		max-inline-size: var(--content-width-wide);
 		margin-inline: auto;
-		padding-inline: var(--space-lg);
+		padding-inline: var(--page-gutter);
 		display: grid;
 		gap: var(--space-lg);
 		padding-block: var(--space-md) var(--space-xl);

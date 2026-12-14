@@ -110,10 +110,10 @@
 		position: relative;
 		display: grid;
 		gap: var(--space-md);
-		padding: var(--space-lg);
-		background: color-mix(in srgb, var(--panel) 88%, transparent);
-		border: 1px solid var(--border-muted);
 		color: var(--text);
+		padding-block: var(--space-md);
+		border-block: 1px solid var(--border-muted);
+		min-inline-size: 0;
 	}
 
 	.matrix {
@@ -126,6 +126,8 @@
 		block-size: 0.7rem;
 		border-color: var(--neon);
 		border-style: solid;
+		pointer-events: none;
+		display: none;
 	}
 
 	.tl {
@@ -239,14 +241,13 @@
 
 	.actions a,
 	.tags li {
-		border: 1px solid var(--border-muted);
-		padding: 0.35rem 0.6rem;
 		font-size: var(--font-size-xs);
 	}
 
 	.actions a:first-child {
-		border-color: var(--neon);
 		color: var(--neon);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 
 	@keyframes glitch {

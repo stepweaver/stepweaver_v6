@@ -113,7 +113,7 @@
 	.case {
 		max-inline-size: var(--content-width-wide);
 		margin-inline: auto;
-		padding: var(--page-top-space, var(--space-3xl)) var(--space-md) var(--space-2xl);
+		padding: var(--page-top-space, var(--space-3xl)) var(--page-gutter) var(--space-2xl);
 	}
 
 	.back,
@@ -141,12 +141,9 @@
 
 	.record,
 	.panel {
-		border: 1px solid color-mix(in oklab, var(--border) 20%, transparent);
-		background: var(--panel);
-	}
-
-	.record {
-		padding: var(--space-lg);
+		min-inline-size: 0;
+		border-block-start: 1px solid var(--border-muted);
+		padding-block-start: var(--space-md);
 	}
 
 	.record h1,
@@ -177,10 +174,6 @@
 
 	.panel {
 		padding: var(--space-md);
-	}
-
-	.study-panel {
-		padding: var(--space-lg);
 	}
 
 	.panel-label {
@@ -247,11 +240,10 @@
 	}
 
 	.tags span {
-		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
-		padding: 0.125rem 0.5rem;
 		color: var(--text-secondary);
 		font-size: var(--font-size-xs);
 		line-height: 1rem;
+		overflow-wrap: anywhere;
 	}
 
 	.study {
@@ -272,12 +264,6 @@
 	@media (hover: hover) {
 		.back:hover {
 			color: var(--accent);
-		}
-	}
-
-	@media (min-width: 40rem) {
-		.case {
-			padding-inline: var(--space-lg);
 		}
 	}
 

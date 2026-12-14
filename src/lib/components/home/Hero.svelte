@@ -30,7 +30,7 @@
 <style>
 	.hero {
 		min-block-size: 100vh;
-		padding-inline: var(--space-lg);
+		padding-inline: var(--page-gutter);
 		padding-block: var(--space-3xl);
 		background: var(--canvas);
 		color: var(--text);

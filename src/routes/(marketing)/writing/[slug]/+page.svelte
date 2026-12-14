@@ -68,7 +68,7 @@
 	.article {
 		max-inline-size: 48rem;
 		margin-inline: auto;
-		padding: var(--page-top-space, var(--space-lg)) var(--space-md) var(--space-2xl);
+		padding: var(--page-top-space, var(--space-lg)) var(--page-gutter) var(--space-2xl);
 	}
 
 	.back {
@@ -80,6 +80,8 @@
 	.article-tags a {
 		font-family: var(--font-family-ocr);
 		letter-spacing: var(--letter-spacing-wide);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 
 	.back a,
@@ -153,21 +155,18 @@
 		border: 1px solid color-mix(in oklab, var(--border) 40%, transparent);
 		padding: 0.25rem 0.5rem;
 		color: var(--text-secondary);
-		transition:
-			color var(--duration) var(--ease),
-			border-color var(--duration) var(--ease);
+		transition: color var(--duration) var(--ease);
 	}
 
 	@media (hover: hover) {
 		.article-tags a:hover {
-			border-color: var(--neon);
 			color: var(--neon);
 		}
 	}
 
 	@media (min-width: 40rem) {
 		.article {
-			padding: var(--space-3xl) var(--space-lg) var(--space-2xl);
+			padding: var(--space-3xl) var(--page-gutter) var(--space-2xl);
 		}
 	}
 </style>

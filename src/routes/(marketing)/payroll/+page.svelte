@@ -1837,7 +1837,7 @@
 		max-inline-size: 64rem;
 		min-inline-size: 0;
 		margin-inline: auto;
-		padding: var(--page-top-space, var(--space-3xl)) var(--space-md) var(--space-2xl);
+		padding: var(--page-top-space, var(--space-3xl)) var(--page-gutter) var(--space-2xl);
 	}
 
 	.kicker,
@@ -1897,8 +1897,8 @@
 
 	.notice {
 		margin-top: var(--space-lg);
-		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
-		padding: 1.25rem;
+		border-block-start: 1px solid var(--border-muted);
+		padding-block-start: var(--space-md);
 	}
 
 	.total {
@@ -2228,14 +2228,13 @@
 		min-inline-size: 0;
 		max-inline-size: 100%;
 		margin-top: var(--space-md);
-		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
-		padding: 0.65rem;
+		border-block-start: 1px solid var(--border-muted);
+		padding-block: var(--space-sm);
 		overflow-x: auto;
 	}
 
 	.timecard-surface {
 		background: color-mix(in oklab, var(--panel) 92%, #000 8%);
-		box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas) 55%, transparent);
 		isolation: isolate;
 	}
 
@@ -2808,9 +2807,8 @@
 	}
 
 	.day-detail {
-		border: 1px solid color-mix(in oklab, var(--border) 28%, transparent);
-		padding: 0.5rem;
-		background: color-mix(in oklab, var(--panel) 80%, transparent);
+		border-block-start: 1px solid var(--border-muted);
+		padding-block: var(--space-sm);
 	}
 
 	.day-warn {
@@ -2997,8 +2995,8 @@
 	}
 
 	.entry-panel {
-		border: 1px solid color-mix(in oklab, var(--border) 30%, transparent);
-		padding: 0.65rem;
+		border-block-start: 1px solid var(--border-muted);
+		padding-block: var(--space-sm);
 	}
 
 	.entry-form {

@@ -60,7 +60,11 @@ export default defineConfig({
 		},
 		{
 			name: 'mobile-webkit',
-			testMatch: ['**/mobile-form-navigation.e2e.ts', '**/signal-feedback.e2e.ts'],
+			testMatch: [
+				'**/mobile-form-navigation.e2e.ts',
+				'**/signal-feedback.e2e.ts',
+				'**/edgeless-layout.e2e.ts'
+			],
 			use: {
 				baseURL: 'http://localhost:4173',
 				browserName: 'webkit',

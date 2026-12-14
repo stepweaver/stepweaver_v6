@@ -24,7 +24,7 @@
 	.status {
 		max-inline-size: 46rem;
 		margin-inline: auto;
-		padding: var(--space-3xl) var(--space-lg);
+		padding: var(--space-3xl) var(--page-gutter);
 	}
 
 	.eyebrow {
