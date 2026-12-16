@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { editorialCacheKey, readEditorialImage, storeEditorialImage } from './editorial-image-cache';
+import {
+	editorialCacheKey,
+	readEditorialImage,
+	storeEditorialImage
+} from './editorial-image-cache';
 
 const origin = 'https://www.stepweaver.dev/writing/essay/image';
 const post = { id: 'page-id', revisedAt: '2026-12-15T12:00:00Z' };
@@ -26,7 +30,9 @@ describe('editorial image byte cache', () => {
 			})?.url
 		).not.toBe(key.url);
 		expect(editorialCacheKey(origin, 'other-db', post)?.url).not.toBe(key.url);
-		expect(editorialCacheKey(origin, 'database-id', { ...post, id: 'other' })?.url).not.toBe(key.url);
+		expect(editorialCacheKey(origin, 'database-id', { ...post, id: 'other' })?.url).not.toBe(
+			key.url
+		);
 		expect(editorialCacheKey(origin, undefined, post)).toBeUndefined();
 	});
 
