@@ -28,6 +28,10 @@ console.log('hit', hit);
 await button.click({ timeout: 5000 });
 await page.waitForTimeout(300);
 const toggle = page.locator('.menu-toggle');
-console.log('after', await toggle.getAttribute('aria-expanded'), await toggle.getAttribute('aria-label'));
+console.log(
+	'after',
+	await toggle.getAttribute('aria-expanded'),
+	await toggle.getAttribute('aria-label')
+);
 console.log('mobile', await page.locator('#mobile-navigation').count());
 await browser.close();
