@@ -185,7 +185,6 @@ pnpm exec wrangler secret put PAYROLL_SESSION_SECRET
 
 Notion-hosted editorial covers use a named Cloudflare Cache API store (`writing-editorial-v1`). Only validated image bytes are cached, keyed by database, page ID, and full revision. The internal lifetime is 24 hours, but every Worker cache lookup follows the existing fresh publication-catalog authorization, and public HTTP freshness remains five minutes. Cache misses and unavailable caches fall back to the existing Notion proxy. `X-Writing-Image-Cache: HIT` or `MISS` identifies the Worker path on a network response (a browser-cached response may retain its original header). The Cache API is local to a Cloudflare location and is best-effort; no new storage binding or paid image transformation is required. Images are not resized by this change.
 
-
 `src/lib/server/writing/cache.ts`:
 
 - Fresh for 5 minutes
