@@ -95,9 +95,7 @@
 	let reportDate = $state('');
 	let focusedDay = $state('');
 	const reportCatalog = $derived(
-		payroll && (payroll.status === 'ok' || payroll.status === 'empty')
-			? payroll.reportCatalog
-			: null
+		payroll && (payroll.status === 'ok' || payroll.status === 'empty') ? payroll.reportCatalog : null
 	);
 
 	function toggleExpandedDay(date: string) {
