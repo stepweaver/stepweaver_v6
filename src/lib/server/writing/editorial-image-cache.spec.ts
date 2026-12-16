@@ -26,9 +26,7 @@ describe('editorial image byte cache', () => {
 			})?.url
 		).not.toBe(key.url);
 		expect(editorialCacheKey(origin, 'other-db', post)?.url).not.toBe(key.url);
-		expect(editorialCacheKey(origin, 'database-id', { ...post, id: 'other' })?.url).not.toBe(
-			key.url
-		);
+		expect(editorialCacheKey(origin, 'database-id', { ...post, id: 'other' })?.url).not.toBe(key.url);
 		expect(editorialCacheKey(origin, undefined, post)).toBeUndefined();
 	});
 
