@@ -94,7 +94,7 @@
 			</p>
 		{:else}
 			<ul class="posts">
-				{#each data.items as post (post.slug)}
+				{#each data.items as post, index (post.slug)}
 					{@const thumb = thumbSrc(post)}
 					<li class:has-thumb={Boolean(thumb)}>
 						{#if thumb}
@@ -103,7 +103,7 @@
 									use:coverImageGuard={() => markCoverFailed(post.slug)}
 									src={thumb}
 									alt=""
-									loading="lazy"
+									loading={index < 2 ? 'eager' : 'lazy'}
 									decoding="async"
 									referrerpolicy="no-referrer"
 									onerror={() => markCoverFailed(post.slug)}
