@@ -28,7 +28,13 @@ jobs:
         run: pnpm verify
       # pnpm lint is `prettier --check .` and then `eslint .`.
       - name: Prettier and ESLint
+        id: lint
         run: pnpm lint
+      - name: Show formatting corrections on lint failure
+        if: failure() && steps.lint.outcome == 'failure'
+        run: |
+          pnpm exec prettier --write .
+          git diff --
       # playwright.config.ts runs the mobile-webkit project, so WebKit is required too.
       - name: Install Playwright Chromium and WebKit
         run: pnpm exec playwright install --with-deps chromium webkit
