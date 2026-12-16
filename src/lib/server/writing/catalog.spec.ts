@@ -459,6 +459,31 @@ describe('writing catalog', () => {
 		});
 		expect(queries).toBe(2);
 		expect(pageReads).toBe(3);
+
+		const bytes = new Response('cached image');
+		const readCached = vi.fn(async () => bytes);
+		const hit = await loadEditorialImageBySlug(
+			{ apiKey: 'test-key', databaseId: 'db-1', fetcher, now: 3_000 },
+			'covered-note',
+			readCached
+		);
+		expect(hit).toEqual({ kind: 'cached', response: bytes });
+		expect(readCached).toHaveBeenCalledTimes(1);
+		expect(pageReads).toBe(3);
+
+		const missing = await loadEditorialImageBySlug(
+			{ apiKey: 'test-key', databaseId: 'db-1', fetcher, now: 3_000 },
+			'not-published',
+			readCached
+		);
+		expect(missing.kind).toBe('missing');
+		const unavailable = await loadEditorialImageBySlug(
+			{ source: 'unavailable' },
+			'covered-note',
+			readCached
+		);
+		expect(unavailable.kind).toBe('unavailable');
+		expect(readCached).toHaveBeenCalledTimes(1);
 	});
 
 	it('rejects an incomplete Notion catalog instead of caching it as empty', async () => {
