@@ -148,6 +148,36 @@ test.describe('desktop signal acquisition', () => {
 		expect(await action.boundingBox()).toEqual(initial);
 	});
 
+	test('navigation hover keeps the glitch on the text, without drawing a box', async ({ page }) => {
+		await page.goto('/');
+		await expect(page.locator('[data-ready="true"]')).toHaveCount(1);
+		const link = page.locator('.desktop-nav .nav-link').first();
+		await link.evaluate((element) => {
+			element.addEventListener(
+				'pointerover',
+				() => {
+					const burst = element
+						.getAnimations()
+						.find((animation) => animation.id === 'signal-acquire');
+					const frames = (burst?.effect as KeyframeEffect | null)?.getKeyframes() ?? [];
+					const ghost = element.querySelector('[data-signal-ghost]');
+					element.setAttribute(
+						'data-test-text-only',
+						String(
+							frames.some((frame) => 'textShadow' in frame) &&
+								frames.every((frame) => !('boxShadow' in frame)) &&
+								ghost?.getAnimations().some((animation) => animation.id === 'signal-ghost')
+						)
+					);
+				},
+				{ once: true }
+			);
+		});
+		await link.hover();
+		await expect(link).toHaveAttribute('data-test-text-only', 'true');
+		await expect(link).toHaveCSS('box-shadow', 'none');
+	});
+
 	test('activation corrupts decorative copies then resolves', async ({ page }) => {
 		await page.goto('/');
 		await expect(page.locator('[data-ready="true"]')).toHaveCount(1);
