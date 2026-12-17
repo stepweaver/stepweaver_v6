@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { discrepancyDifference, parseReportHours } from './documentation';
+import { buildShiftShare } from './shift-share';
 import {
 	REPORT_DISCLAIMER,
 	attachRouteLabels,
@@ -323,6 +324,26 @@ describe('report privacy and snapshot', () => {
 });
 
 describe('sharing fallback and print layout', () => {
+	it('shares recorded rings, lunch and city/rural hours without pay details', () => {
+		const data = catalog();
+		data.days[0].shifts[0].crossCraft = { ruralUnits: 225, note: null };
+		const shared = buildShiftShare({
+			catalog: data,
+			profile: { displayName: 'Alex Carrier', position: 'City Carrier', station: 'Main Office' },
+			activity: [],
+			discrepancies: [],
+			scope: { kind: 'shift', date: '2026-11-16' },
+			includeNotes: false
+		});
+		expect(shared?.text).toContain('Begin tour: 8.00');
+		expect(shared?.text).toContain('End tour: 16.50');
+		expect(shared?.text).toContain('Unpaid break: 0.50 hours');
+		expect(shared?.text).toContain('Work performed: Both city and rural');
+		expect(shared?.text).toContain('Rural hours: 2.25 hours');
+		expect(shared?.text).toContain('City hours: 5.75 hours');
+		expect(shared?.text).not.toContain('hourly rate');
+	});
+
 	it('uses the clipboard or a download when native sharing is unavailable', () => {
 		expect(shareMethod({ webShare: true, clipboard: true })).toBe('web-share');
 		expect(shareMethod({ webShare: false, clipboard: true })).toBe('clipboard');
