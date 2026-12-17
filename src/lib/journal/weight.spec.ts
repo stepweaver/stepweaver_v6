@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatWeightChange, publishedWeightChange } from './weight';
+import { formatWeightChange, publishedWeightChange, publishedWeightTrend } from './weight';
 
 describe('published weight change', () => {
 	it('sorts by date and keeps the earliest day as the baseline', () => {
@@ -54,5 +54,30 @@ describe('published weight change', () => {
 		).toBe(0);
 		expect(formatWeightChange(0)).toBe('No change');
 		expect(formatWeightChange(-0)).toBe('No change');
+	});
+});
+
+describe('relative monthly weight trend', () => {
+	it('starts at zero, uses the latest monthly weigh-in and preserves gains', () => {
+		expect(
+			publishedWeightTrend([
+				{ date: '2026-07-20', weight: 190 },
+				{ date: '2026-05-01', weight: 200 },
+				{ date: '2026-05-15', weight: 197 },
+				{ date: '2026-06-01', weight: 193 },
+				{ date: '2026-06-22', weight: 192 },
+				{ date: '2026-07-27', weight: 194 },
+				{ date: '2026-08-01', weight: 0 }
+			])
+		).toEqual([
+			{ month: '2026-05', changeLbs: 0 },
+			{ month: '2026-05', changeLbs: -3 },
+			{ month: '2026-06', changeLbs: -8 },
+			{ month: '2026-07', changeLbs: -6 }
+		]);
+	});
+
+	it('does not invent a trend from a single valid weigh-in', () => {
+		expect(publishedWeightTrend([{ date: '2026-05-01', weight: 200 }])).toEqual([]);
 	});
 });
