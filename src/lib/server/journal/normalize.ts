@@ -4,7 +4,7 @@ import {
 	type MileageRecord,
 	type MileageRejection
 } from '$lib/journal/mileage';
-import { publishedWeightChange } from '$lib/journal/weight';
+import { publishedWeightChange, publishedWeightTrend, type WeightTrendPoint } from '$lib/journal/weight';
 
 /** Public Field Journal fields. Every other Notion property stays unread. */
 export const JOURNAL_PROPERTY_NAMES = [
@@ -22,7 +22,12 @@ export class JournalShapeError extends Error {
 }
 
 export type JournalSnapshot =
-	| { kind: 'records'; records: MileageRecord[]; weightChangeLbs: number | null }
+	| {
+			kind: 'records';
+			records: MileageRecord[];
+			weightChangeLbs: number | null;
+			weightTrend: WeightTrendPoint[];
+	  }
 	| { kind: 'rejected'; rejections: MileageRejection[] };
 
 function isPublic(property: unknown): boolean {
@@ -70,14 +75,14 @@ export function projectPublicPages(pages: readonly unknown[]): JournalSnapshot {
 	}
 	const assessed = assessMileage(rows);
 	if (!assessed.ok) return { kind: 'rejected', rejections: assessed.rejections };
+	const samples = assessed.records.map((record) => ({
+		date: record.date,
+		weight: weights.get(record.date) ?? null
+	}));
 	return {
 		kind: 'records',
 		records: assessed.records,
-		weightChangeLbs: publishedWeightChange(
-			assessed.records.map((record) => ({
-				date: record.date,
-				weight: weights.get(record.date) ?? null
-			}))
-		)
+		weightChangeLbs: publishedWeightChange(samples),
+		weightTrend: publishedWeightTrend(samples)
 	};
 }
