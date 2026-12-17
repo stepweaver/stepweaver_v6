@@ -135,7 +135,7 @@
 				<dd>
 					{entry.averageMiles === null
 						? 'No walking days'
-						: `${formatMiles(entry.averageMiles)} miles`}
+						: `${formatMiles(Math.round(entry.averageMiles * 10) / 10)} miles`}
 				</dd>
 			</div>
 			<div>
@@ -160,33 +160,35 @@
 
 		<DistanceChart weeks={entry.weeks} months={entry.months} />
 
-		<section class="milestone" aria-labelledby="next-distance">
-			<h2 id="next-distance">Next distance</h2>
-			{#if entry.milestone.nextMiles === null}
-				<p>{formatMiles(entry.milestone.previousMiles)} miles is the last mark on this scale.</p>
-			{:else}
-				<p>
-					{formatMiles(entry.milestone.milesRemaining ?? 0)} miles to {formatMiles(
-						entry.milestone.nextMiles
-					)}.
-				</p>
-				<div
-					class="track"
-					role="progressbar"
-					aria-valuemin={entry.milestone.previousMiles}
-					aria-valuemax={entry.milestone.nextMiles}
-					aria-valuenow={entry.milestone.recordedMiles}
-					aria-valuetext="{formatMiles(entry.milestone.milesRemaining ?? 0)} miles to {formatMiles(
-						entry.milestone.nextMiles
-					)}"
-				>
+		{#if entry.milestone.nextMiles !== goalMiles}
+			<section class="milestone" aria-labelledby="next-distance">
+				<h2 id="next-distance">Next distance</h2>
+				{#if entry.milestone.nextMiles === null}
+					<p>{formatMiles(entry.milestone.previousMiles)} miles is the last mark on this scale.</p>
+				{:else}
+					<p>
+						{formatMiles(entry.milestone.milesRemaining ?? 0)} miles to {formatMiles(
+							entry.milestone.nextMiles
+						)}.
+					</p>
 					<div
-						class="fill"
-						style:inline-size="{Math.max(0, Math.min(100, entry.milestone.progress * 100))}%"
-					></div>
-				</div>
-			{/if}
-		</section>
+						class="track"
+						role="progressbar"
+						aria-valuemin={entry.milestone.previousMiles}
+						aria-valuemax={entry.milestone.nextMiles}
+						aria-valuenow={entry.milestone.recordedMiles}
+						aria-valuetext="{formatMiles(entry.milestone.milesRemaining ?? 0)} miles to {formatMiles(
+							entry.milestone.nextMiles
+						)}"
+					>
+						<div
+							class="fill"
+							style:inline-size="{Math.max(0, Math.min(100, entry.milestone.progress * 100))}%"
+						></div>
+					</div>
+				{/if}
+			</section>
+		{/if}
 	{/if}
 	<WeightTrend points={weightTrend} />
 </div>
