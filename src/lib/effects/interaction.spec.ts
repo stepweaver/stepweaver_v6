@@ -197,12 +197,7 @@ describe('pointer and scroll forces on snow', () => {
 		arm(outer, { x: 200, y: 40 });
 		arm(far, { x: 500, y: 160 });
 
-		stepSnow(
-			world,
-			0.05,
-			still,
-			swipe({ pointerX: 200, pointerY: 160, pointerStrength: 0.25 })
-		);
+		stepSnow(world, 0.05, still, swipe({ pointerX: 200, pointerY: 160, pointerStrength: 0.25 }));
 		expect(left.x).toBeLessThan(119);
 		expect(right.x).toBeGreaterThan(282);
 		expect(outer.y).toBeLessThan(39);
