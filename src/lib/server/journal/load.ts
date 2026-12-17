@@ -39,8 +39,11 @@ import { JOURNAL_PROPERTY_NAMES, projectPublicPages, type JournalSnapshot } from
 export const JOURNAL_PUBLICATION_WINDOW_MS = FRESH_MS;
 
 const PUBLIC_FILTER = {
-	property: 'Publish Public',
-	checkbox: { equals: true }
+	or: [
+		{ property: 'Miles Walked', number: { is_not_empty: true } },
+		{ property: 'Weight Lbs', number: { is_not_empty: true } },
+		{ property: 'Publish Public', checkbox: { equals: true } }
+	]
 } as const;
 
 export type FieldJournalState =
@@ -68,7 +71,7 @@ export type JournalRequest = CacheOptions & {
 };
 
 export function journalCacheKey(databaseId: string): string {
-	return `journal:v1:${databaseId.trim()}:public-mileage`;
+	return `journal:v2:${databaseId.trim()}:public-mileage`;
 }
 
 /** Drop the public mileage snapshot after a Carrier's Log write that may change it. */
