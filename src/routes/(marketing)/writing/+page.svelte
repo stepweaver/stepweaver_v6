@@ -45,7 +45,7 @@
 			A working notebook: systems, integrations, automation, and the decisions that sit around them.
 		</p>
 		<p class="feed">
-			<a href="/writing/rss.xml">RSS</a>
+			<a href="/writing/rss.xml" data-sveltekit-reload>RSS</a>
 			<a href="/field-journal">Field Journal</a>
 		</p>
 	</header>

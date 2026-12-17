@@ -91,9 +91,32 @@ test('a failed editorial image does not leave a broken frame on the article', as
 	await expect(page.getByRole('img', { name: /Editorial image/ })).toHaveCount(0);
 });
 
+test('clicking RSS requests the XML document instead of an article page', async ({ page }) => {
+	await page.goto('/writing');
+	const rss = page.getByRole('link', { name: 'RSS', exact: true });
+	await expect(rss).toHaveAttribute('href', '/writing/rss.xml');
+	await expect(page.locator('a[href="/writing/rss.xml"][data-sveltekit-reload]')).toHaveCount(1);
+
+	const [feed] = await Promise.all([
+		page.waitForResponse(
+			(response) =>
+				new URL(response.url()).pathname === '/writing/rss.xml' &&
+				response.request().isNavigationRequest()
+		),
+		rss.click()
+	]);
+	expect(feed.status()).toBe(200);
+	expect(feed.headers()['content-type']).toContain('application/rss+xml');
+	const xml = await feed.text();
+	expect(xml).toContain('<rss version="2.0">');
+	expect(xml).toContain('/writing/workflow-handoffs');
+	expect(xml).not.toContain('Unpublished operations note');
+});
+
 test('writing feed and sitemap include published notes only', async ({ request }) => {
 	const feed = await request.get('/writing/rss.xml');
 	expect(feed.status()).toBe(200);
+	expect(feed.headers()['content-type']).toContain('application/rss+xml');
 	const xml = await feed.text();
 	expect(xml).toContain('/writing/workflow-handoffs');
 	expect(xml).not.toContain('Unpublished operations note');

@@ -14,10 +14,7 @@ async function observeSignal(control: Locator) {
 					.find((animation) => animation.id === 'signal-feedback');
 				const frames = (burst?.effect as KeyframeEffect | null)?.getKeyframes() ?? [];
 				element.setAttribute('data-test-signal', burst ? 'received' : 'missing');
-				element.setAttribute(
-					'data-test-duration',
-					String(burst?.effect?.getTiming().duration)
-				);
+				element.setAttribute('data-test-duration', String(burst?.effect?.getTiming().duration));
 				const scan = element.querySelector('[data-signal-scan]');
 				element.setAttribute(
 					'data-test-scan',
