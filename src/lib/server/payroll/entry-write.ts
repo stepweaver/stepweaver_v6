@@ -136,17 +136,15 @@ export function weightField(
 }
 
 /**
- * Explicit yes/no wins. A missing field stays private — miles or weight alone
- * never imply public Field Journal publication. New-entry UI defaults to private;
- * edits send the current checkbox (unchecked omits the field → private).
- * Extra args are accepted for call-site compatibility with older helpers.
+ * The legacy checkbox is now a compatibility marker for recorded journal metrics.
+ * The public loader publishes only derived aggregates, never absolute weights or payroll.
  */
-export function publishPublicField(raw: string | undefined, ..._unused: unknown[]): boolean {
-	void _unused;
-	const trimmed = (raw ?? '').trim().toLowerCase();
-	if (trimmed === 'yes' || trimmed === 'on' || trimmed === 'true') return true;
-	if (trimmed === 'no' || trimmed === 'off' || trimmed === 'false') return false;
-	return false;
+export function publishPublicField(
+	_legacy: string | undefined,
+	miles: number | null,
+	weight: number | null
+): boolean {
+	return miles !== null || weight !== null;
 }
 
 /**
@@ -256,9 +254,13 @@ export function workAssignmentProperties(
 	mode: 'create' | 'patch'
 ): Record<string, unknown> {
 	if (!assignment) {
-		return mode === 'patch' ? { 'Cross Craft': { checkbox: false } } : {};
+		return {
+			'Work Performed': { select: { name: 'City' } },
+			...(mode === 'patch' ? { 'Cross Craft': { checkbox: false } } : {})
+		};
 	}
 	const properties: Record<string, unknown> = {
+		'Work Performed': { select: { name: assignment.scope === 'partial' ? 'Both' : 'Rural' } },
 		'Cross Craft': { checkbox: true },
 		'Cross Craft Scope': {
 			rich_text: richText(assignment.scope === 'partial' ? 'partial' : 'full')
@@ -568,7 +570,6 @@ export async function updateTourCrossCraft(options: {
 				error: 'Paid work hours are not known, so rural hours were not saved.'
 			};
 		}
-		if (!crossCraft.assignment && !shift.crossCraft) return { ok: true };
 		const patched = await options.fetcher(`https://api.notion.com/v1/pages/${pageId}`, {
 			method: 'PATCH',
 			headers: {
