@@ -525,7 +525,7 @@ export const actions: Actions = {
 				amazon,
 				miles: textField(form, 'miles', 8) ?? '',
 				weightLbs: textField(form, 'weightLbs', 8) ?? '',
-				publishPublic: textField(form, 'publishPublic', 3) ?? undefined,
+				publishPublic: undefined,
 				...crossCraft.fields
 			}
 		});
@@ -809,7 +809,6 @@ export const actions: Actions = {
 			});
 		}
 		const week = textField(form, 'week', 10)?.trim() ?? '';
-		const publishRaw = textField(form, 'publishPublic', 3);
 		const saved = await updateFieldJournalEntry({
 			fetcher: (url, init) => fetch(url, { ...init, redirect: 'manual' }),
 			apiKey: request.apiKey,
@@ -818,8 +817,7 @@ export const actions: Actions = {
 				pageId: textField(form, 'pageId', 64) ?? '',
 				miles: textField(form, 'miles', 8) ?? '',
 				weightLbs: textField(form, 'weightLbs', 8) ?? '',
-				// Unchecked checkboxes are omitted from FormData — treat that as an explicit opt-out.
-				publishPublic: publishRaw === 'yes' ? 'yes' : 'no',
+				publishPublic: undefined,
 				week
 			}
 		});
