@@ -61,9 +61,11 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	await expect(page.getByText('Private Notes.')).toHaveCount(0);
 	await noteDay.click();
 	await expect(page.getByText('Private Notes.')).toBeVisible();
-	await expect(page.getByRole('textbox', { name: /Tour 8\.00/ })).toHaveValue(
-		'Fixture private note for steward review.'
-	);
+	await expect(page.getByText('Fixture private note for steward review.', { exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Share shift' })).toBeVisible();
+	await expect(page.locator('.day-detail form[action="?/saveCrossCraft"]')).toHaveCount(0);
+	await expect(page.locator('.day-detail form[action="?/saveFieldJournal"]')).toHaveCount(0);
+	await expect(page.locator('.day-detail form[action="?/savePrivateNote"]')).toHaveCount(0);
 
 	await weekNav.getByRole('link', { name: 'Previous service week' }).click();
 	await expect(page).toHaveURL(/view=timecard&week=/);
@@ -132,28 +134,20 @@ test('a payroll login without the csrf token does not open the dashboard', async
 	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toHaveCount(0);
 });
 
-test('new journal measurements default to aggregate publication with an opt-out', async ({
-	page
-}) => {
+test('journal measurements are entered without a publication toggle', async ({ page }) => {
 	await page.goto('/payroll');
 	await page.getByLabel('Username').fill('payroll');
 	await page.getByLabel('Passphrase').fill(PASSPHRASE);
 	await page.getByRole('button', { name: 'Enter' }).click();
 	const miles = page.getByLabel('Miles walked (optional)');
 	const weight = page.getByLabel('Weight lbs (optional)');
-	const publish = page.locator('#entry-publish');
 
-	await expect(publish).toBeDisabled();
-	await expect(publish).not.toBeChecked();
+	await expect(page.locator('#entry-publish')).toHaveCount(0);
+	await expect(page.getByLabel('Work performed', { exact: true })).toHaveCount(1);
+	await expect(page.getByLabel('Private note (optional)')).toHaveCount(1);
 	await miles.fill('12.5');
-	await expect(publish).toBeChecked();
-	await publish.uncheck();
 	await weight.fill('190');
-	await expect(publish).not.toBeChecked();
-	await publish.check();
-	await expect(publish).toBeChecked();
-	await miles.clear();
-	await weight.clear();
-	await expect(publish).not.toBeChecked();
-	await expect(publish).toBeDisabled();
+	await expect(miles).toHaveValue('12.5');
+	await expect(weight).toHaveValue('190');
+	await expect(page.getByText(/journal totals update automatically/i)).toBeVisible();
 });

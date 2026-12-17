@@ -260,6 +260,13 @@ describe('tour entry form', () => {
 		});
 	});
 
+	it('accepts an optional private note in the same tour entry', () => {
+		const parsed = parseTourEntryForm({ ...base, privateNote: 'Recorded at end of tour.' });
+		expect(parsed.ok).toBe(true);
+		if (parsed.ok) expect(parsed.draft.privateNote).toBe('Recorded at end of tour.');
+		expect(parseTourEntryForm({ ...base, privateNote: 'x'.repeat(2001) }).ok).toBe(false);
+	});
+
 	it('normalizes HH:mm input to a decimal ring', () => {
 		const parsed = parseTourEntryForm({ ...base, beginTour: '10:01', endTour: '16:30' });
 		expect(parsed.ok).toBe(true);
@@ -289,15 +296,15 @@ describe('tour entry form', () => {
 		expect(parseTourEntryForm({ ...base, unpaidLunch: 'yes', lunchMinutes: '' }).ok).toBe(false);
 	});
 
-	it('keeps Field Journal private unless publication is explicit', () => {
+	it('automatically includes journal measurements while keeping blank entries unmarked', () => {
 		const withMiles = parseTourEntryForm({ ...base, miles: '3.5' });
 		expect(withMiles.ok).toBe(true);
-		if (withMiles.ok) expect(withMiles.draft.publishPublic).toBe(false);
+		if (withMiles.ok) expect(withMiles.draft.publishPublic).toBe(true);
 		const withWeight = parseTourEntryForm({ ...base, weightLbs: '200.5' });
 		expect(withWeight.ok).toBe(true);
 		if (withWeight.ok) {
 			expect(withWeight.draft.weightLbs).toBe(200.5);
-			expect(withWeight.draft.publishPublic).toBe(false);
+			expect(withWeight.draft.publishPublic).toBe(true);
 		}
 		const optedIn = parseTourEntryForm({
 			...base,
@@ -314,7 +321,7 @@ describe('tour entry form', () => {
 			publishPublic: 'no'
 		});
 		expect(optedOut.ok).toBe(true);
-		if (optedOut.ok) expect(optedOut.draft.publishPublic).toBe(false);
+		if (optedOut.ok) expect(optedOut.draft.publishPublic).toBe(true);
 		const blank = parseTourEntryForm({ ...base, miles: '', weightLbs: '' });
 		expect(blank.ok).toBe(true);
 		if (blank.ok) {
@@ -1083,8 +1090,10 @@ describe('notion payroll reader', () => {
 		expect(page.includes('No unpaid lunch')).toBe(true);
 		expect(page.includes('USPS reported')).toBe(false);
 		expect(page.includes('?/addEntry')).toBe(true);
-		expect(page.includes('Rural carrier — Cross Craft')).toBe(true);
-		expect(page.includes('?/saveCrossCraft')).toBe(true);
+		expect(page.includes('Rural carrier')).toBe(true);
+		expect(page.includes('?/saveCrossCraft')).toBe(false);
+		expect(page.includes('?/saveFieldJournal')).toBe(false);
+		expect(page.includes('?/savePrivateNote')).toBe(false);
 		expect(page.includes('weekly-reconciliation')).toBe(false);
 		const route = readFileSync(
 			new URL('../../../routes/(marketing)/payroll/+page.server.ts', import.meta.url),

@@ -55,8 +55,8 @@ function numberValue(property: unknown): unknown {
 }
 
 /**
- * Keep rows whose Publish Public checkbox is true.
- * The checkbox filter in the query is repeated here. A false or missing checkbox is dropped.
+ * Include recorded measurements automatically, regardless of the legacy checkbox.
+ * Legacy marked rows with no measurements preserve the historical date range.
  * A public row with a bad date or mileage rejects the snapshot instead of shrinking the total.
  * Weight is read only long enough to derive relative changes. The snapshot never keeps absolute weights.
  */
@@ -68,14 +68,13 @@ export function projectPublicPages(pages: readonly unknown[]): JournalSnapshot {
 		const properties = (page as { properties?: unknown }).properties;
 		if (!properties || typeof properties !== 'object') throw new JournalShapeError();
 		const record = properties as Record<string, unknown>;
-		if (!isPublic(record['Publish Public'])) continue;
+		const miles = numberValue(record['Miles Walked']);
+		const weight = numberValue(record['Weight Lbs']);
+		if (miles === null && weight === null && !isPublic(record['Publish Public'])) continue;
 		const date = dateValue(record.Date);
-		rows.push({
-			date,
-			miles: numberValue(record['Miles Walked'])
-		});
+		rows.push({ date, miles });
 		const day = calendarDay(date);
-		if (day) weights.set(day, numberValue(record['Weight Lbs']));
+		if (day) weights.set(day, weight);
 	}
 	const assessed = assessMileage(rows);
 	if (!assessed.ok) return { kind: 'rejected', rejections: assessed.rejections };

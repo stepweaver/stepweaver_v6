@@ -353,7 +353,7 @@ describe('cross-craft remedy', () => {
 		expect(stored.partialRuralUnits).toBeNull();
 	});
 
-	it('uses the historical base rate for the work date', () => {
+	it('uses the historical regular hourly rate rather than the premium basis', () => {
 		const table = rates([
 			{
 				effective: '2026-06-01',
@@ -388,8 +388,8 @@ describe('cross-craft remedy', () => {
 		);
 		expect(may.day.crossCraft?.estimatedCents).toBe(2_636);
 		expect(may.day.crossCraft?.lines[0]?.baseHourlyCents).toBe(2_636);
-		expect(june.day.crossCraft?.estimatedCents).toBe(2_800);
-		expect(june.day.crossCraft?.lines[0]?.baseHourlyCents).toBe(2_800);
+		expect(june.day.crossCraft?.estimatedCents).toBe(3_000);
+		expect(june.day.crossCraft?.lines[0]?.baseHourlyCents).toBe(3_000);
 	});
 
 	it('reads an existing row that has no cross-craft data', () => {
@@ -514,7 +514,7 @@ describe('cross-craft remedy', () => {
 });
 
 describe('cross-craft persistence', () => {
-	it('stores only work facts for a mixed tour and no craft fields for city work', () => {
+	it('stores the work classification and rural facts without grievance metadata', () => {
 		const city = parseTourEntryForm(entryBase);
 		const mixed = parseTourEntryForm({
 			...entryBase,
@@ -533,6 +533,8 @@ describe('cross-craft persistence', () => {
 			'Cross Craft Rural Hours'
 		]);
 		expect(mixedProperties['Cross Craft Rural Hours']).toEqual({ number: 2.25 });
+		expect(cityProperties['Work Performed']).toEqual({ select: { name: 'City' } });
+		expect(mixedProperties['Work Performed']).toEqual({ select: { name: 'Both' } });
 	});
 
 	it('round-trips a full shift without storing rural hours', () => {
@@ -548,6 +550,7 @@ describe('cross-craft persistence', () => {
 		const body = tourEntryCreateBody({ databaseId: 'db', dataSourceId: 'source-1' }, parsed.draft);
 		const properties = body.properties as Record<string, unknown>;
 		expect(properties).not.toHaveProperty('Cross Craft Rural Hours');
+		expect(properties['Work Performed']).toEqual({ select: { name: 'Rural' } });
 		const read = parsePayrollPages([
 			{
 				id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
