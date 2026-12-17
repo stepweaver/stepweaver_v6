@@ -5,6 +5,7 @@ const EXCLUDED = ":disabled, [aria-disabled='true'], .backdrop, [data-signal-fee
 const ACQUIRE_MS = 340;
 const ACTIVATE_MS = 480;
 const STEADY_MS = 160;
+const PHOSPHOR_MS = 820;
 
 type SignalPhase = 'acquire' | 'activate';
 
@@ -60,6 +61,173 @@ function scanFrames(): Keyframe[] {
 	];
 }
 
+function circuitFrames(): Keyframe[] {
+	return [
+		{ offset: 0, backgroundSize: '0% 2px, 2px 0%, 0% 2px, 2px 0%', opacity: 0.9 },
+		{ offset: 0.2, backgroundSize: '100% 2px, 2px 0%, 0% 2px, 2px 0%', opacity: 1 },
+		{ offset: 0.4, backgroundSize: '100% 2px, 2px 100%, 0% 2px, 2px 0%', opacity: 1 },
+		{ offset: 0.6, backgroundSize: '100% 2px, 2px 100%, 100% 2px, 2px 0%', opacity: 1 },
+		{ offset: 0.78, backgroundSize: '100% 2px, 2px 100%, 100% 2px, 2px 100%', opacity: 0.85 },
+		{ offset: 1, backgroundSize: '100% 2px, 2px 100%, 100% 2px, 2px 100%', opacity: 0 }
+	];
+}
+
+function ghostFrames(phase: SignalPhase): Keyframe[] {
+	const shift = phase === 'activate' ? 6 : 3;
+	// Only the clipped decorative glyph layer moves. The original remains in flow.
+	return [
+		{
+			offset: 0,
+			clipPath: 'inset(8% 0 62% 0)',
+			transform: `translateX(-${shift}px)`,
+			opacity: 0.8,
+			easing: 'steps(1, end)'
+		},
+		{
+			offset: 0.13,
+			clipPath: 'inset(48% 0 10% 0)',
+			transform: `translateX(${shift}px)`,
+			opacity: 0.9,
+			easing: 'steps(1, end)'
+		},
+		{
+			offset: 0.25,
+			clipPath: 'inset(25% 0 43% 0)',
+			transform: 'translateX(-2px)',
+			opacity: 0.7,
+			easing: 'steps(1, end)'
+		},
+		{
+			offset: 0.42,
+			clipPath: 'inset(0)',
+			transform: 'translateX(1px)',
+			opacity: 0.25,
+			easing: 'ease-out'
+		},
+		{
+			offset: 0.65,
+			clipPath: 'inset(0)',
+			transform: 'translateX(1px)',
+			opacity: 0.12,
+			easing: 'ease-out'
+		},
+		{ offset: 1, clipPath: 'inset(0)', transform: 'translateX(1px)', opacity: 0 }
+	];
+}
+
+function phosphorFrames(): Keyframe[] {
+	return [
+		{ offset: 0, opacity: 0 },
+		{ offset: 0.28, opacity: 0.7 },
+		{ offset: 0.58, opacity: 0.42 },
+		{ offset: 1, opacity: 0 }
+	];
+}
+
+// Two short corruption exposures: heavy noise, partial recovery, then clean text.
+// Keep the real text present (and legible underneath) throughout.
+const LABEL_RECOVERY: Keyframe[] = [
+	{ offset: 0, opacity: 0.35, easing: 'steps(1, end)' },
+	{ offset: 0.38, opacity: 0.7, easing: 'ease-out' },
+	{ offset: 0.75, opacity: 1 },
+	{ offset: 1, opacity: 1 }
+];
+const HEAVY_EXPOSURE: Keyframe[] = [
+	{ offset: 0, opacity: 0.95, easing: 'steps(1, end)' },
+	{ offset: 0.38, opacity: 0 },
+	{ offset: 1, opacity: 0 }
+];
+const LIGHT_EXPOSURE: Keyframe[] = [
+	{ offset: 0, opacity: 0, easing: 'steps(1, end)' },
+	{ offset: 0.38, opacity: 0.8, easing: 'ease-out' },
+	{ offset: 0.75, opacity: 0 },
+	{ offset: 1, opacity: 0 }
+];
+
+function addEffect(
+	animations: Animation[],
+	element: Element | null,
+	id: string,
+	frames: Keyframe[],
+	duration: number,
+	easing = 'linear'
+) {
+	if (!element || typeof element.animate !== 'function') return;
+	const animation = element.animate(frames, { duration, easing });
+	animation.id = id;
+	animations.push(animation);
+}
+
+function richFeedback(
+	control: Element,
+	phase: SignalPhase,
+	duration: number,
+	animations: Animation[]
+) {
+	const activate = phase === 'activate';
+	addEffect(
+		animations,
+		control.querySelector(':scope > [data-signal-scan]'),
+		'signal-scan',
+		scanFrames(),
+		duration,
+		'steps(6, end)'
+	);
+	addEffect(
+		animations,
+		control.querySelector(':scope > [data-signal-circuit]'),
+		'signal-circuit',
+		circuitFrames(),
+		duration
+	);
+
+	if (activate) {
+		addEffect(
+			animations,
+			control.querySelector(':scope > [data-signal-phosphor]'),
+			'signal-phosphor',
+			phosphorFrames(),
+			PHOSPHOR_MS
+		);
+	}
+
+	for (const label of control.querySelectorAll('[data-signal-label]')) {
+		// For responsive variants the hidden label must not animate.
+		if (label.getClientRects().length === 0) continue;
+		addEffect(
+			animations,
+			label.querySelector('[data-signal-ghost]'),
+			'signal-ghost',
+			ghostFrames(phase),
+			activate ? PHOSPHOR_MS : duration
+		);
+		if (activate) {
+			const exposure = 220;
+			addEffect(
+				animations,
+				label.querySelector('[data-signal-original]'),
+				'signal-label-recovery',
+				LABEL_RECOVERY,
+				exposure
+			);
+			addEffect(
+				animations,
+				label.querySelector("[data-signal-scramble='heavy']"),
+				'signal-scramble-heavy',
+				HEAVY_EXPOSURE,
+				exposure
+			);
+			addEffect(
+				animations,
+				label.querySelector("[data-signal-scramble='light']"),
+				'signal-scramble-light',
+				LIGHT_EXPOSURE,
+				exposure
+			);
+		}
+	}
+}
+
 export function installSignalFeedback(): () => void {
 	const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 	const bursts = new Map<Element, Animation[]>();
@@ -93,12 +261,7 @@ export function installSignalFeedback(): () => void {
 		burst.id = phase === 'activate' ? 'signal-feedback' : 'signal-acquire';
 
 		const animations = [burst];
-		const scan = control.querySelector(':scope > [data-signal-scan]');
-		if (!reduced && scan && typeof scan.animate === 'function') {
-			const sweep = scan.animate(scanFrames(), { duration, easing: 'steps(6, end)' });
-			sweep.id = 'signal-scan';
-			animations.push(sweep);
-		}
+		if (!reduced) richFeedback(control, phase, duration, animations);
 		bursts.set(control, animations);
 
 		// The registry only retains controls while a burst is running.

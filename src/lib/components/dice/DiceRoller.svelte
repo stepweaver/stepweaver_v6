@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SignalLabel from '$lib/components/ui/SignalLabel.svelte';
+	import SignalLayers from '$lib/components/ui/SignalLayers.svelte';
 	import { onMount } from 'svelte';
 	import DieIcon from '$lib/components/dice/DieIcon.svelte';
 	import {
@@ -372,14 +374,17 @@
 
 			<div class="actions">
 				<button type="button" class="primary" disabled={!canRoll} onclick={() => rollPool()}>
-					{rolling ? 'Rolling' : 'Roll'}
+					<SignalLabel text={rolling ? 'Rolling' : 'Roll'} />
+					<SignalLayers />
 				</button>
-				<button type="button" disabled={rolling} onclick={() => rollKeep('advantage')}
-					>Advantage</button
-				>
-				<button type="button" disabled={rolling} onclick={() => rollKeep('disadvantage')}
-					>Disadvantage</button
-				>
+				<button type="button" disabled={rolling} onclick={() => rollKeep('advantage')}>
+					<SignalLabel text="Advantage" />
+					<SignalLayers />
+				</button>
+				<button type="button" disabled={rolling} onclick={() => rollKeep('disadvantage')}>
+					<SignalLabel text="Disadvantage" />
+					<SignalLayers />
+				</button>
 				<button type="button" class="text-btn" onclick={resetPool}>Reset</button>
 			</div>
 		</section>
@@ -733,6 +738,10 @@
 		color: var(--text);
 		font-family: var(--font-family-ibm);
 		font-size: 1rem;
+	}
+
+	.actions > button {
+		position: relative;
 	}
 
 	button {

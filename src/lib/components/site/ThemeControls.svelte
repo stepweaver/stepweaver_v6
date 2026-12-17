@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SignalLabel from '$lib/components/ui/SignalLabel.svelte';
+	import SignalLayers from '$lib/components/ui/SignalLayers.svelte';
 	import { onMount } from 'svelte';
 	import { applyTheme, currentTheme, toggleLightDark } from '$lib/theme/apply-theme';
 	import { isLightAppearance, THEME_IDS, type ThemeId } from '$lib/theme/themes';
@@ -66,8 +68,8 @@
 			disabled={!ready}
 		>
 			<span class="scheme-mark lambda-glyph" aria-hidden="true">λ</span>
-			<span class="scheme-text">{label}</span>
-			<span data-signal-scan="" aria-hidden="true"></span>
+			<span class="scheme-text"><SignalLabel text={label} /></span>
+			<SignalLayers />
 		</button>
 	</div>
 {/if}
