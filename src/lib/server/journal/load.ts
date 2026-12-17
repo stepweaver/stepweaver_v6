@@ -7,7 +7,11 @@ import {
 	type MileageRecord,
 	type MileageRejection
 } from '$lib/journal/mileage';
-import { publishedWeightChange } from '$lib/journal/weight';
+import {
+	publishedWeightChange,
+	publishedWeightTrend,
+	type WeightTrendPoint
+} from '$lib/journal/weight';
 import {
 	cachedWriting,
 	FRESH_MS,
@@ -30,7 +34,7 @@ import { JOURNAL_PROPERTY_NAMES, projectPublicPages, type JournalSnapshot } from
  * A public snapshot older than this is not served when Notion fails.
  * This is the writing cache fresh window. Expired entries are not a fallback.
  * Mileage totals are rebuilt from the cached records and are not stored.
- * The snapshot stores the derived weight change because the weigh-ins are not stored.
+ * The snapshot stores relative weight changes, never absolute weigh-ins.
  */
 export const JOURNAL_PUBLICATION_WINDOW_MS = FRESH_MS;
 
@@ -44,7 +48,12 @@ export type FieldJournalState =
 	| { status: 'unavailable' }
 	| { status: 'empty' }
 	| { status: 'rejected'; rejections: MileageRejection[] }
-	| { status: 'ok'; journal: MileageJournal; weightChangeLbs: number | null };
+	| {
+			status: 'ok';
+			journal: MileageJournal;
+			weightChangeLbs: number | null;
+			weightTrend: WeightTrendPoint[];
+	  };
 
 export type JournalRequest = CacheOptions & {
 	source?: string;
@@ -86,15 +95,44 @@ function isWeightChange(value: unknown): value is number | null {
 	return value === null || (typeof value === 'number' && Number.isFinite(value));
 }
 
+function isWeightTrend(value: unknown, change: number | null): value is WeightTrendPoint[] {
+	if (!Array.isArray(value)) return false;
+	if (change === null) return value.length === 0;
+	if (value.length < 2) return false;
+	return (
+		value.every((point, index) => {
+			if (!point || typeof point !== 'object') return false;
+			return (
+				Object.keys(point).length === 2 &&
+				typeof point.month === 'string' &&
+				/^\d{4}-(0[1-9]|1[0-2])$/.test(point.month) &&
+				typeof point.changeLbs === 'number' &&
+				Number.isFinite(point.changeLbs) &&
+				(index === 0 ? point.changeLbs === 0 : point.month >= value[index - 1].month)
+			);
+		}) && value.at(-1).changeLbs === change
+	);
+}
+
 function isSnapshot(value: unknown): value is JournalSnapshot {
 	if (!value || typeof value !== 'object') return false;
 	const record = value as Record<string, unknown>;
 	if (record.kind === 'records') {
 		const keys = Object.keys(record);
-		if (keys.length !== 3 || !keys.includes('records') || !keys.includes('weightChangeLbs')) {
+		if (
+			keys.length !== 4 ||
+			!keys.includes('records') ||
+			!keys.includes('weightChangeLbs') ||
+			!keys.includes('weightTrend')
+		) {
 			return false;
 		}
-		if (!isWeightChange(record.weightChangeLbs)) return false;
+		if (
+			!isWeightChange(record.weightChangeLbs) ||
+			!isWeightTrend(record.weightTrend, record.weightChangeLbs)
+		) {
+			return false;
+		}
 		return Array.isArray(record.records) && record.records.every(isRecord);
 	}
 	if (record.kind !== 'rejected' || !Array.isArray(record.rejections)) return false;
@@ -159,11 +197,17 @@ async function fetchSnapshot(request: JournalRequest, apiKey: string, databaseId
 function presentRecords(
 	records: MileageRecord[],
 	today: string,
-	weightChangeLbs: number | null
+	weightChangeLbs: number | null,
+	weightTrend: WeightTrendPoint[]
 ): FieldJournalState {
 	if (records.length === 0) return { status: 'empty' };
 	try {
-		return { status: 'ok', journal: summarizeMileage(records, today), weightChangeLbs };
+		return {
+			status: 'ok',
+			journal: summarizeMileage(records, today),
+			weightChangeLbs,
+			weightTrend
+		};
 	} catch {
 		return { status: 'unavailable' };
 	}
@@ -178,7 +222,8 @@ export async function loadPublicMileage(request: JournalRequest = {}): Promise<F
 		return presentRecords(
 			fixtureMileageRecords(),
 			FIXTURE_TODAY,
-			publishedWeightChange(fixtureWeighIns())
+			publishedWeightChange(fixtureWeighIns()),
+			publishedWeightTrend(fixtureWeighIns())
 		);
 	}
 
@@ -199,5 +244,10 @@ export async function loadPublicMileage(request: JournalRequest = {}): Promise<F
 	const today =
 		(request.today && calendarDate(request.today)) ||
 		localCalendarDay(new Date(request.now ?? Date.now()));
-	return presentRecords(result.value.records, today, result.value.weightChangeLbs);
+	return presentRecords(
+		result.value.records,
+		today,
+		result.value.weightChangeLbs,
+		result.value.weightTrend
+	);
 }

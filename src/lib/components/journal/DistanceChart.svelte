@@ -29,7 +29,7 @@
 	<div class="heading">
 		<div>
 			<h2 id="distance-history-heading">Distance</h2>
-			<p>Recorded miles. A day with no entry is left out, not counted as zero.</p>
+			<p>Recorded mileage by period.</p>
 		</div>
 		<div role="group" aria-label="Distance history range">
 			<button type="button" aria-pressed={view === 'month'} onclick={() => (view = 'month')}>
@@ -66,31 +66,34 @@
 			</svg>
 		</div>
 
-		<table>
-			<caption>
-				{view === 'month' ? 'Miles by month' : 'Miles by week, Monday through Sunday'}. A day with
-				no entry is left out, not counted as zero. Open means the period is unfinished or clipped by
-				the first or last record.
-			</caption>
-			<thead>
-				<tr>
-					<th scope="col">Period</th>
-					<th scope="col">Recorded miles</th>
-					<th scope="col">Walking days</th>
-					<th scope="col">Status</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each buckets as bucket (bucket.key)}
+		<details>
+			<summary>Distance history details</summary>
+			<table>
+				<caption>
+					{view === 'month' ? 'Miles by month' : 'Miles by week, Monday through Sunday'}. A day with
+					no entry is left out, not counted as zero. Open means the period is unfinished or clipped by
+					the first or last record.
+				</caption>
+				<thead>
 					<tr>
-						<th scope="row">{bucket.label}</th>
-						<td>{milesText(bucket)}</td>
-						<td>{bucket.walkingDays}</td>
-						<td>{status(bucket)}</td>
+						<th scope="col">Period</th>
+						<th scope="col">Recorded miles</th>
+						<th scope="col">Walking days</th>
+						<th scope="col">Status</th>
 					</tr>
-				{/each}
-			</tbody>
-		</table>
+				</thead>
+				<tbody>
+					{#each buckets as bucket (bucket.key)}
+						<tr>
+							<th scope="row">{bucket.label}</th>
+							<td>{milesText(bucket)}</td>
+							<td>{bucket.walkingDays}</td>
+							<td>{status(bucket)}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</details>
 	{/if}
 </section>
 
@@ -166,6 +169,16 @@
 		fill: var(--text-meta);
 		font-family: var(--font-family-ocr);
 		font-size: 9px;
+	}
+
+	details {
+		margin-top: var(--space-md);
+		color: var(--text-secondary);
+		font-size: var(--font-size-sm);
+	}
+
+	summary {
+		cursor: pointer;
 	}
 
 	table {

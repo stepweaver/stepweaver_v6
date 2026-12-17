@@ -301,6 +301,10 @@ describe('public mileage loader', () => {
 		expect(fixture.journal.currentWeek.miles).toBe(12.5);
 		expect(fixture.journal.currentMonth.miles).toBe(16);
 		expect(fixture.weightChangeLbs).toBe(-4.8);
+		expect(fixture.weightTrend).toEqual([
+			{ month: '2026-11', changeLbs: 0 },
+			{ month: '2026-11', changeLbs: -4.8 }
+		]);
 		const fixtureBlob = JSON.stringify(fixture);
 		expect(fixtureBlob).not.toContain('210');
 		expect(fixtureBlob).not.toContain('208');
@@ -380,6 +384,10 @@ describe('public mileage loader', () => {
 		if (state.status !== 'ok') return;
 		expect(state.journal.totalMiles).toBe(7);
 		expect(state.weightChangeLbs).toBe(-10);
+		expect(state.weightTrend).toEqual([
+			{ month: '2026-11', changeLbs: 0 },
+			{ month: '2026-11', changeLbs: -10 }
+		]);
 		const blob = JSON.stringify(state);
 		expect(blob).not.toContain('250');
 		expect(blob).not.toContain('200');
@@ -398,6 +406,7 @@ describe('public mileage loader', () => {
 		expect(state.journal.totalMiles).toBe(8);
 		expect(state.journal.recordedEntries).toBe(4);
 		expect(state.weightChangeLbs).toBeNull();
+		expect(state.weightTrend).toEqual([]);
 		const blob = JSON.stringify(state);
 		expect(blob).not.toContain('180');
 		expect(blob).not.toContain('n/a');
