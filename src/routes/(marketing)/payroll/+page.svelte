@@ -478,14 +478,14 @@
 								</div>
 								<div>
 									<dt>Estimated additional compensation</dt>
-									<dd>{weekly.payPeriodCrossCraft.potential}</dd>
+									<dd>{weekly.payPeriodCrossCraft.estimated}</dd>
 								</div>
 								<div>
 									<dt>Projected contractual gross</dt>
 									<dd>{weekly.payPeriodCrossCraft.contractualGross ?? 'Needs history'}</dd>
 								</div>
 								<div>
-									<dt>Potential gross</dt>
+									<dt>Combined potential gross</dt>
 									<dd>{weekly.payPeriodCrossCraft.potentialGross ?? 'Needs history'}</dd>
 								</div>
 							</dl>
@@ -716,7 +716,7 @@
 															<p class="meta">
 																{day.crossCraft.occurrences}
 																{day.crossCraft.occurrences === 1 ? 'assignment' : 'assignments'} · rural
-																{day.crossCraft.ruralHours} · estimated {day.crossCraft.potential}
+																{day.crossCraft.ruralHours} · estimated {day.crossCraft.estimated}
 															</p>
 															<ul class="cross-craft-lines">
 																{#each day.crossCraft.lines as line, index (`${day.date}-${index}`)}
@@ -1381,12 +1381,12 @@
 										<dd>{rate.payStep || 'Not recorded'}</dd>
 									</div>
 									<div>
-										<dt>{rate.baseHourly ? 'Regular hourly pay' : 'Hourly rate'}</dt>
+										<dt>Regular hourly pay</dt>
 										<dd>{rate.hourly}</dd>
 									</div>
 									{#if rate.baseHourly}
 										<div>
-											<dt>Contractual premium basis</dt>
+											<dt>Contractual premium basis (approx.)</dt>
 											<dd>{rate.baseHourly}</dd>
 										</div>
 									{/if}
@@ -2913,8 +2913,7 @@
 	}
 
 	.cross-craft-summary,
-	.cross-craft-panel,
-	.cross-craft-more {
+	.cross-craft-panel {
 		min-inline-size: 0;
 	}
 
@@ -2955,20 +2954,6 @@
 		padding-inline-start: 0.75rem;
 	}
 
-	.cross-craft-more summary {
-		color: var(--text-label);
-		font-family: var(--font-family-ocr);
-		font-size: var(--font-size-xs);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-	}
-
-	.cross-craft-more summary {
-		display: flex;
-		align-items: center;
-		min-block-size: var(--touch-target);
-		cursor: pointer;
-	}
 
 	.field select {
 		box-sizing: border-box;
