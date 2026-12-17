@@ -61,9 +61,11 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	await expect(page.getByText('Private Notes.')).toHaveCount(0);
 	await noteDay.click();
 	await expect(page.getByText('Private Notes.')).toBeVisible();
-	await expect(page.getByRole('textbox', { name: /Tour 8\.00/ })).toHaveValue(
-		'Fixture private note for steward review.'
-	);
+	await expect(page.getByText('Fixture private note for steward review.', { exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Share shift' })).toBeVisible();
+	await expect(page.locator('.day-detail form[action="?/saveCrossCraft"]')).toHaveCount(0);
+	await expect(page.locator('.day-detail form[action="?/saveFieldJournal"]')).toHaveCount(0);
+	await expect(page.locator('.day-detail form[action="?/savePrivateNote"]')).toHaveCount(0);
 
 	await weekNav.getByRole('link', { name: 'Previous service week' }).click();
 	await expect(page).toHaveURL(/view=timecard&week=/);
@@ -141,6 +143,8 @@ test('journal measurements are entered without a publication toggle', async ({ p
 	const weight = page.getByLabel('Weight lbs (optional)');
 
 	await expect(page.locator('#entry-publish')).toHaveCount(0);
+	await expect(page.getByLabel('Work performed', { exact: true })).toHaveCount(1);
+	await expect(page.getByLabel('Private note (optional)')).toHaveCount(1);
 	await miles.fill('12.5');
 	await weight.fill('190');
 	await expect(miles).toHaveValue('12.5');
