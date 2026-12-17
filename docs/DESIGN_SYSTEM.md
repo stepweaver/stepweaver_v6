@@ -17,6 +17,13 @@ Keep meaningful borders on form fields, buttons, dice, progress indicators, cale
 
 Use visible keyboard focus, accessible active-state cues, and at least the existing mobile touch targets. Preserve safe-area-aware fixed controls, reduced motion, and theme-specific behavior.
 
+## Signal feedback
+
+- Hover acquires the target with a brief, stepped theme-colored channel split, then settles to a steady glow. Touch does not simulate hover.
+- Native activation produces a stronger, finite signal tear and recovery. It never indicates a successful request, blocks navigation, or shifts the actual hit target.
+- Action links, header controls, command palette trigger, and the chat launcher use a decorative `data-signal-scan` layer for a stepped CRT sweep. Give the parent a positioning context without changing its existing fixed/sticky placement.
+- Disabled controls, backdrops, and controls marked `data-signal-feedback="off"` do not participate. Reduced motion retains static feedback without the scan or chromatic shifts.
+
 ## Review
 
 The design is inspired by seconds' edgeless remediation (commit `306b6a18ac9656f9f36b344cc490d8f8e53a5141`). The browser regression suite checks shared gutters, content alignment, functional borders, and viewport overflow. Review both Chromium and WebKit, and check a physical phone before release. Do not hide document overflow to mask layout problems.
