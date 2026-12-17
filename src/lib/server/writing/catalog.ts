@@ -47,6 +47,7 @@ function isPosts(value: unknown): value is WritingEntry[] {
 					'summary',
 					'cover'
 				].every((key) => typeof post[key] === 'string') &&
+				(post.publishedAt === undefined || typeof post.publishedAt === 'string') &&
 				typeof post.featured === 'boolean' &&
 				Array.isArray(post.tags) &&
 				post.tags.every((tag: unknown) => typeof tag === 'string') &&

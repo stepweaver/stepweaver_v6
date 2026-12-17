@@ -128,6 +128,7 @@ describe('page metadata', () => {
 					slug: 'notes',
 					legacySlugs: [],
 					date: '2024-06-01',
+					publishedAt: '2024-06-01T23:45:00-04:00',
 					updated: '2024-06-04',
 					revisedAt: '2024-06-04T12:00:00.000Z',
 					excerpt: 'Systems & <handoffs> — "notes".',
@@ -158,10 +159,54 @@ describe('page metadata', () => {
 				typeof block === 'object' &&
 				block !== null &&
 				(block as { '@type'?: string })['@type'] === 'BlogPosting'
-		) as { datePublished?: string; image?: { url?: string; width?: number } };
-		expect(article.datePublished).toBe('2024-06-01');
+		) as {
+			datePublished?: string;
+			dateModified?: string;
+			author?: { url?: string };
+			image?: { url?: string; width?: number };
+		};
+		expect(article.datePublished).toBe('2024-06-01T23:45:00-04:00');
+		expect(article.dateModified).toBe('2024-06-04T12:00:00.000Z');
+		expect(article.author).toEqual({
+			'@type': 'Person',
+			name: 'Stephen Weaver',
+			url: 'https://www.stepweaver.dev/about'
+		});
 		expect(article.image?.url).toBe('https://www.stepweaver.dev/writing/notes/image');
 		expect(article.image?.width).toBe(1200);
+	});
+
+	it.each([
+		undefined,
+		'2026-09-01',
+		'2026-09-01T12:00:00',
+		'2026-09-01T24:00:00Z',
+		'2026-09-01T12:00:00+99:00',
+		'2026-09-02T12:00:00Z',
+		'not-a-date'
+	])('preserves the publication day without a reliable timestamp (%s)', (value) => {
+		const post = fixtureEntries().find((entry) => entry.slug === 'workflow-handoffs')!;
+		const meta = resolvePageMetadata({
+			pathname: '/writing/workflow-handoffs',
+			status: 200,
+			data: { post: { ...post, publishedAt: value } }
+		});
+		expect(meta.jsonLd).toContainEqual(
+			expect.objectContaining({
+				datePublished: '2026-09-01',
+				dateModified: '2026-09-02T12:00:00.000Z'
+			})
+		);
+	});
+
+	it('preserves the modification day when the source revision has no timezone', () => {
+		const post = fixtureEntries().find((entry) => entry.slug === 'workflow-handoffs')!;
+		const meta = resolvePageMetadata({
+			pathname: '/writing/workflow-handoffs',
+			status: 200,
+			data: { post: { ...post, revisedAt: '2026-09-02T12:00:00' } }
+		});
+		expect(meta.jsonLd).toContainEqual(expect.objectContaining({ dateModified: '2026-09-02' }));
 	});
 
 	it('does not put an expiring Notion file URL into og:image', () => {
@@ -202,6 +247,9 @@ describe('page metadata', () => {
 		expect(meta.modifiedTime).toBeNull();
 		expect(meta.image.url).toBe(shareUrl);
 		expect(meta.tags).toEqual([]);
+		expect(meta.jsonLd).toContainEqual(expect.objectContaining({ '@type': 'BlogPosting' }));
+		expect(meta.jsonLd[0]).not.toHaveProperty('datePublished');
+		expect(meta.jsonLd[0]).not.toHaveProperty('dateModified');
 	});
 
 	it('uses the stable image endpoint for a local editorial cover', () => {

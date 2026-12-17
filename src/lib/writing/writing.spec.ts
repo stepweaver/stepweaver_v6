@@ -83,6 +83,10 @@ describe('writing entries', () => {
 			}
 		]);
 		expect(posts.map((post) => post.updated)).toEqual(['2026-02-02', '2026-02-02']);
+		expect(posts.map((post) => post.publishedAt)).toEqual([
+			'2026-02-02T08:00:00.000Z',
+			'2026-02-02T08:00:00.000Z'
+		]);
 		expect(posts.map((post) => post.revisedAt)).toEqual([
 			'2026-02-02T18:30:00.000Z',
 			'2026-02-02T10:00:00.000Z'
