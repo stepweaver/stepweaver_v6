@@ -29,6 +29,7 @@ export const PAYROLL_PROPERTY_NAMES = [
  * Full-shift rural hours are not stored here; they are derived from paid work.
  */
 export const CROSS_CRAFT_PROPERTY_NAMES = [
+	'Work Performed',
 	'Cross Craft',
 	'Cross Craft Target',
 	'Cross Craft Scope',
@@ -84,11 +85,15 @@ function checkboxValue(property: unknown): boolean {
 function crossCraftAssignment(
 	properties: Record<string, unknown>
 ): CrossCraftAssignment | undefined {
-	if (!checkboxValue(properties['Cross Craft'])) return undefined;
+	const selected = record(record(properties['Work Performed'])?.select)?.name;
+	const scope = selected === 'Both' ? 'partial' : selected === 'Rural' ? 'full' : null;
+	if (selected === 'City' || (!scope && !checkboxValue(properties['Cross Craft']))) {
+		return undefined;
+	}
 	const payment = dateValue(properties['Cross Craft Payment Date']);
 	return assignmentFromStored({
 		target: richValue(properties['Cross Craft Target']),
-		scope: richValue(properties['Cross Craft Scope']),
+		scope: scope ?? richValue(properties['Cross Craft Scope']),
 		ruralHours: numberValue(properties['Cross Craft Rural Hours']),
 		notes: richValue(properties['Cross Craft Notes']),
 		multiplier: numberValue(properties['Cross Craft Multiplier']),
