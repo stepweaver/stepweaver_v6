@@ -80,9 +80,6 @@
 	let savingTour = $state(false);
 	let ruralHours = $state('');
 	let tourClientError = $state('');
-	let editClientError = $state('');
-	let crossCraftEdit = $state<Record<string, 'city' | 'rural' | 'mixed'>>({});
-	let savingCrossCraft = $state(false);
 	let entryMiles = $state('');
 	let entryWeight = $state('');
 	let seededDefaults = $state(false);
@@ -202,47 +199,6 @@
 			}
 		};
 	};
-
-	const submitCrossCraft: SubmitFunction = ({ formElement, cancel }) => {
-		if (savingCrossCraft) {
-			cancel();
-			return;
-		}
-		const raw = formElement.dataset.paidUnits ?? '';
-		const paid = raw === '' ? null : Number(raw);
-		const result = validateCrossCraftEntry(
-			readCrossCraft(formElement),
-			Number.isInteger(paid) ? paid : null
-		);
-		if (!result.ok) {
-			cancel();
-			editClientError = result.error;
-			return;
-		}
-		editClientError = '';
-		savingCrossCraft = true;
-		return async ({ update }) => {
-			try {
-				await update({ reset: false });
-			} finally {
-				savingCrossCraft = false;
-			}
-		};
-	};
-
-	function editWork(
-		pageId: string,
-		enabled: boolean,
-		scope: string | null
-	): 'city' | 'rural' | 'mixed' {
-		return crossCraftEdit[pageId] ?? (enabled ? (scope === 'partial' ? 'mixed' : 'rural') : 'city');
-	}
-
-	function optionalNumberValue(value: number | null): string {
-		if (value === null || value === undefined) return '';
-		if (!Number.isFinite(value)) return '';
-		return String(value);
-	}
 
 	$effect(() => {
 		if (seededDefaults || !data.entryDefaults) return;
@@ -461,66 +417,20 @@
 						<p class="partial-note" role="status">{weekly.partialNote}</p>
 					{/if}
 					{#if weekly?.payPeriodCrossCraft}
-						<section class="cross-craft-summary" aria-label="Cross-craft grievance">
-							<h2>Crossed crafts — Rural</h2>
-							<p class="meta">
-								Estimated compensation uses regular hourly pay and the remedy multiplier. It is
-								separate from contractual gross and is not guaranteed or confirmed paid.
-							</p>
-							<dl>
-								<div>
-									<dt>Occurrences</dt>
-									<dd>{weekly.payPeriodCrossCraft.occurrences}</dd>
-								</div>
-								<div>
-									<dt>Rural hours</dt>
-									<dd>{weekly.payPeriodCrossCraft.ruralHours}</dd>
-								</div>
-								<div>
-									<dt>Estimated additional compensation</dt>
-									<dd>{weekly.payPeriodCrossCraft.estimated}</dd>
-								</div>
-								<div>
-									<dt>Projected contractual gross</dt>
-									<dd>{weekly.payPeriodCrossCraft.contractualGross ?? 'Needs history'}</dd>
-								</div>
-								<div>
-									<dt>Combined potential gross</dt>
-									<dd>{weekly.payPeriodCrossCraft.potentialGross ?? 'Needs history'}</dd>
-								</div>
-							</dl>
-							<ul class="cross-craft-lines">
-								{#each weekly.payPeriodCrossCraft.lines as line, index (`${line.date}-${index}`)}
-									<li>
-										<p>
-											{line.date} · paid {line.paidHours} · rural {line.ruralHours} ·
-											city {line.cityHours}
-										</p>
-										<p>
-											Regular rate {line.baseRate} · estimated {line.estimated}
-											{#if line.awarded}
-												· awarded {line.awarded}
-											{/if}
-											{#if line.paid}
-												· paid {line.paid}
-											{/if}
-											{#if line.paymentDate}
-												· payment date {line.paymentDate}
-											{/if}
-											{#if line.paymentPayPeriod}
-												· {line.paymentPayPeriod}
-											{/if}
-										</p>
-										{#if line.notes}
-											<p>{line.notes}</p>
-										{/if}
-										{#if line.invalidReason}
-											<p class="form-status-error">{line.invalidReason}</p>
-										{/if}
-									</li>
-								{/each}
-							</ul>
-						</section>
+						<dl class="day-facts rural-summary" aria-label="Pay-period rural work">
+							<div>
+								<dt>Rural hours (period)</dt>
+								<dd>{weekly.payPeriodCrossCraft.ruralHours}</dd>
+							</div>
+							<div>
+								<dt>Est. rural supplement</dt>
+								<dd>{weekly.payPeriodCrossCraft.estimated}</dd>
+							</div>
+							<div>
+								<dt>Potential period gross</dt>
+								<dd>{weekly.payPeriodCrossCraft.potentialGross ?? 'Needs history'}</dd>
+							</div>
+						</dl>
 					{/if}
 					<div class="threshold no-print">
 						<div class="threshold-zone" data-zone={weekProgress.zone}>
@@ -709,118 +619,35 @@
 															<dt>Amazon</dt>
 															<dd>{day.amazon ? 'Yes' : 'No'}</dd>
 														</div>
+														{#if day.start || day.end}
+															<div>
+																<dt>Work performed</dt>
+																<dd>{day.crossCraft ? (day.crossCraft.ruralHours === day.workedHours ? 'Rural' : 'City + rural') : 'City'}</dd>
+															</div>
+														{/if}
+														{#if day.crossCraft}
+															<div>
+																<dt>Rural hours</dt>
+																<dd>{day.crossCraft.ruralHours}</dd>
+															</div>
+															<div>
+																<dt>Est. rural supplement</dt>
+																<dd>{day.crossCraft.estimated}</dd>
+															</div>
+														{/if}
+														{#if day.fieldJournal && day.fieldJournal.miles !== null}
+															<div>
+																<dt>Miles walked</dt>
+																<dd>{day.fieldJournal.miles}</dd>
+															</div>
+														{/if}
+														{#if day.fieldJournal && day.fieldJournal.weightLbs !== null}
+															<div>
+																<dt>Weight (private)</dt>
+																<dd>{day.fieldJournal.weightLbs} lb</dd>
+															</div>
+														{/if}
 													</dl>
-													{#if day.crossCraft}
-														<section class="cross-craft-panel" aria-label="Cross-craft day">
-															<h3>Crossed crafts — Rural</h3>
-															<p class="meta">
-																{day.crossCraft.occurrences}
-																{day.crossCraft.occurrences === 1 ? 'assignment' : 'assignments'} · rural
-																{day.crossCraft.ruralHours} · estimated {day.crossCraft.estimated}
-															</p>
-															<ul class="cross-craft-lines">
-																{#each day.crossCraft.lines as line, index (`${day.date}-${index}`)}
-																	<li>
-																		<p>
-																			Paid {line.paidHours} · rural {line.ruralHours} · city {line.cityHours}
-																		</p>
-																		<p>Regular rate {line.baseRate} · estimated {line.estimated}</p>
-																		{#if line.awarded || line.paid || line.paymentDate || line.paymentPayPeriod}
-																			<p>
-																				{#if line.awarded}Awarded {line.awarded}{/if}
-																				{#if line.paid}
-																					· paid {line.paid}
-																				{/if}
-																				{#if line.paymentDate}
-																					· payment date {line.paymentDate}
-																				{/if}
-																				{#if line.paymentPayPeriod}
-																					· {line.paymentPayPeriod}
-																				{/if}
-																			</p>
-																		{/if}
-																		{#if line.notes}<p>{line.notes}</p>{/if}
-																		{#if line.invalidReason}
-																			<p class="form-status-error">{line.invalidReason}</p>
-																		{/if}
-																	</li>
-																{/each}
-															</ul>
-														</section>
-													{/if}
-													{#if data.canWriteEntries && day.crossCraftForms.length > 0}
-														{#each day.crossCraftForms as row (row.pageId)}
-															<form
-																method="POST"
-																action="?/saveCrossCraft"
-																class="entry-form cross-craft-panel"
-																autocomplete="off"
-																data-paid-units={row.paidUnits ?? ''}
-																use:enhance={submitCrossCraft}
-															>
-																<input type="hidden" name="csrf" value={data.csrf ?? ''} />
-																<input type="hidden" name="pageId" value={row.pageId} />
-																{#if weekly}
-																	<input
-																		type="hidden"
-																		name="week"
-																		value={weekly.serviceWeekStart}
-																	/>
-																{/if}
-																<div class="field">
-																	<label for={`work-${row.pageId}`}>Work performed</label>
-																	<select
-																		id={`work-${row.pageId}`}
-																		name="workPerformed"
-																		value={editWork(row.pageId, row.enabled, row.scope)}
-																		onchange={(event) => {
-																			const value = event.currentTarget.value;
-																			if (
-																				value === 'city' ||
-																				value === 'rural' ||
-																				value === 'mixed'
-																			) {
-																				crossCraftEdit[row.pageId] = value;
-																			}
-																		}}
-																	>
-																		<option value="city">City carrier</option>
-																		<option value="rural">Rural carrier — Cross Craft</option>
-																		<option value="mixed">Both city and rural</option>
-																	</select>
-																</div>
-																{#if row.start}
-																	<p class="meta">Tour {row.start}</p>
-																{/if}
-																{#if editWork(row.pageId, row.enabled, row.scope) === 'mixed'}
-																	<div class="field">
-																		<label for={`rural-${row.pageId}`}>Rural hours</label>
-																		<input
-																			id={`rural-${row.pageId}`}
-																			name="crossCraftRuralHours"
-																			type="text"
-																			inputmode="decimal"
-																			value={row.ruralHours}
-																			placeholder="2.00"
-																			maxlength="8"
-																			required
-																		/>
-																	</div>
-																{/if}
-																{#if editClientError}
-																	<p class="form-status-error" role="alert">{editClientError}</p>
-																{/if}
-																{#if form?.crossCraftError}
-																	<p class="form-status-error" role="alert">
-																		{form.crossCraftError}
-																	</p>
-																{/if}
-																<button type="submit" disabled={savingCrossCraft}
-																	>Save work performed</button
-																>
-															</form>
-														{/each}
-													{/if}
 													{#if day.timeline.length > 0}
 														<div
 															class="day-timeline"
@@ -882,126 +709,32 @@
 													{:else if !day.complete && !day.warning}
 														<p class="meta">No calculated pay categories for this day.</p>
 													{/if}
-													{#if data.canWriteEntries && day.fieldJournal}
-														<section class="field-journal-edit" aria-label="Field Journal">
-															<h3 class="private-notes-heading">Field Journal.</h3>
-															<p class="meta">
-																Updates journal totals automatically. Actual weight stays private. Clock rings
-																and private notes stay as they are. Leave a field blank when it was
-																not recorded.
-															</p>
-															<form
-																method="POST"
-																action="?/saveFieldJournal"
-																class="entry-form field-journal-form"
-																autocomplete="off"
-															>
-																<input type="hidden" name="csrf" value={data.csrf ?? ''} />
-																<input
-																	type="hidden"
-																	name="pageId"
-																	value={day.fieldJournal.pageId}
-																/>
-																{#if weekly}
-																	<input
-																		type="hidden"
-																		name="week"
-																		value={weekly.serviceWeekStart}
-																	/>
-																{/if}
-																<div class="entry-grid journal-fields">
-																	<div class="field">
-																		<label for={`journal-miles-${day.date}`}>Miles walked</label>
-																		<input
-																			id={`journal-miles-${day.date}`}
-																			name="miles"
-																			type="text"
-																			inputmode="decimal"
-																			value={optionalNumberValue(day.fieldJournal.miles)}
-																			maxlength="8"
-																			autocomplete="off"
-																		/>
-																	</div>
-																	<div class="field">
-																		<label for={`journal-weight-${day.date}`}>Weight lbs</label>
-																		<input
-																			id={`journal-weight-${day.date}`}
-																			name="weightLbs"
-																			type="text"
-																			inputmode="decimal"
-																			value={optionalNumberValue(day.fieldJournal.weightLbs)}
-																			maxlength="8"
-																			autocomplete="off"
-																		/>
-																	</div>
-																</div>
-																{#if form?.journalError}
-																	<p class="form-status-error" role="alert">{form.journalError}</p>
-																{/if}
-																<button type="submit">Save Field Journal</button>
-															</form>
-														</section>
-													{/if}
-													{#if day.privateNotes.length > 0}
+													{#if day.hasPrivateNote}
 														<section class="private-notes" aria-label="Private Notes">
 															<h3 class="private-notes-heading">Private Notes.</h3>
-															<p class="meta">
-																Documentation only — not used for clock rings or pay.
-															</p>
-															{#each day.privateNotes as note, noteIndex (note.pageId ?? `${day.date}-${noteIndex}`)}
-																{#if data.canWriteEntries && note.pageId}
-																	<form
-																		method="POST"
-																		action="?/savePrivateNote"
-																		class="private-note-form"
-																	>
-																		<input type="hidden" name="csrf" value={data.csrf ?? ''} />
-																		<input type="hidden" name="pageId" value={note.pageId} />
-																		{#if weekly}
-																			<input
-																				type="hidden"
-																				name="week"
-																				value={weekly.serviceWeekStart}
-																			/>
-																		{/if}
-																		<label class="private-note-label" for={`note-${note.pageId}`}>
-																			{#if note.start}
-																				Tour {note.start}
-																			{:else}
-																				Tour note
-																			{/if}
-																		</label>
-																		<textarea
-																			id={`note-${note.pageId}`}
-																			name="note"
-																			rows="3"
-																			maxlength="2000"
-																			autocomplete="off">{note.text}</textarea
-																		>
-																		<button type="submit">Save note</button>
-																	</form>
-																{:else if note.text}
-																	{#if note.start}
+															{#each day.privateNotes as note, index (index)}
+																{#if note.text}
+																	{#if day.privateNotes.length > 1 && note.start}
 																		<p class="meta">Tour {note.start}</p>
 																	{/if}
 																	<pre class="private-note-text">{note.text}</pre>
 																{/if}
 															{/each}
-															{#if form?.noteError}
-																<p class="form-status-error" role="alert">{form.noteError}</p>
-															{/if}
 														</section>
 													{/if}
-													<ShiftDocumentation
-														date={day.date}
-														weekStart={weekly?.serviceWeekStart ?? ''}
-														csrf={data.csrf ?? ''}
-														canWrite={data.canWriteCycle}
-														entries={workspace?.activityLog ?? []}
-														discrepancies={workspace?.discrepancies ?? []}
-														suggestedPersonal={recordedNet(day.date)}
-														error={form?.reportError ?? ''}
-													/>
+													<details class="extra-documentation">
+														<summary>Additional documentation</summary>
+														<ShiftDocumentation
+															date={day.date}
+															weekStart={weekly?.serviceWeekStart ?? ''}
+															csrf={data.csrf ?? ''}
+															canWrite={data.canWriteCycle}
+															entries={workspace?.activityLog ?? []}
+															discrepancies={workspace?.discrepancies ?? []}
+															suggestedPersonal={recordedNet(day.date)}
+															error={form?.reportError ?? ''}
+														/>
+													</details>
 												</div>
 											</td>
 										</tr>
@@ -1117,7 +850,7 @@
 								<label for="entry-work">Work performed</label>
 								<select id="entry-work" name="workPerformed" bind:value={workPerformed}>
 									<option value="city">City carrier</option>
-									<option value="rural">Rural carrier — Cross Craft</option>
+									<option value="rural">Rural carrier</option>
 									<option value="mixed">Both city and rural</option>
 								</select>
 							</div>
@@ -1182,6 +915,10 @@
 									No unpaid lunch. The tour is paid start to finish and 0 lunch minutes are saved.
 								</p>
 							{/if}
+							<div class="field">
+								<label for="entry-note">Private note (optional)</label>
+								<textarea id="entry-note" name="privateNote" rows="3" maxlength="2000"></textarea>
+							</div>
 							{#if tourClientError}
 								<p class="form-status-error" role="alert">{tourClientError}</p>
 							{/if}
@@ -2195,6 +1932,7 @@
 	}
 
 	.timecard-hero-stats {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 0.65rem 0.85rem;
 	}
 
@@ -2205,6 +1943,19 @@
 
 	.compact-stats dd {
 		font-size: var(--font-size-lg);
+	}
+
+	.rural-summary {
+		margin-top: var(--space-sm);
+	}
+
+	.extra-documentation {
+		margin-top: var(--space-sm);
+	}
+
+	.extra-documentation summary {
+		cursor: pointer;
+		color: var(--text-label);
 	}
 
 	.threshold {
@@ -2615,21 +2366,8 @@
 		color: var(--text-label);
 	}
 
-	.private-note-form {
-		display: grid;
-		gap: 0.35rem;
-		margin-top: 0.4rem;
-	}
-
-	.private-note-label {
-		font-family: var(--font-family-ocr);
-		font-size: 0.6rem;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--text-label);
-	}
-
-	.private-note-form textarea {
+	#entry-note {
+		box-sizing: border-box;
 		width: 100%;
 		resize: vertical;
 		min-block-size: 3.5rem;
@@ -2638,10 +2376,6 @@
 		color: inherit;
 		font: inherit;
 		padding: 0.35rem;
-	}
-
-	.private-note-form button {
-		justify-self: start;
 	}
 
 	.private-note-text {
@@ -2882,16 +2616,6 @@
 		}
 	}
 
-	.field-journal-edit {
-		margin-top: var(--space-sm);
-		border-inline-start: 2px solid var(--neon);
-		padding-inline-start: 0.75rem;
-	}
-
-	.field-journal-form {
-		margin-top: var(--space-sm);
-	}
-
 	.check {
 		display: flex;
 		align-items: center;
@@ -2911,49 +2635,6 @@
 		border-radius: 0;
 		accent-color: var(--neon);
 	}
-
-	.cross-craft-summary,
-	.cross-craft-panel {
-		min-inline-size: 0;
-	}
-
-	.cross-craft-summary {
-		margin-top: var(--space-sm);
-	}
-
-	.cross-craft-summary dl,
-	.cross-craft-panel {
-		margin-top: var(--space-sm);
-	}
-
-	.cross-craft-summary dl {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-		gap: var(--space-sm);
-		margin-bottom: 0;
-	}
-
-	.cross-craft-summary dd,
-	.cross-craft-lines,
-	.cross-craft-lines p {
-		overflow-wrap: anywhere;
-	}
-
-	.cross-craft-lines {
-		margin: var(--space-sm) 0 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	.cross-craft-lines li + li {
-		margin-top: var(--space-sm);
-	}
-
-	.cross-craft-panel {
-		border-inline-start: 2px solid var(--neon);
-		padding-inline-start: 0.75rem;
-	}
-
 
 	.field select {
 		box-sizing: border-box;
