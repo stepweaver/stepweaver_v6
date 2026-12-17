@@ -4,7 +4,10 @@
 	let { weeks, months }: { weeks: HistoryBucket[]; months: HistoryBucket[] } = $props();
 
 	let view = $state<'month' | 'week'>('month');
-	const buckets = $derived(view === 'month' ? months : weeks);
+	let showAll = $state(false);
+	const allBuckets = $derived(view === 'month' ? months : weeks);
+	const limit = $derived(view === 'month' ? 6 : 8);
+	const buckets = $derived(showAll ? allBuckets : allBuckets.slice(-limit));
 	const peak = $derived(Math.max(1, ...buckets.map((bucket) => bucket.miles ?? 0)));
 	const width = $derived(Math.max(buckets.length * 36, 280));
 
@@ -29,7 +32,10 @@
 	<div class="heading">
 		<div>
 			<h2 id="distance-history-heading">Distance</h2>
-			<p>Recorded mileage by period.</p>
+			<p>
+				{showAll ? 'All recorded periods' : view === 'month' ? 'Recent months' : 'Recent weeks'}.
+				{view === 'week' ? 'Week beginning Monday.' : ''}
+			</p>
 		</div>
 		<div role="group" aria-label="Distance history range">
 			<button type="button" aria-pressed={view === 'month'} onclick={() => (view = 'month')}>
@@ -50,6 +56,7 @@
 				role="img"
 				aria-hidden="true"
 				class="chart"
+				class:full-history={showAll}
 				style:inline-size="{width}px"
 			>
 				{#each buckets as bucket, index (bucket.key)}
@@ -65,6 +72,17 @@
 				{/each}
 			</svg>
 		</div>
+
+		{#if allBuckets.length > limit}
+			<button
+				type="button"
+				class="history-toggle"
+				aria-expanded={showAll}
+				onclick={() => (showAll = !showAll)}
+			>
+				{showAll ? 'Show recent periods' : 'Show earlier periods'}
+			</button>
+		{/if}
 
 		<details>
 			<summary>Distance history details</summary>
@@ -83,7 +101,7 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each buckets as bucket (bucket.key)}
+					{#each [...allBuckets].reverse() as bucket (bucket.key)}
 						<tr>
 							<th scope="row">{bucket.label}</th>
 							<td>{milesText(bucket)}</td>
@@ -162,7 +180,15 @@
 	.chart {
 		display: block;
 		block-size: 9.25rem;
+		max-inline-size: 100%;
+	}
+
+	.chart.full-history {
 		max-inline-size: none;
+	}
+
+	.history-toggle {
+		margin-top: var(--space-sm);
 	}
 
 	text {
