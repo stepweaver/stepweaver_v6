@@ -55,9 +55,7 @@
 	<header class="intro">
 		<p class="kicker">// FIELD JOURNAL</p>
 		<h1>The Long Walk</h1>
-		<p class="lede">
-			A journal of distance walked and weight change since becoming a carrier.
-		</p>
+		<p class="lede">A journal of distance walked and weight change since becoming a carrier.</p>
 	</header>
 
 	{#if journal.status === 'unconfigured'}
