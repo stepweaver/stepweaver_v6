@@ -100,6 +100,7 @@ export type PresentedCrossCraftLine = {
 export type PresentedCrossCraft = {
 	occurrences: number;
 	ruralHours: string;
+	estimated: string;
 	potential: string;
 	pending: string;
 	awarded: string;
@@ -396,6 +397,7 @@ function presentCrossCraft(
 	return {
 		occurrences: summary.occurrences,
 		ruralHours: formatUnits(summary.ruralUnits),
+		estimated: formatCents(summary.estimatedCents),
 		potential: formatCents(summary.potentialCents),
 		pending: formatCents(summary.pendingCents),
 		awarded: formatCents(summary.awardedCents),
@@ -845,22 +847,24 @@ function presentPaySettings(projection: EarningsProjection): PayrollView['paySet
 	return {
 		intro,
 		rule: split
-			? 'Straight time uses the posted PTF hourly rate. Overtime, penalty, and Sunday premium divide the full-time annual salary by 2,080 and round the line total, not the hourly premium. Work on December 25 adds half the straight-time rate for up to 8.00 hours. Other holidays do not add holiday-worked pay.'
+			? 'Straight time and rural compensation estimates use the posted regular hourly pay. Overtime, penalty, and Sunday premium divide the full-time annual salary by 2,080 and round the line total, not the hourly premium. The displayed contractual premium basis is rounded for reference. Work on December 25 adds half the straight-time rate for up to 8.00 hours. Other holidays do not add holiday-worked pay.'
 			: null,
 		rates: [...rates]
 			.sort((left, right) => left.effective.localeCompare(right.effective))
 			.map((rate) => {
-				const exactBase =
-					rate.annualSalaryCents !== undefined && rate.annualSalaryCents % 2080 === 0
-						? rate.annualSalaryCents / 2080
-						: null;
+				const premiumBasis =
+					rate.annualSalaryCents !== undefined
+						? roundDiv(rate.annualSalaryCents, 2080)
+						: (rate.baseHourlyCents ?? null);
 				return {
 					name: rate.name || 'Pay rate',
 					effective: rate.effective,
 					payStep: rate.payStep || '',
 					hourly: formatCents(rate.hourlyCents),
 					baseHourly:
-						exactBase !== null && exactBase !== rate.hourlyCents ? formatCents(exactBase) : null,
+						premiumBasis !== null && premiumBasis !== rate.hourlyCents
+							? formatCents(premiumBasis)
+							: null,
 					night: formatCents(rate.nightDifferentialCents),
 					annual: rate.annualSalaryCents === undefined ? null : formatCents(rate.annualSalaryCents),
 					notes: rate.notes ?? '',
