@@ -324,7 +324,7 @@ function dayCrossCraft(
 				date: entry.shift.date,
 				paidUnits: entry.measurement.paidUnits,
 				assignment: entry.shift.crossCraft,
-				baseHourlyCents: rate ? (rate.baseHourlyCents ?? rate.hourlyCents) : null
+				baseHourlyCents: rate?.hourlyCents ?? null
 			}
 		];
 	});
