@@ -51,7 +51,9 @@ test('renders the public mileage record and its chart', async ({ page }) => {
 	await expect(page.getByText('carrier route')).toHaveCount(0);
 });
 
-test('charts show the newest periods first and expand older records on demand', async ({ page }) => {
+test('charts show the newest periods first and expand older records on demand', async ({
+	page
+}) => {
 	await page.goto('/field-journal');
 	await interactive(page);
 	const chart = page.locator('.chart-scroll');

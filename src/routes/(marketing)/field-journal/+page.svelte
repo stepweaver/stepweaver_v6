@@ -177,9 +177,9 @@
 						aria-valuemin={entry.milestone.previousMiles}
 						aria-valuemax={entry.milestone.nextMiles}
 						aria-valuenow={entry.milestone.recordedMiles}
-						aria-valuetext="{formatMiles(entry.milestone.milesRemaining ?? 0)} miles to {formatMiles(
-							entry.milestone.nextMiles
-						)}"
+						aria-valuetext="{formatMiles(
+							entry.milestone.milesRemaining ?? 0
+						)} miles to {formatMiles(entry.milestone.nextMiles)}"
 					>
 						<div
 							class="fill"
