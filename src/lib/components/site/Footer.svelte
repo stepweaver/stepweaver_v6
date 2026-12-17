@@ -17,10 +17,6 @@
 			external: true
 		},
 		{
-			label: 'Work',
-			href: identity.links.work
-		},
-		{
 			label: 'Dice Roller',
 			href: '/dice-roller'
 		},
