@@ -289,15 +289,15 @@ describe('tour entry form', () => {
 		expect(parseTourEntryForm({ ...base, unpaidLunch: 'yes', lunchMinutes: '' }).ok).toBe(false);
 	});
 
-	it('keeps Field Journal private unless publication is explicit', () => {
+	it('automatically includes journal measurements while keeping blank entries unmarked', () => {
 		const withMiles = parseTourEntryForm({ ...base, miles: '3.5' });
 		expect(withMiles.ok).toBe(true);
-		if (withMiles.ok) expect(withMiles.draft.publishPublic).toBe(false);
+		if (withMiles.ok) expect(withMiles.draft.publishPublic).toBe(true);
 		const withWeight = parseTourEntryForm({ ...base, weightLbs: '200.5' });
 		expect(withWeight.ok).toBe(true);
 		if (withWeight.ok) {
 			expect(withWeight.draft.weightLbs).toBe(200.5);
-			expect(withWeight.draft.publishPublic).toBe(false);
+			expect(withWeight.draft.publishPublic).toBe(true);
 		}
 		const optedIn = parseTourEntryForm({
 			...base,
@@ -314,7 +314,7 @@ describe('tour entry form', () => {
 			publishPublic: 'no'
 		});
 		expect(optedOut.ok).toBe(true);
-		if (optedOut.ok) expect(optedOut.draft.publishPublic).toBe(false);
+		if (optedOut.ok) expect(optedOut.draft.publishPublic).toBe(true);
 		const blank = parseTourEntryForm({ ...base, miles: '', weightLbs: '' });
 		expect(blank.ok).toBe(true);
 		if (blank.ok) {
