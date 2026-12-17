@@ -77,17 +77,9 @@
 	</div>
 
 	<p class="bio">
-		I turn business workflows into dependable software, automation, and AI-assisted systems. I
-		define what should exist, connect the moving parts, supervise implementation, and think through
-		failure points before they become expensive.
+		I define what should exist, connect the moving parts, supervise implementation, and think
+		through failure points before they become expensive.
 	</p>
-
-	<div class="actions">
-		<a href="/terminal">Terminal</a>
-		<a href="/resume">Résumé</a>
-		<a href="/writing">Writing</a>
-		<a href="/about">About</a>
-	</div>
 
 	<ul class="tags">
 		{#each OPERATOR_TAGS as tag (tag)}
@@ -116,7 +108,6 @@
 	}
 
 	.card-top,
-	.actions,
 	.tags {
 		display: flex;
 		flex-wrap: wrap;
@@ -146,7 +137,19 @@
 	}
 
 	.card-top {
+		align-items: flex-start;
 		justify-content: space-between;
+	}
+
+	.card-top h2 {
+		font-size: var(--font-size-2xl);
+		line-height: var(--line-height-tight);
+		color: var(--text);
+	}
+
+	.card-top > div:last-child p:last-child {
+		color: var(--text-secondary);
+		font-size: var(--font-size-sm);
 	}
 
 	h2,
@@ -168,13 +171,19 @@
 		color: var(--text-label);
 	}
 
-	.chapter a {
+	.chapter a,
+	.status a {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--touch-target);
 		color: var(--neon);
-	}
-
-	.chapter a:hover {
 		text-decoration: underline;
 		text-underline-offset: 0.18em;
+	}
+
+	.chapter a:hover,
+	.status a:hover {
+		color: var(--accent);
 	}
 
 	.meta {
@@ -200,21 +209,18 @@
 		animation: glitch 480ms steps(2, end);
 	}
 
-	.actions a,
+	.bio {
+		color: var(--text-secondary);
+		line-height: var(--line-height-body);
+	}
+
+	.tags {
+		gap: var(--space-xs) var(--space-md);
+	}
+
 	.tags li {
-		font-size: var(--font-size-xs);
-	}
-
-	.actions a {
-		display: inline-flex;
-		align-items: center;
-		min-block-size: var(--touch-target);
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
-	}
-
-	.actions a:first-child {
-		color: var(--neon);
+		color: var(--text-secondary);
+		font-size: var(--font-size-sm);
 	}
 
 	@keyframes glitch {
@@ -258,7 +264,6 @@
 		}
 
 		.bio,
-		.actions,
 		.matrix {
 			order: 2;
 		}

@@ -35,9 +35,17 @@
 		linear-gradient(to bottom, var(--accent), var(--neon)),
 		linear-gradient(to left, var(--accent), var(--neon)),
 		linear-gradient(to top, var(--accent), var(--neon));
-	background-position: left top, right top, right bottom, left bottom;
+	background-position:
+		left top,
+		right top,
+		right bottom,
+		left bottom;
 	background-repeat: no-repeat;
-	background-size: 0% 2px, 2px 0%, 0% 2px, 2px 0%;
+	background-size:
+		0% 2px,
+		2px 0%,
+		0% 2px,
+		2px 0%;
 }
 
 [data-signal-phosphor] {

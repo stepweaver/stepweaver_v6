@@ -200,9 +200,12 @@
 		gap: 0.5rem;
 	}
 
-	.bullet,
-	.category {
+	.bullet {
 		color: color-mix(in oklab, var(--neon) 50%, transparent);
+	}
+
+	.category {
+		color: var(--text-label);
 	}
 
 	.bullet,
@@ -239,7 +242,7 @@
 	}
 
 	.category {
-		font-size: 0.625rem;
+		font-size: var(--font-size-xs);
 	}
 
 	.stack-list {

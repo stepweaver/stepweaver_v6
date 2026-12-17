@@ -30,13 +30,11 @@
 			<ActionLink href="/terminal" label="Open Terminal" variant="primary" />
 			<ActionLink href={identity.links.resume} label="Résumé" />
 		</div>
-		<p class="find">
+		<nav class="find" aria-label="Explore">
 			<a href="/writing">Writing</a>
 			<a href={identity.links.about}>About</a>
-		</p>
-		<p class="support">
 			<a href={identity.links.contact}>Contact</a>
-		</p>
+		</nav>
 	</div>
 	<div class="hero-card">
 		<OperatorCard />
@@ -55,7 +53,13 @@
 		padding-block: var(--space-md) var(--space-xl);
 	}
 
+	.hero-copy,
+	.hero-card {
+		min-inline-size: 0;
+	}
+
 	h1 {
+		margin-block: var(--space-xs) var(--space-md);
 		font-size: clamp(1.15rem, 7.05vw - 0.25rem, 2rem);
 		line-height: var(--line-height-tight);
 	}
@@ -77,8 +81,7 @@
 	}
 
 	.eyebrow,
-	.find,
-	.support {
+	.find {
 		font-family: var(--font-family-ocr);
 		font-size: var(--font-size-xs);
 		letter-spacing: var(--letter-spacing-wide);
@@ -96,26 +99,20 @@
 		margin-block-start: var(--space-lg);
 	}
 
-	.find,
-	.support {
+	.find {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-md);
-		margin-block-start: var(--space-md);
-	}
-
-	.find a {
-		color: var(--text);
-		padding-block: 0.35rem;
-	}
-
-	.support {
+		gap: 0 var(--space-lg);
 		margin-block-start: var(--space-sm);
 	}
 
-	.support a {
-		color: var(--text-muted);
-		padding-block: 0.35rem;
+	.find a {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--touch-target);
+		color: var(--text-secondary);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 
 	a:hover {
@@ -124,7 +121,7 @@
 
 	@media (width >= 64rem) {
 		h1 {
-			font-size: clamp(2.25rem, 1.4rem + 4vw, 3.75rem);
+			font-size: clamp(2.25rem, 5.8vw - 1.45rem, 3.75rem);
 		}
 
 		.hero {

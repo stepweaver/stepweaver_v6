@@ -71,6 +71,7 @@
 					class="tag"
 					class:tag-active={!activeTag}
 					class:tag-idle={Boolean(activeTag)}
+					aria-current={!activeTag ? 'page' : undefined}
 					href="/writing"
 				>
 					All
@@ -80,6 +81,7 @@
 						class="tag"
 						class:tag-active={tagKey(tag) === activeTag}
 						class:tag-idle={tagKey(tag) !== activeTag}
+						aria-current={tagKey(tag) === activeTag ? 'page' : undefined}
 						href={pageHref(1, tag)}
 					>
 						<LambdaText text={tag} />
@@ -199,11 +201,17 @@
 
 	.feed {
 		display: flex;
-		gap: 1rem;
-		margin-top: 0.75rem;
+		flex-wrap: wrap;
+		gap: var(--space-md);
+		margin-block-start: var(--space-sm);
 	}
 
 	.feed a {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--touch-target);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 		color: var(--neon);
 		font-size: var(--font-size-xs);
 		line-height: 1rem;
@@ -293,7 +301,7 @@
 
 	.post-date {
 		color: var(--text-meta);
-		font-size: 0.625rem;
+		font-size: var(--font-size-xs);
 		line-height: 1.5;
 		letter-spacing: var(--letter-spacing-wide);
 	}

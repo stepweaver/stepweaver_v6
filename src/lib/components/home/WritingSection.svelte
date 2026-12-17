@@ -24,7 +24,7 @@
 {#if writing.status === 'unavailable'}
 	<section class="writing-home" aria-labelledby="home-writing-heading">
 		<header class="writing-head">
-			<p id="home-writing-heading" class="kicker">Writing</p>
+			<h2 id="home-writing-heading" class="kicker">Writing</h2>
 			<a class="more" href="/writing">View all writing</a>
 		</header>
 		<p class="notice" role="status">
@@ -36,7 +36,7 @@
 {:else if writing.lead}
 	<section class="writing-home" aria-labelledby="home-writing-heading">
 		<header class="writing-head">
-			<p id="home-writing-heading" class="kicker">Writing</p>
+			<h2 id="home-writing-heading" class="kicker">Writing</h2>
 			<a class="more" href="/writing">View all writing</a>
 		</header>
 
@@ -60,7 +60,7 @@
 				</figure>
 			{/if}
 			<div class="copy">
-				<h2><LambdaText text={writing.lead.title} /></h2>
+				<h3 class="lead-title"><LambdaText text={writing.lead.title} /></h3>
 				{#if writing.lead.summary}
 					<p class="summary">{writing.lead.summary}</p>
 				{/if}
@@ -110,7 +110,7 @@
 	.writing-head {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-sm);
 		margin-block-end: var(--space-md);
@@ -126,14 +126,20 @@
 
 	.kicker {
 		color: var(--neon);
+		font-size: var(--font-size-sm);
 	}
 
 	.more {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--touch-target);
 		color: var(--text);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 
 	.more:hover,
-	.lead:hover h2,
+	.lead:hover h3,
 	.card:hover h3 {
 		color: var(--neon);
 	}
@@ -171,17 +177,17 @@
 		object-fit: cover;
 	}
 
-	h2,
-	h3 {
+	.lead-title,
+	.card h3 {
 		overflow-wrap: break-word;
 		line-height: var(--line-height-tight);
 	}
 
-	h2 {
+	.lead-title {
 		font-size: clamp(1.35rem, 1rem + 1.6vw, 1.75rem);
 	}
 
-	h3 {
+	.card h3 {
 		font-size: var(--font-size-lg);
 		line-height: var(--line-height-snug);
 	}
@@ -222,6 +228,12 @@
 		padding-block-start: var(--space-md);
 	}
 
+	@media (width >= 48rem) {
+		.recent {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+
 	@media (width >= 64rem) {
 		.lead.has-photo {
 			display: grid;
@@ -237,12 +249,8 @@
 			padding-inline-start: var(--space-lg);
 		}
 
-		.lead h2 {
+		.lead-title {
 			font-size: clamp(1.75rem, 1.2rem + 1.5vw, 2.5rem);
-		}
-
-		.recent {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 </style>

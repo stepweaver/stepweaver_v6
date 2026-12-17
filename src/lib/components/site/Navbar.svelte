@@ -10,18 +10,17 @@
 	import { PRIMARY_NAV } from '$lib/data/navigation';
 
 	let menuOpen = $state(false);
+	let menuButton: HTMLButtonElement | undefined;
 	let openedAt = '';
 	const path = $derived(page.url.pathname);
 
 	$effect(() => {
 		if (menuOpen && path !== openedAt) {
-			console.log('menu-close', { path, openedAt });
 			menuOpen = false;
 		}
 	});
 
 	function toggleMenu() {
-		console.log('menu-toggle', { path, openedAt, next: !menuOpen });
 		openedAt = path;
 		menuOpen = !menuOpen;
 	}
@@ -30,6 +29,7 @@
 		if (event.key !== 'Escape' || !menuOpen) return;
 		if (event.target instanceof Element && event.target.closest('select')) return;
 		menuOpen = false;
+		menuButton?.focus();
 	}
 </script>
 
@@ -60,6 +60,7 @@
 			<button
 				type="button"
 				class="menu-toggle"
+				bind:this={menuButton}
 				aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
 				aria-expanded={menuOpen}
 				aria-controls="mobile-navigation"

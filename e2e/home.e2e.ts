@@ -104,7 +104,7 @@ test('home writing shows one lead story and three recent notes', async ({ page }
 			);
 			const leadBox = lead?.getBoundingClientRect();
 			const photo = section?.querySelector('.lead .photo')?.getBoundingClientRect();
-			const leadTitle = section?.querySelector('.lead h2');
+			const leadTitle = section?.querySelector('.lead .lead-title');
 			const recentTitle = section?.querySelector('.recent h3');
 			return {
 				lead: leadBox
@@ -143,8 +143,9 @@ test('home writing shows one lead story and three recent notes', async ({ page }
 	await page.goto('/');
 	const writing = page.getByRole('region', { name: 'Writing' });
 	const lead = writing.locator('.lead');
+	await expect(writing.getByRole('heading', { level: 2, name: 'Writing' })).toBeVisible();
 	await expect(lead).toHaveAttribute('href', '/writing/integration-boundaries');
-	await expect(lead.getByRole('heading', { level: 2 })).toHaveText('Integration boundaries');
+	await expect(lead.getByRole('heading', { level: 3 })).toHaveText('Integration boundaries');
 	await expect(lead).toContainText('A boundary is the part of the system you can name.');
 	await expect(lead).not.toContainText('The line between the tools');
 	await expect(lead.locator('img')).toHaveAttribute('src', '/images/lambda_stepweaver.png');
@@ -327,4 +328,35 @@ test('work explains that no case studies are public', async ({ page }) => {
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('No case studies are public.');
 	await expect(page.getByText('every one of them is unpublished')).toBeVisible();
 	await expect(page.locator('a[href^="/work/"]')).toHaveCount(0);
+});
+
+test('home groups secondary destinations and keeps profile navigation distinct', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/');
+	const explore = page.getByRole('navigation', { name: 'Explore' });
+	for (const name of ['Writing', 'About', 'Contact']) {
+		const link = explore.getByRole('link', { name });
+		await expect(link).toBeVisible();
+		expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+	}
+	const profile = page.getByRole('region', { name: 'Operator profile' });
+	await expect(profile.getByRole('link')).toHaveCount(2);
+	const profileName = profile.getByRole('heading', { name: 'Stephen Weaver' });
+	await expect(profileName).toHaveCSS('font-size', '24px');
+	await expect(profile.getByRole('link', { name: 'Open to work' })).toBeVisible();
+	await expect(profile.getByRole('link', { name: 'Occupational Endurance Athlete' })).toBeVisible();
+
+	const menu = page.getByRole('button', { name: 'Open navigation menu' });
+	await menu.click();
+	const navigation = page.getByRole('navigation', { name: 'Mobile' });
+	await navigation.getByRole('link').first().focus();
+	await page.keyboard.press('Escape');
+	await expect(navigation).toBeHidden();
+	await expect(menu).toBeFocused();
+
+	await page.setViewportSize({ width: 768, height: 900 });
+	const columns = await page.locator('.writing-home .recent').evaluate((element) => {
+		return getComputedStyle(element).gridTemplateColumns.split(' ').length;
+	});
+	expect(columns).toBe(3);
 });
