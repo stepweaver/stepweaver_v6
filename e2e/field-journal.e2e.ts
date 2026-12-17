@@ -51,6 +51,25 @@ test('renders the public mileage record and its chart', async ({ page }) => {
 	await expect(page.getByText('carrier route')).toHaveCount(0);
 });
 
+test('charts show the newest periods first and expand older records on demand', async ({ page }) => {
+	await page.goto('/field-journal');
+	await interactive(page);
+	const chart = page.locator('.chart-scroll');
+	await expect(chart.locator('rect')).toHaveCount(6);
+	await expect(chart.locator('text').last()).toHaveText('Nov');
+	await expect(chart.getByText('Mar', { exact: true })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Show earlier periods' }).click();
+	await expect(chart.locator('rect')).toHaveCount(9);
+	await expect(chart.getByText('Mar', { exact: true })).toHaveCount(1);
+	await page.getByRole('button', { name: 'Show recent periods' }).click();
+	await page.getByRole('button', { name: 'Weekly' }).click();
+	await expect(chart.locator('rect')).toHaveCount(8);
+	await expect(chart.locator('text').last()).toHaveText('11/23');
+	await expect(page.getByText('Week beginning Monday.')).toBeVisible();
+	await page.getByText('Distance history details').click();
+	await expect(page.getByRole('rowheader').first()).toHaveText('Nov 23 – Nov 29');
+});
+
 test('stays readable on a phone', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/field-journal');
