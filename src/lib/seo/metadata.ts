@@ -112,6 +112,22 @@ export function isoDate(value: string | null | undefined): string | null {
 	return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
+/** Preserve the source offset and calendar day; never invent a time or timezone. */
+function articleSchemaDate(day: string | null, timestamp: string | undefined): string | null {
+	if (!day || !timestamp) return day;
+	const value = timestamp.trim();
+	if (
+		!value.startsWith(`${day}T`) ||
+		!/^T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(
+			value.slice(10)
+		) ||
+		!Number.isFinite(Date.parse(value))
+	) {
+		return day;
+	}
+	return value;
+}
+
 export function articleDescription(post: { excerpt?: string; summary?: string }): string {
 	const excerpt = post.excerpt?.trim() ?? '';
 	if (excerpt) return excerpt;
@@ -134,6 +150,7 @@ function isWritingPost(value: unknown): value is WritingEntry {
 		typeof record.excerpt === 'string' &&
 		typeof record.summary === 'string' &&
 		typeof record.date === 'string' &&
+		(record.publishedAt === undefined || typeof record.publishedAt === 'string') &&
 		typeof record.updated === 'string' &&
 		typeof record.revisedAt === 'string' &&
 		typeof record.cover === 'string' &&
@@ -249,11 +266,11 @@ function articleMetadata(post: WritingEntry, data: Record<string, unknown>): Pag
 			width: image.width,
 			height: image.height
 		},
-		author: { '@type': 'Person', name: identity.name },
+		author: { '@type': 'Person', name: identity.name, url: absoluteSiteUrl('/about') },
 		mainEntityOfPage: canonical
 	};
-	if (publishedTime) article.datePublished = publishedTime;
-	if (modifiedTime) article.dateModified = modifiedTime;
+	if (publishedTime) article.datePublished = articleSchemaDate(publishedTime, post.publishedAt);
+	if (modifiedTime) article.dateModified = articleSchemaDate(modifiedTime, post.revisedAt);
 	if (tags.length > 0) article.keywords = tags.join(', ');
 	return pageMetadata({
 		title: post.title,

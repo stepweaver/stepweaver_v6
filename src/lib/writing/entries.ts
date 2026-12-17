@@ -85,6 +85,7 @@ export function toWritingEntries(
 			slug: canonical,
 			legacySlugs,
 			date: calendarDate(page.created),
+			publishedAt: page.created.trim(),
 			updated: calendarDate(page.edited) || calendarDate(page.created),
 			revisedAt: page.edited.trim() || page.created.trim(),
 			excerpt,

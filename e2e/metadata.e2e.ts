@@ -74,6 +74,11 @@ test.describe('server-rendered metadata', () => {
 			.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('content')));
 		expect(tags).toEqual(['systems', 'operations']);
 		expect(html).toContain('"@type":"BlogPosting"');
+		expect(html).toContain('"datePublished":"2026-09-01T12:00:00.000Z"');
+		expect(html).toContain('"dateModified":"2026-09-02T12:00:00.000Z"');
+		expect(html).toContain(
+			'"author":{"@type":"Person","name":"Stephen Weaver","url":"https://www.stepweaver.dev/about"}'
+		);
 	});
 
 	test('local editorial covers use the stable writing image endpoint', async ({ page }) => {
