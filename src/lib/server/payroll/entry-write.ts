@@ -9,7 +9,7 @@ import {
 	type CrossCraftAssignment
 } from '$lib/payroll/cross-craft';
 import { formatClock, parseClock, parseLunchLengthInput } from './clock';
-import { notionPageId } from './note-write';
+import { notionPageId, PRIVATE_NOTE_MAX } from './note-write';
 import { measureShift } from './shift';
 import type { TimelineRecord } from './earnings';
 import { parsePayrollPages } from './notion';
@@ -28,6 +28,7 @@ export type TourEntryDraft = {
 	miles: number | null;
 	weightLbs: number | null;
 	publishPublic: boolean;
+	privateNote?: string;
 	/** Null when the tour stays city-only. Omitted properties are not written. */
 	crossCraft?: CrossCraftAssignment | null;
 };
@@ -163,6 +164,7 @@ export function parseTourEntryForm(fields: {
 	miles: string;
 	weightLbs: string;
 	publishPublic: string | undefined;
+	privateNote?: string;
 	crossCraft?: string;
 	crossCraftScope?: string;
 	crossCraftRuralHours?: string;
@@ -195,6 +197,10 @@ export function parseTourEntryForm(fields: {
 	if (!miles.ok) return miles;
 	const weight = weightField(fields.weightLbs);
 	if (!weight.ok) return weight;
+	const privateNote = fields.privateNote ?? '';
+	if (privateNote.length > PRIVATE_NOTE_MAX || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(privateNote)) {
+		return { ok: false, error: 'Private note is too long or contains invalid characters.' };
+	}
 	const draft: TourEntryDraft = {
 		date,
 		beginTour: begin.ring,
@@ -246,6 +252,7 @@ export function parseTourEntryForm(fields: {
 	);
 	if (!crossCraft.ok) return crossCraft;
 	draft.crossCraft = crossCraft.assignment;
+	if (privateNote) draft.privateNote = privateNote;
 	return { ok: true, draft };
 }
 
@@ -321,6 +328,7 @@ export function tourEntryCreateBody(
 	if (draft.weightLbs !== null) {
 		properties['Weight Lbs'] = { number: draft.weightLbs };
 	}
+	if (draft.privateNote) properties['Private Note'] = { rich_text: richText(draft.privateNote) };
 	Object.assign(properties, workAssignmentProperties(draft.crossCraft ?? null, 'create'));
 	return {
 		parent: parent.dataSourceId
@@ -365,6 +373,7 @@ export async function appendTourEntry(options: {
 		miles: string;
 		weightLbs: string;
 		publishPublic: string | undefined;
+		privateNote?: string;
 		crossCraft?: string;
 		crossCraftScope?: string;
 		crossCraftRuralHours?: string;
