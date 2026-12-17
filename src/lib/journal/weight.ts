@@ -3,7 +3,7 @@ import { calendarDate } from '$lib/journal/mileage';
 /**
  * Public weight change for the field journal.
  * The number is the latest valid weigh-in minus the earliest, after sorting by date.
- * Callers keep the weigh-ins on the server and send only this number.
+ * Callers keep absolute weigh-ins on the server and send only relative changes.
  */
 
 export type WeighInSample = {
@@ -28,7 +28,7 @@ function roundToTenth(value: number): number {
  * Blank, zero, negative, and invalid weights are skipped.
  * Returns null when fewer than two usable weigh-ins remain.
  */
-export function publishedWeightChange(samples: readonly WeighInSample[]): number | null {
+function sortedWeighIns(samples: readonly WeighInSample[]) {
 	const usable: { date: string; weight: number }[] = [];
 	for (const sample of samples) {
 		const date = calendarDate(sample.date);
@@ -37,12 +37,33 @@ export function publishedWeightChange(samples: readonly WeighInSample[]): number
 		if (weight === null) continue;
 		usable.push({ date, weight });
 	}
+	return usable.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function publishedWeightChange(samples: readonly WeighInSample[]): number | null {
+	const usable = sortedWeighIns(samples);
 	if (usable.length < 2) return null;
-	usable.sort((a, b) => a.date.localeCompare(b.date));
 	const earliest = usable[0]?.weight;
 	const latest = usable.at(-1)?.weight;
 	if (earliest === undefined || latest === undefined) return null;
 	return roundToTenth(latest - earliest);
+}
+
+export type WeightTrendPoint = { month: string; changeLbs: number };
+
+/** Baseline zero and the last valid weigh-in of each recorded month, relative to baseline. */
+export function publishedWeightTrend(samples: readonly WeighInSample[]): WeightTrendPoint[] {
+	const usable = sortedWeighIns(samples);
+	const baseline = usable[0];
+	if (!baseline || usable.length < 2) return [];
+	const monthly = new Map<string, number>();
+	for (const sample of usable.slice(1)) {
+		monthly.set(sample.date.slice(0, 7), roundToTenth(sample.weight - baseline.weight));
+	}
+	return [
+		{ month: baseline.date.slice(0, 7), changeLbs: 0 },
+		...Array.from(monthly, ([month, changeLbs]) => ({ month, changeLbs }))
+	];
 }
 
 /** One decimal place. Zero is "No change" rather than "0.0 lb". */
