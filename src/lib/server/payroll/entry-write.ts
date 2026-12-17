@@ -198,7 +198,11 @@ export function parseTourEntryForm(fields: {
 	const weight = weightField(fields.weightLbs);
 	if (!weight.ok) return weight;
 	const privateNote = fields.privateNote ?? '';
-	if (privateNote.length > PRIVATE_NOTE_MAX || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(privateNote)) {
+	const invalidNote = Array.from(privateNote).some((char) => {
+		const code = char.charCodeAt(0);
+		return code < 32 && code !== 9 && code !== 10 && code !== 13;
+	});
+	if (privateNote.length > PRIVATE_NOTE_MAX || invalidNote) {
 		return { ok: false, error: 'Private note is too long or contains invalid characters.' };
 	}
 	const draft: TourEntryDraft = {
