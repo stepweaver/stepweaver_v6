@@ -260,6 +260,13 @@ describe('tour entry form', () => {
 		});
 	});
 
+	it('accepts an optional private note in the same tour entry', () => {
+		const parsed = parseTourEntryForm({ ...base, privateNote: 'Recorded at end of tour.' });
+		expect(parsed.ok).toBe(true);
+		if (parsed.ok) expect(parsed.draft.privateNote).toBe('Recorded at end of tour.');
+		expect(parseTourEntryForm({ ...base, privateNote: 'x'.repeat(2001) }).ok).toBe(false);
+	});
+
 	it('normalizes HH:mm input to a decimal ring', () => {
 		const parsed = parseTourEntryForm({ ...base, beginTour: '10:01', endTour: '16:30' });
 		expect(parsed.ok).toBe(true);
@@ -1083,8 +1090,10 @@ describe('notion payroll reader', () => {
 		expect(page.includes('No unpaid lunch')).toBe(true);
 		expect(page.includes('USPS reported')).toBe(false);
 		expect(page.includes('?/addEntry')).toBe(true);
-		expect(page.includes('Rural carrier — Cross Craft')).toBe(true);
-		expect(page.includes('?/saveCrossCraft')).toBe(true);
+		expect(page.includes('Rural carrier')).toBe(true);
+		expect(page.includes('?/saveCrossCraft')).toBe(false);
+		expect(page.includes('?/saveFieldJournal')).toBe(false);
+		expect(page.includes('?/savePrivateNote')).toBe(false);
 		expect(page.includes('weekly-reconciliation')).toBe(false);
 		const route = readFileSync(
 			new URL('../../../routes/(marketing)/payroll/+page.server.ts', import.meta.url),
