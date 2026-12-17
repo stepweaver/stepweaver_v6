@@ -67,6 +67,7 @@
 		>
 			<span class="scheme-mark lambda-glyph" aria-hidden="true">λ</span>
 			<span class="scheme-text">{label}</span>
+			<span data-signal-scan="" aria-hidden="true"></span>
 		</button>
 	</div>
 {/if}
@@ -95,6 +96,7 @@
 	}
 
 	.scheme-toggle {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;

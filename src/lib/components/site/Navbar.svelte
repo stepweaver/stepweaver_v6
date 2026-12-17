@@ -46,7 +46,10 @@
 		</nav>
 
 		<div class="header-tools">
-			<button type="button" class="palette-link" onclick={requestPaletteToggle}>Search</button>
+			<button type="button" class="palette-link" onclick={requestPaletteToggle}>
+				Search
+				<span data-signal-scan="" aria-hidden="true"></span>
+			</button>
 			<ThemeControls />
 			<div class="header-effects">
 				<EnvironmentToggle />
@@ -69,6 +72,7 @@
 						<span></span>
 					</span>
 				{/if}
+				<span data-signal-scan="" aria-hidden="true"></span>
 			</button>
 		</div>
 	</div>
@@ -129,6 +133,7 @@
 	}
 
 	.palette-link {
+		position: relative;
 		display: none;
 		align-items: center;
 		justify-content: center;
@@ -180,6 +185,7 @@
 	}
 
 	.menu-toggle {
+		position: relative;
 		display: flex;
 		align-items: center;
 		justify-content: center;

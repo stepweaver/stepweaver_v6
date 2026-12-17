@@ -20,10 +20,12 @@
 	class:action-link--secondary={variant === 'secondary'}
 >
 	{label}
+	<span data-signal-scan="" aria-hidden="true"></span>
 </a>
 
 <style>
 	.action-link {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;

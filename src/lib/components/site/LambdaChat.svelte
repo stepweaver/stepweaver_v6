@@ -108,8 +108,11 @@
 	aria-expanded={open}
 	title={open ? 'Minimize chat' : 'Open chat'}
 	data-ready={ready ? 'true' : 'false'}
-	onclick={() => (open ? minimize() : showDraft(draft))}>Chat</button
+	onclick={() => (open ? minimize() : showDraft(draft))}
 >
+	Chat
+	<span data-signal-scan="" aria-hidden="true"></span>
+</button>
 
 {#if open}
 	<section class="chat" aria-label="λlambda chat">

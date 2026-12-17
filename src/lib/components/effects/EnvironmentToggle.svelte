@@ -44,6 +44,7 @@
 			onclick={toggle}
 		>
 			{ready ? (enabled ? 'On' : 'Off') : 'Off'}
+			<span data-signal-scan="" aria-hidden="true"></span>
 		</button>
 	</div>
 {:else}
@@ -56,12 +57,14 @@
 		onclick={toggle}
 	>
 		{headerLabel}
+		<span data-signal-scan="" aria-hidden="true"></span>
 	</button>
 {/if}
 
 <style>
 	.effects-toggle,
 	.menu-effects button {
+		position: relative;
 		border: 1px solid var(--border-muted);
 		background: transparent;
 		color: var(--text-muted);
