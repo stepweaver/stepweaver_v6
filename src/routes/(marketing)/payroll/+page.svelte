@@ -87,7 +87,9 @@
 	let savingCrossCraft = $state(false);
 	let entryMiles = $state('');
 	let entryWeight = $state('');
-	let publishPublic = $state(false);
+	let publicationChoice = $state<boolean | null>(null);
+	const hasJournalInput = $derived(entryMiles.trim() !== '' || entryWeight.trim() !== '');
+	const publishPublic = $derived(hasJournalInput && (publicationChoice ?? true));
 	let seededDefaults = $state(false);
 	let expandedDay = $state('');
 	let reportOpen = $state(false);
@@ -141,6 +143,7 @@
 	function onEntryDateInput(event: Event) {
 		const value = (event.currentTarget as HTMLInputElement).value;
 		entryDate = value;
+		publicationChoice = null;
 		amazonChecked = sundayDefault(value);
 	}
 
@@ -153,7 +156,7 @@
 	}
 
 	function onPublishToggle(event: Event) {
-		publishPublic = (event.currentTarget as HTMLInputElement).checked;
+		publicationChoice = (event.currentTarget as HTMLInputElement).checked;
 	}
 
 	/** Form value for an optional number. Null stays blank — never stringified as 0. */
@@ -1166,8 +1169,8 @@
 							<h2 id="add-tour">Add a tour</h2>
 							<p class="meta">
 								Enter rings as USPS decimals, for example 10.02 and 15.71. Adds one Carrier's Log
-								row. Leave miles and weight blank when not recorded. New tours stay private unless
-								you opt into the public Field Journal.
+								row. Miles and weight are optional. Their aggregate results feed the public Field Journal
+								unless you uncheck inclusion. Hours and earnings always stay private.
 							</p>
 							<input type="hidden" name="csrf" value={data.csrf ?? ''} />
 							<input type="hidden" name="week" value={weekly?.serviceWeekStart ?? ''} />
@@ -1246,10 +1249,11 @@
 								<input
 									id="entry-publish"
 									type="checkbox"
+									disabled={!hasJournalInput}
 									checked={publishPublic}
 									onchange={onPublishToggle}
 								/>
-								<span>Include in public Field Journal</span>
+								<span>Include mileage and weight change in public Field Journal</span>
 							</label>
 							<label class="check" for="entry-amazon">
 								<input
