@@ -622,7 +622,15 @@
 														{#if day.start || day.end}
 															<div>
 																<dt>Work performed</dt>
-																<dd>{day.crossCraft ? (day.crossCraft.ruralHours === day.workedHours ? 'Rural' : 'City + rural') : 'City'}</dd>
+																<dd>
+																	{day.crossCraft
+																		? day.crossCraft.lines.some((line) => line.invalidReason)
+																			? 'Rural (hours incomplete)'
+																			: day.crossCraft.ruralHours === day.workedHours
+																				? 'Rural'
+																				: 'City + rural'
+																		: 'City'}
+																</dd>
 															</div>
 														{/if}
 														{#if day.crossCraft}
@@ -917,7 +925,12 @@
 							{/if}
 							<div class="field">
 								<label for="entry-note">Private note (optional)</label>
-								<textarea id="entry-note" name="privateNote" rows="3" maxlength="2000"></textarea>
+								<textarea
+									id="entry-note"
+									name="privateNote"
+									rows="3"
+									maxlength="2000"
+								></textarea>
 							</div>
 							{#if tourClientError}
 								<p class="form-status-error" role="alert">{tourClientError}</p>
