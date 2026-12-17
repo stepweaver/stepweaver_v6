@@ -17,6 +17,10 @@ test('renders the public mileage record and its chart', async ({ page }) => {
 	await expect(page.getByText('4 miles')).toBeVisible();
 	await expect(page.getByText('12.5 miles')).toBeVisible();
 	await expect(page.getByText('9 miles to 25.')).toBeVisible();
+	await expect(page.getByRole('heading', { name: '2,500-mile goal' })).toBeVisible();
+	await expect(page.getByRole('img', { name: 'Monthly weight change relative to baseline' })).toBeVisible();
+	await expect(page.getByText('2026-11 · -4.8 lb')).toBeVisible();
+	await page.getByText('Distance history details').click();
 	await expect(page.getByRole('table').getByText('November 2026')).toBeVisible();
 	await expect(page.getByRole('table').getByText('16')).toBeVisible();
 
@@ -67,6 +71,7 @@ test('stays readable on a phone', async ({ page }) => {
 	expect(overflow).toBe(true);
 	await interactive(page);
 	await page.getByRole('button', { name: 'Weekly' }).click();
+	await page.getByText('Distance history details').click();
 	await expect(page.getByRole('table').getByText('Nov 23 – Nov 29')).toBeVisible();
 	const stillFits = await page.evaluate(
 		() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1
