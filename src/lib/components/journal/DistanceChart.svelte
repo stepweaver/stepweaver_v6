@@ -71,8 +71,8 @@
 			<table>
 				<caption>
 					{view === 'month' ? 'Miles by month' : 'Miles by week, Monday through Sunday'}. A day with
-					no entry is left out, not counted as zero. Open means the period is unfinished or clipped by
-					the first or last record.
+					no entry is left out, not counted as zero. Open means the period is unfinished or clipped
+					by the first or last record.
 				</caption>
 				<thead>
 					<tr>

@@ -28,11 +28,7 @@
 	<section class="weight-trend" aria-labelledby="weight-trend-heading">
 		<h2 id="weight-trend-heading">Weight trend</h2>
 		<p>Change from the first published weigh-in. Negative values are weight lost.</p>
-		<svg
-			viewBox="0 0 320 120"
-			role="img"
-			aria-label="Monthly weight change relative to baseline"
-		>
+		<svg viewBox="0 0 320 120" role="img" aria-label="Monthly weight change relative to baseline">
 			<line x1="12" x2="308" y1={y(0)} y2={y(0)} stroke="var(--border-muted)" />
 			<polyline
 				points={line}

@@ -1185,8 +1185,8 @@
 							<h2 id="add-tour">Add a tour</h2>
 							<p class="meta">
 								Enter rings as USPS decimals, for example 10.02 and 15.71. Adds one Carrier's Log
-								row. Miles and weight are optional. Their aggregate results feed the public Field Journal
-								unless you uncheck inclusion. Hours and earnings always stay private.
+								row. Miles and weight are optional. Their aggregate results feed the public Field
+								Journal unless you uncheck inclusion. Hours and earnings always stay private.
 							</p>
 							<input type="hidden" name="csrf" value={data.csrf ?? ''} />
 							<input type="hidden" name="week" value={weekly?.serviceWeekStart ?? ''} />
