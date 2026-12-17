@@ -148,7 +148,7 @@ describe('public mileage loader', () => {
 	it('uses a five-minute publication window and its own cache key', () => {
 		expect(JOURNAL_PUBLICATION_WINDOW_MS).toBe(FRESH_MS);
 		expect(JOURNAL_PUBLICATION_WINDOW_MS).toBe(5 * 60_000);
-		expect(journalCacheKey(DATABASE)).toBe('journal:v1:db-id:public-mileage');
+		expect(journalCacheKey(DATABASE)).toBe('journal:v2:db-id:public-mileage');
 		expect(journalCacheKey(DATABASE)).not.toContain('writing');
 	});
 
@@ -164,10 +164,10 @@ describe('public mileage loader', () => {
 		const state = await loadPublicMileage(request({ fetcher: mock.fetcher }));
 		expect(state.status).toBe('ok');
 		if (state.status !== 'ok') return;
-		expect(state.journal.totalMiles).toBe(3.5);
-		expect(state.journal.walkingDays).toBe(1);
-		expect(state.journal.recordedEntries).toBe(2);
-		expect(state.journal.averageMiles).toBe(3.5);
+		expect(state.journal.totalMiles).toBe(12.5);
+		expect(state.journal.walkingDays).toBe(2);
+		expect(state.journal.recordedEntries).toBe(3);
+		expect(state.journal.averageMiles).toBe(6.25);
 		expect(state.weightChangeLbs).toBe(0);
 		const blob = JSON.stringify(state);
 		expect(blob).not.toContain(SECRET_NOTE);
@@ -187,8 +187,11 @@ describe('public mileage loader', () => {
 		expect(query?.init?.redirect).toBe('manual');
 		const body = JSON.parse(String(query?.init?.body));
 		expect(body.filter).toEqual({
-			property: 'Publish Public',
-			checkbox: { equals: true }
+			or: [
+				{ property: 'Miles Walked', number: { is_not_empty: true } },
+				{ property: 'Weight Lbs', number: { is_not_empty: true } },
+				{ property: 'Publish Public', checkbox: { equals: true } }
+			]
 		});
 		expect(body.page_size).toBe(100);
 	});
@@ -353,8 +356,11 @@ describe('public mileage loader', () => {
 		const query = mock.calls.find((call) => call.url.includes('/query'));
 		const body = JSON.parse(String(query?.init?.body));
 		expect(body.filter).toEqual({
-			property: 'Publish Public',
-			checkbox: { equals: true }
+			or: [
+				{ property: 'Miles Walked', number: { is_not_empty: true } },
+				{ property: 'Weight Lbs', number: { is_not_empty: true } },
+				{ property: 'Publish Public', checkbox: { equals: true } }
+			]
 		});
 		expect(body.sorts).toBeUndefined();
 	});
@@ -375,18 +381,18 @@ describe('public mileage loader', () => {
 		expect(blob).not.toContain('180');
 	});
 
-	it('ignores an unpublished weigh-in', async () => {
+	it('includes historically unchecked measurements but never their absolute weights', async () => {
 		const mock = fetcherFor({ pages: pagesFor(UNPUBLISHED_WEIGH_INS) });
 		const state = await loadPublicMileage(
 			request({ fetcher: mock.fetcher, databaseId: 'private-weight-db' })
 		);
 		expect(state.status).toBe('ok');
 		if (state.status !== 'ok') return;
-		expect(state.journal.totalMiles).toBe(7);
-		expect(state.weightChangeLbs).toBe(-10);
+		expect(state.journal.totalMiles).toBe(15);
+		expect(state.weightChangeLbs).toBe(-60);
 		expect(state.weightTrend).toEqual([
-			{ month: '2026-11', changeLbs: 0 },
-			{ month: '2026-11', changeLbs: -10 }
+			{ month: '2026-10', changeLbs: 0 },
+			{ month: '2026-11', changeLbs: -60 }
 		]);
 		const blob = JSON.stringify(state);
 		expect(blob).not.toContain('250');
