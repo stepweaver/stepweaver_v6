@@ -70,12 +70,12 @@ describe('field journal form', () => {
 		).toBe(false);
 	});
 
-	it('keeps publish off when the field is omitted even if miles or weight is present', () => {
-		expect(publishPublicField(undefined, 3.5, null)).toBe(false);
-		expect(publishPublicField(undefined, null, 200)).toBe(false);
+	it('marks measured values regardless of the legacy publication flag', () => {
+		expect(publishPublicField(undefined, 3.5, null)).toBe(true);
+		expect(publishPublicField(undefined, null, 200)).toBe(true);
 		expect(publishPublicField(undefined, null, null)).toBe(false);
-		expect(publishPublicField('no', 3.5, null)).toBe(false);
-		expect(publishPublicField('yes', null, null)).toBe(true);
+		expect(publishPublicField('no', 3.5, null)).toBe(true);
+		expect(publishPublicField('yes', null, null)).toBe(false);
 	});
 });
 
