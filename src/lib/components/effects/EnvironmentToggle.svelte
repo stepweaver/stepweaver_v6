@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SignalLabel from '$lib/components/ui/SignalLabel.svelte';
+	import SignalLayers from '$lib/components/ui/SignalLayers.svelte';
 	import { onMount } from 'svelte';
 	import {
 		environmentControlPressed,
@@ -43,8 +45,8 @@
 			disabled={!ready}
 			onclick={toggle}
 		>
-			{ready ? (enabled ? 'On' : 'Off') : 'Off'}
-			<span data-signal-scan="" aria-hidden="true"></span>
+			<SignalLabel text={ready ? (enabled ? 'On' : 'Off') : 'Off'} />
+			<SignalLayers />
 		</button>
 	</div>
 {:else}
@@ -56,8 +58,8 @@
 		disabled={!ready}
 		onclick={toggle}
 	>
-		{headerLabel}
-		<span data-signal-scan="" aria-hidden="true"></span>
+		<SignalLabel text={headerLabel} />
+		<SignalLayers />
 	</button>
 {/if}
 
@@ -97,7 +99,7 @@
 		margin-block-start: var(--space-md);
 	}
 
-	.menu-effects span {
+	.menu-effects > span {
 		font-family: var(--font-family-ocr);
 		font-size: var(--font-size-xs);
 		letter-spacing: var(--letter-spacing-wide);

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SignalLabel from '$lib/components/ui/SignalLabel.svelte';
+	import SignalLayers from '$lib/components/ui/SignalLayers.svelte';
 	import { page } from '$app/state';
 	import EnvironmentToggle from '$lib/components/effects/EnvironmentToggle.svelte';
 	import LambdaText from '$lib/components/site/LambdaText.svelte';
@@ -40,15 +42,15 @@
 		<nav class="desktop-nav" aria-label="Primary">
 			{#each PRIMARY_NAV as link (link.href)}
 				<a href={link.href} class="nav-link" aria-current={path === link.href ? 'page' : undefined}>
-					{link.label}
+					<SignalLabel text={link.label} />
 				</a>
 			{/each}
 		</nav>
 
 		<div class="header-tools">
 			<button type="button" class="palette-link" onclick={requestPaletteToggle}>
-				Search
-				<span data-signal-scan="" aria-hidden="true"></span>
+				<SignalLabel text="Search" />
+				<SignalLayers />
 			</button>
 			<ThemeControls />
 			<div class="header-effects">
@@ -72,7 +74,7 @@
 						<span></span>
 					</span>
 				{/if}
-				<span data-signal-scan="" aria-hidden="true"></span>
+				<SignalLayers />
 			</button>
 		</div>
 	</div>
@@ -86,7 +88,7 @@
 						class="mobile-link"
 						aria-current={path === link.href ? 'page' : undefined}
 					>
-						{link.label}
+						<SignalLabel text={link.label} />
 					</a>
 				{/each}
 				<div class="mobile-appearance">

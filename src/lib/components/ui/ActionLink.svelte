@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SignalLabel from '$lib/components/ui/SignalLabel.svelte';
+	import SignalLayers from '$lib/components/ui/SignalLayers.svelte';
 	type Variant = 'primary' | 'secondary';
 
 	type Props = {
@@ -19,8 +21,8 @@
 	class:action-link--primary={variant === 'primary'}
 	class:action-link--secondary={variant === 'secondary'}
 >
-	{label}
-	<span data-signal-scan="" aria-hidden="true"></span>
+	<SignalLabel text={label} />
+	<SignalLayers />
 </a>
 
 <style>

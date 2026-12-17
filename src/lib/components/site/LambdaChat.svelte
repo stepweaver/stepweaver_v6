@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SignalLabel from '$lib/components/ui/SignalLabel.svelte';
+	import SignalLayers from '$lib/components/ui/SignalLayers.svelte';
 	import { onMount, tick } from 'svelte';
 	import { registerSharedChatDraft } from '$lib/chat/shared-draft';
 	import LambdaText from '$lib/components/site/LambdaText.svelte';
@@ -110,8 +112,8 @@
 	data-ready={ready ? 'true' : 'false'}
 	onclick={() => (open ? minimize() : showDraft(draft))}
 >
-	Chat
-	<span data-signal-scan="" aria-hidden="true"></span>
+	<SignalLabel text="Chat" />
+	<SignalLayers />
 </button>
 
 {#if open}

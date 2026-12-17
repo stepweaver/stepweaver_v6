@@ -1,4 +1,6 @@
 <script lang="ts">
+	import SignalLabel from '$lib/components/ui/SignalLabel.svelte';
+	import SignalLayers from '$lib/components/ui/SignalLayers.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
@@ -244,8 +246,8 @@
 </script>
 
 <button type="button" class="palette-trigger" aria-expanded={open} onclick={togglePalette}>
-	Ctrl+K
-	<span data-signal-scan="" aria-hidden="true"></span>
+	<SignalLabel text="Ctrl+K" />
+	<SignalLayers />
 </button>
 
 {#if open}
