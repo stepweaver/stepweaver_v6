@@ -73,8 +73,14 @@ describe('simple shift sharing', () => {
 				'',
 				'Date: 2026-11-16',
 				'Hours worked: 8.00 hours (8h 00m)',
+				'Begin tour: 8.00',
+				'End tour: 16.50',
+				'Unpaid break: 0.50 hours (0h 30m)',
+				'Out to lunch: 12.00',
 				'Cross Craft: Yes — Rural',
+				'Work performed: Rural',
 				'Rural hours: 8.00 hours (8h 00m)',
+				'City hours: 0.00 hours (0h 00m)',
 				'',
 				'via stepweaver.dev'
 			].join('\n')
