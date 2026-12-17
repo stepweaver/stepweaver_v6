@@ -3,8 +3,6 @@
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import {
 		formatPostalHours,
-		GRIEVANCE_STATUSES,
-		GRIEVANCE_STATUS_LABEL,
 		paidUnitsFromTour,
 		parsePostalDuration,
 		validateCrossCraftEntry
@@ -87,9 +85,6 @@
 	let savingCrossCraft = $state(false);
 	let entryMiles = $state('');
 	let entryWeight = $state('');
-	let publicationChoice = $state<boolean | null>(null);
-	const hasJournalInput = $derived(entryMiles.trim() !== '' || entryWeight.trim() !== '');
-	const publishPublic = $derived(hasJournalInput && (publicationChoice ?? true));
 	let seededDefaults = $state(false);
 	let expandedDay = $state('');
 	let reportOpen = $state(false);
@@ -143,7 +138,6 @@
 	function onEntryDateInput(event: Event) {
 		const value = (event.currentTarget as HTMLInputElement).value;
 		entryDate = value;
-		publicationChoice = null;
 		amazonChecked = sundayDefault(value);
 	}
 
@@ -153,10 +147,6 @@
 
 	function onEntryWeightInput(event: Event) {
 		entryWeight = (event.currentTarget as HTMLInputElement).value;
-	}
-
-	function onPublishToggle(event: Event) {
-		publicationChoice = (event.currentTarget as HTMLInputElement).checked;
 	}
 
 	/** Form value for an optional number. Null stays blank — never stringified as 0. */
@@ -474,9 +464,8 @@
 						<section class="cross-craft-summary" aria-label="Cross-craft grievance">
 							<h2>Crossed crafts — Rural</h2>
 							<p class="meta">
-								Potential remedy only. It is not included in contractual gross. A recorded award
-								replaces the estimate. Paid amounts stay on the paycheck and are not added again.
-								Payment date is not the work date.
+								Estimated compensation uses regular hourly pay and the remedy multiplier. It is
+								separate from contractual gross and is not guaranteed or confirmed paid.
 							</p>
 							<dl>
 								<div>
@@ -488,20 +477,8 @@
 									<dd>{weekly.payPeriodCrossCraft.ruralHours}</dd>
 								</div>
 								<div>
-									<dt>Potential grievance compensation</dt>
+									<dt>Estimated additional compensation</dt>
 									<dd>{weekly.payPeriodCrossCraft.potential}</dd>
-								</div>
-								<div>
-									<dt>Pending compensation</dt>
-									<dd>{weekly.payPeriodCrossCraft.pending}</dd>
-								</div>
-								<div>
-									<dt>Awarded compensation</dt>
-									<dd>{weekly.payPeriodCrossCraft.awarded}</dd>
-								</div>
-								<div>
-									<dt>Paid compensation</dt>
-									<dd>{weekly.payPeriodCrossCraft.paid}</dd>
 								</div>
 								<div>
 									<dt>Projected contractual gross</dt>
@@ -516,11 +493,11 @@
 								{#each weekly.payPeriodCrossCraft.lines as line, index (`${line.date}-${index}`)}
 									<li>
 										<p>
-											{line.date} · {line.status} · paid {line.paidHours} · rural {line.ruralHours} ·
+											{line.date} · paid {line.paidHours} · rural {line.ruralHours} ·
 											city {line.cityHours}
 										</p>
 										<p>
-											Base {line.baseRate} · estimated {line.estimated}
+											Regular rate {line.baseRate} · estimated {line.estimated}
 											{#if line.awarded}
 												· awarded {line.awarded}
 											{/if}
@@ -739,18 +716,15 @@
 															<p class="meta">
 																{day.crossCraft.occurrences}
 																{day.crossCraft.occurrences === 1 ? 'assignment' : 'assignments'} · rural
-																{day.crossCraft.ruralHours} · potential {day.crossCraft.potential} · pending
-																{day.crossCraft.pending}
+																{day.crossCraft.ruralHours} · estimated {day.crossCraft.potential}
 															</p>
 															<ul class="cross-craft-lines">
 																{#each day.crossCraft.lines as line, index (`${day.date}-${index}`)}
 																	<li>
 																		<p>
 																			Paid {line.paidHours} · rural {line.ruralHours} · city {line.cityHours}
-																			·
-																			{line.status}
 																		</p>
-																		<p>Base {line.baseRate} · estimated {line.estimated}</p>
+																		<p>Regular rate {line.baseRate} · estimated {line.estimated}</p>
 																		{#if line.awarded || line.paid || line.paymentDate || line.paymentPayPeriod}
 																			<p>
 																				{#if line.awarded}Awarded {line.awarded}{/if}
@@ -845,126 +819,6 @@
 																	>Save work performed</button
 																>
 															</form>
-															{#if row.enabled}
-																<details class="cross-craft-more">
-																	<summary>Grievance record</summary>
-																	<form
-																		method="POST"
-																		action="?/saveCrossCraft"
-																		class="entry-form"
-																		use:enhance={submitCrossCraft}
-																		data-paid-units={row.paidUnits ?? ''}
-																	>
-																		<input type="hidden" name="csrf" value={data.csrf ?? ''} />
-																		<input type="hidden" name="pageId" value={row.pageId} />
-																		<input
-																			type="hidden"
-																			name="week"
-																			value={weekly?.serviceWeekStart ?? ''}
-																		/>
-																		<input type="hidden" name="grievanceOnly" value="yes" />
-																		<input
-																			type="hidden"
-																			name="workPerformed"
-																			value={row.scope === 'partial' ? 'mixed' : 'rural'}
-																		/>
-																		<input
-																			type="hidden"
-																			name="crossCraftRuralHours"
-																			value={row.ruralHours}
-																		/>
-																		<div class="field">
-																			<label for={`status-${row.pageId}`}>Status</label>
-																			<select id={`status-${row.pageId}`} name="crossCraftStatus">
-																				{#each GRIEVANCE_STATUSES as status (status)}
-																					<option value={status} selected={row.status === status}>
-																						{GRIEVANCE_STATUS_LABEL[status]}
-																					</option>
-																				{/each}
-																			</select>
-																		</div>
-																		<div class="entry-grid journal-fields">
-																			<div class="field">
-																				<label for={`awarded-${row.pageId}`}>Awarded dollars</label>
-																				<input
-																					id={`awarded-${row.pageId}`}
-																					name="crossCraftAwarded"
-																					type="text"
-																					inputmode="decimal"
-																					value={row.awarded}
-																					maxlength="16"
-																					autocomplete="off"
-																				/>
-																			</div>
-																			<div class="field">
-																				<label for={`paid-${row.pageId}`}>Paid dollars</label>
-																				<input
-																					id={`paid-${row.pageId}`}
-																					name="crossCraftPaid"
-																					type="text"
-																					inputmode="decimal"
-																					value={row.paid}
-																					maxlength="16"
-																					autocomplete="off"
-																				/>
-																			</div>
-																		</div>
-																		<div class="entry-grid journal-fields">
-																			<div class="field">
-																				<label for={`pay-date-${row.pageId}`}>Payment date</label>
-																				<input
-																					id={`pay-date-${row.pageId}`}
-																					name="crossCraftPaymentDate"
-																					type="date"
-																					value={row.paymentDate}
-																				/>
-																			</div>
-																			<div class="field">
-																				<label for={`pay-period-${row.pageId}`}>Pay period</label>
-																				<input
-																					id={`pay-period-${row.pageId}`}
-																					name="crossCraftPaymentPeriod"
-																					type="text"
-																					value={row.paymentPayPeriod}
-																					placeholder="2026-PP26"
-																					maxlength="32"
-																					autocomplete="off"
-																				/>
-																			</div>
-																		</div>
-																		<div class="field">
-																			<label for={`notes-${row.pageId}`}
-																				>Notes, no names or addresses</label
-																			>
-																			<input
-																				id={`notes-${row.pageId}`}
-																				name="crossCraftNotes"
-																				type="text"
-																				value={row.notes}
-																				maxlength="280"
-																				autocomplete="off"
-																			/>
-																		</div>
-																		<div class="field">
-																			<label for={`multiplier-${row.pageId}`}
-																				>Remedy multiplier</label
-																			>
-																			<input
-																				id={`multiplier-${row.pageId}`}
-																				name="crossCraftMultiplier"
-																				type="text"
-																				inputmode="decimal"
-																				value={row.multiplier}
-																				maxlength="8"
-																				autocomplete="off"
-																			/>
-																		</div>
-																		<button type="submit" disabled={savingCrossCraft}
-																			>Save grievance record</button
-																		>
-																	</form>
-																</details>
-															{/if}
 														{/each}
 													{/if}
 													{#if day.timeline.length > 0}
@@ -1032,7 +886,7 @@
 														<section class="field-journal-edit" aria-label="Field Journal">
 															<h3 class="private-notes-heading">Field Journal.</h3>
 															<p class="meta">
-																Updates miles, weight, and publication on this tour row. Clock rings
+																Updates journal totals automatically. Actual weight stays private. Clock rings
 																and private notes stay as they are. Leave a field blank when it was
 																not recorded.
 															</p>
@@ -1081,16 +935,6 @@
 																		/>
 																	</div>
 																</div>
-																<label class="check" for={`journal-publish-${day.date}`}>
-																	<input
-																		id={`journal-publish-${day.date}`}
-																		name="publishPublic"
-																		type="checkbox"
-																		value="yes"
-																		checked={day.fieldJournal.publishPublic}
-																	/>
-																	<span>Include in public Field Journal</span>
-																</label>
 																{#if form?.journalError}
 																	<p class="form-status-error" role="alert">{form.journalError}</p>
 																{/if}
@@ -1185,13 +1029,12 @@
 							<h2 id="add-tour">Add a tour</h2>
 							<p class="meta">
 								Enter rings as USPS decimals, for example 10.02 and 15.71. Adds one Carrier's Log
-								row. Miles and weight are optional. Their aggregate results feed the public Field
-								Journal unless you uncheck inclusion. Hours and earnings always stay private.
+								row. Miles and weight are optional. Journal totals update automatically. Actual weight,
+								hours and earnings stay private.
 							</p>
 							<input type="hidden" name="csrf" value={data.csrf ?? ''} />
 							<input type="hidden" name="week" value={weekly?.serviceWeekStart ?? ''} />
 							<input type="hidden" name="unpaidLunch" value={unpaidLunch ? 'yes' : 'no'} />
-							<input type="hidden" name="publishPublic" value={publishPublic ? 'yes' : 'no'} />
 							<div class="entry-grid">
 								<div class="field">
 									<label for="entry-date">Date</label>
@@ -1261,16 +1104,6 @@
 									/>
 								</div>
 							</div>
-							<label class="check" for="entry-publish">
-								<input
-									id="entry-publish"
-									type="checkbox"
-									disabled={!hasJournalInput}
-									checked={publishPublic}
-									onchange={onPublishToggle}
-								/>
-								<span>Include mileage and weight change in public Field Journal</span>
-							</label>
 							<label class="check" for="entry-amazon">
 								<input
 									id="entry-amazon"
@@ -1548,12 +1381,12 @@
 										<dd>{rate.payStep || 'Not recorded'}</dd>
 									</div>
 									<div>
-										<dt>{rate.baseHourly ? 'PTF hourly rate' : 'Hourly rate'}</dt>
+										<dt>{rate.baseHourly ? 'Regular hourly pay' : 'Hourly rate'}</dt>
 										<dd>{rate.hourly}</dd>
 									</div>
 									{#if rate.baseHourly}
 										<div>
-											<dt>Base hourly rate</dt>
+											<dt>Contractual premium basis</dt>
 											<dd>{rate.baseHourly}</dd>
 										</div>
 									{/if}
@@ -1563,7 +1396,7 @@
 									</div>
 									{#if rate.annual}
 										<div>
-											<dt>Equivalent full-time annual</dt>
+											<dt>Contractual annual salary basis</dt>
 											<dd>{rate.annual}</dd>
 										</div>
 									{/if}
@@ -1611,7 +1444,7 @@
 										/>
 									</div>
 									<div class="field">
-										<label for="rate-hourly">PTF hourly rate</label>
+										<label for="rate-hourly">Regular hourly pay</label>
 										<input
 											id="rate-hourly"
 											name="hourly"
@@ -1622,7 +1455,7 @@
 										/>
 									</div>
 									<div class="field">
-										<label for="rate-annual">Equivalent full-time annual</label>
+										<label for="rate-annual">Contractual annual salary basis</label>
 										<input
 											id="rate-annual"
 											name="annual"
