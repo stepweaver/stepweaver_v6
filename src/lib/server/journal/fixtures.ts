@@ -21,6 +21,8 @@ type FixtureRow = {
 };
 
 const FIXTURE_ROWS: readonly FixtureRow[] = [
+	// Earlier blank record exercises the collapsed history without changing mileage or weight totals.
+	{ date: '2026-03-02', miles: null, weight: null },
 	{ date: '2026-11-02', miles: 3.5, weight: 210 },
 	{ date: '2026-11-03', miles: 0, weight: 208 },
 	{ date: '2026-11-04', miles: null, weight: 205.2 },
