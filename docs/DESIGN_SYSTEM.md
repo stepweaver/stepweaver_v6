@@ -19,7 +19,7 @@ Use visible keyboard focus, accessible active-state cues, and at least the exist
 
 ## Signal feedback
 
-- Hover acquires the target with a brief, stepped theme-colored channel split, then settles to a steady glow. Touch does not simulate hover.
+- Hover acquires the target with a brief, stepped theme-colored channel split, then settles to a steady glow on button-like controls. Navigation links and the site logo stay edgeless on hover, retaining only text effects. Touch does not simulate hover.
 - Native activation produces a stronger, finite signal tear and recovery. It never indicates a successful request, blocks navigation, or shifts the actual hit target.
 - Use `SignalLayers` on prominent controls (action links, header and command-palette triggers, chat launcher, main dice actions). It provides the stepped CRT sweep, a clockwise circuit trace, and a short phosphor halo that fades after activation. Give the parent a positioning context without changing fixed/sticky placement.
 - Use `SignalLabel` for plain-text labels on those controls and navigation links. It paints clipped, displaced ghost slices on hover and a heavy-to-light two-stage character corruption on activation. The real label remains the only DOM text and accessible text; visual copies are generated and aria-hidden. The label resolves fully before the 820 ms phosphor tail finishes.

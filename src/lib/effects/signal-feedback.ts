@@ -1,6 +1,7 @@
 // A one-shot acknowledgment of native activation, not a loading/success signal.
 // Keep the selector in sync with styles/signal-feedback.css.
 const CONTROL = 'button, a.action-link, a.nav-link, a.mobile-link, a.site-logo, summary';
+const TEXT_LINK = 'a.nav-link, a.mobile-link, a.site-logo';
 const EXCLUDED = ":disabled, [aria-disabled='true'], .backdrop, [data-signal-feedback='off']";
 const ACQUIRE_MS = 340;
 const ACTIVATE_MS = 480;
@@ -22,6 +23,9 @@ function signalFrames(control: Element, phase: SignalPhase, reduced: boolean): K
 
 	if (reduced) return [{ boxShadow: glow }, { boxShadow: glow }];
 
+	// Navigation stays edgeless on hover; its text still loses channel alignment.
+	const textOnly = phase === 'acquire' && control.matches(TEXT_LINK);
+	const edge = (boxShadow: string) => (textOnly ? {} : { boxShadow });
 	const distance = phase === 'activate' ? 4 : 2;
 	const split = (x: number, y: number) =>
 		`${x}px ${y}px ${mix(danger, 85)}, ${-x}px ${-y}px ${mix(accent, 85)}`;
@@ -31,21 +35,21 @@ function signalFrames(control: Element, phase: SignalPhase, reduced: boolean): K
 	// Hard cuts, not a smooth wobble: the CRT briefly loses channel alignment.
 	// Only paint properties change; no moving/resizing the real control.
 	return [
-		{ offset: 0, boxShadow: glow, textShadow: split(distance, 0), easing: 'steps(1, end)' },
+		{ offset: 0, ...edge(glow), textShadow: split(distance, 0), easing: 'steps(1, end)' },
 		{
 			offset: 0.18,
-			boxShadow: tear(distance),
+			...edge(tear(distance)),
 			textShadow: split(-distance, 1),
 			easing: 'steps(1, end)'
 		},
 		{
 			offset: 0.34,
-			boxShadow: tear(-distance),
+			...edge(tear(-distance)),
 			textShadow: split(distance, -1),
 			easing: 'steps(1, end)'
 		},
-		{ offset: 0.52, boxShadow: glow, textShadow: split(-1, 0), easing: 'ease-out' },
-		{ offset: 0.72, boxShadow: glow, textShadow: 'none', easing: 'ease-out' },
+		{ offset: 0.52, ...edge(glow), textShadow: split(-1, 0), easing: 'ease-out' },
+		{ offset: 0.72, ...edge(glow), textShadow: 'none', easing: 'ease-out' },
 		{ offset: 1 }
 	];
 }
