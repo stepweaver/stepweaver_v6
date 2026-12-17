@@ -7,7 +7,11 @@ import {
 	type MileageRecord,
 	type MileageRejection
 } from '$lib/journal/mileage';
-import { publishedWeightChange, publishedWeightTrend, type WeightTrendPoint } from '$lib/journal/weight';
+import {
+	publishedWeightChange,
+	publishedWeightTrend,
+	type WeightTrendPoint
+} from '$lib/journal/weight';
 import {
 	cachedWriting,
 	FRESH_MS,
@@ -30,7 +34,7 @@ import { JOURNAL_PROPERTY_NAMES, projectPublicPages, type JournalSnapshot } from
  * A public snapshot older than this is not served when Notion fails.
  * This is the writing cache fresh window. Expired entries are not a fallback.
  * Mileage totals are rebuilt from the cached records and are not stored.
- * The snapshot stores the derived weight change because the weigh-ins are not stored.
+ * The snapshot stores relative weight changes, never absolute weigh-ins.
  */
 export const JOURNAL_PUBLICATION_WINDOW_MS = FRESH_MS;
 
@@ -115,10 +119,20 @@ function isSnapshot(value: unknown): value is JournalSnapshot {
 	const record = value as Record<string, unknown>;
 	if (record.kind === 'records') {
 		const keys = Object.keys(record);
-		if (keys.length !== 4 || !keys.includes('records') || !keys.includes('weightChangeLbs') || !keys.includes('weightTrend')) {
+		if (
+			keys.length !== 4 ||
+			!keys.includes('records') ||
+			!keys.includes('weightChangeLbs') ||
+			!keys.includes('weightTrend')
+		) {
 			return false;
 		}
-		if (!isWeightChange(record.weightChangeLbs) || !isWeightTrend(record.weightTrend, record.weightChangeLbs)) return false;
+		if (
+			!isWeightChange(record.weightChangeLbs) ||
+			!isWeightTrend(record.weightTrend, record.weightChangeLbs)
+		) {
+			return false;
+		}
 		return Array.isArray(record.records) && record.records.every(isRecord);
 	}
 	if (record.kind !== 'rejected' || !Array.isArray(record.rejections)) return false;
@@ -188,7 +202,12 @@ function presentRecords(
 ): FieldJournalState {
 	if (records.length === 0) return { status: 'empty' };
 	try {
-		return { status: 'ok', journal: summarizeMileage(records, today), weightChangeLbs, weightTrend };
+		return {
+			status: 'ok',
+			journal: summarizeMileage(records, today),
+			weightChangeLbs,
+			weightTrend
+		};
 	} catch {
 		return { status: 'unavailable' };
 	}
