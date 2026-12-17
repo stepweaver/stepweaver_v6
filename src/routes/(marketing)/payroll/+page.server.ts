@@ -511,6 +511,10 @@ export const actions: Actions = {
 		)
 			? 'on'
 			: undefined;
+		const privateNote = form.get('privateNote');
+		if (privateNote !== null && typeof privateNote !== 'string') {
+			return rejected(400, { entryError: 'Private note must be text.' });
+		}
 		const saved = await appendTourEntry({
 			fetcher: (url, init) => fetch(url, { ...init, redirect: 'manual' }),
 			apiKey: request.apiKey,
@@ -526,6 +530,7 @@ export const actions: Actions = {
 				miles: textField(form, 'miles', 8) ?? '',
 				weightLbs: textField(form, 'weightLbs', 8) ?? '',
 				publishPublic: undefined,
+				privateNote: privateNote ?? '',
 				...crossCraft.fields
 			}
 		});
