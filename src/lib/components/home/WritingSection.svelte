@@ -49,7 +49,9 @@
 						}}
 						src={leadCover}
 						alt=""
-						loading="lazy"
+						loading="eager"
+						fetchpriority="high"
+						decoding="async"
 						referrerpolicy="no-referrer"
 						onerror={() => {
 							if (writing.lead) markCoverFailed(writing.lead.slug);
@@ -78,6 +80,7 @@
 										src={cover}
 										alt=""
 										loading="lazy"
+										decoding="async"
 										referrerpolicy="no-referrer"
 										onerror={() => markCoverFailed(post.slug)}
 									/>

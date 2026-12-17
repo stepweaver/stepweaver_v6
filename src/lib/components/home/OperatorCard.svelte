@@ -39,7 +39,6 @@
 </script>
 
 <section class="operator-card" data-snow-surface="operator-card" aria-label="Operator profile">
-
 	<header class="card-top">
 		<div>
 			<p class="label">Profile</p>

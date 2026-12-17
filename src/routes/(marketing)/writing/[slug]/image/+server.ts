@@ -6,6 +6,13 @@ import {
 	writingImageResult,
 	writingImageUnavailable
 } from '$lib/server/writing/editorial-image-response';
+import {
+	editorialCacheKey,
+	openEditorialImageCache,
+	readEditorialImage,
+	storeEditorialImage
+} from '$lib/server/writing/editorial-image-cache';
+import type { WritingEntry } from '$lib/writing/types';
 import type { RequestHandler } from './$types';
 
 const RETRYABLE = new Set(['missing', 'expired', 'unavailable', 'invalid']);
@@ -16,10 +23,19 @@ function succeeded(response: Response): boolean {
 
 export const GET: RequestHandler = async ({ params, platform, request, setHeaders }) => {
 	try {
-		const resolved = await loadEditorialImageBySlug(
-			writingRequestFromPlatform(platform),
-			params.slug
-		);
+		const writing = writingRequestFromPlatform(platform);
+		const cache = platform?.ctx ? await openEditorialImageCache() : undefined;
+		const key = (post: WritingEntry) => editorialCacheKey(request.url, writing.databaseId, post);
+		const readCached = (post: WritingEntry) => readEditorialImage(cache, key(post));
+		const deliver = (response: Response, post: WritingEntry) => {
+			if (response.status === 200) {
+				response.headers.set('X-Writing-Image-Cache', 'MISS');
+				platform?.ctx.waitUntil(storeEditorialImage(cache, key(post), response));
+			}
+			return response;
+		};
+		const resolved = await loadEditorialImageBySlug(writing, params.slug, readCached);
+		if (resolved.kind === 'cached') return resolved.response;
 
 		if (resolved.kind === 'unconfigured' || resolved.kind === 'unavailable') {
 			setHeaders({ 'cache-control': 'no-store' });
@@ -37,7 +53,7 @@ export const GET: RequestHandler = async ({ params, platform, request, setHeader
 			requestUrl: request.url,
 			fetchImpl: globalThis.fetch
 		});
-		if (succeeded(response)) return response;
+		if (succeeded(response)) return deliver(response, resolved.post);
 
 		const outcome = writingImageResult(response);
 		if (!RETRYABLE.has(outcome)) {
@@ -48,9 +64,11 @@ export const GET: RequestHandler = async ({ params, platform, request, setHeader
 		// Cached catalog may retain a stable path while the prior signed URL expired.
 		// revalidate: true forces a fresh Notion catalog + page cover read.
 		const again = await loadEditorialImageBySlug(
-			{ ...writingRequestFromPlatform(platform), revalidate: true },
-			params.slug
+			{ ...writing, revalidate: true },
+			params.slug,
+			readCached
 		);
+		if (again.kind === 'cached') return again.response;
 		if (again.kind === 'unavailable' || again.kind === 'unconfigured') {
 			setHeaders({ 'cache-control': 'no-store' });
 			return writingImageUnavailable();
@@ -65,7 +83,7 @@ export const GET: RequestHandler = async ({ params, platform, request, setHeader
 			requestUrl: request.url,
 			fetchImpl: globalThis.fetch
 		});
-		if (succeeded(response)) return response;
+		if (succeeded(response)) return deliver(response, again.post);
 
 		setHeaders({ 'cache-control': 'no-store' });
 		const refreshed = writingImageResult(response);

@@ -46,7 +46,8 @@
 				}}
 				src={cover}
 				alt={coverAlt}
-				loading="lazy"
+				loading="eager"
+				fetchpriority="high"
 				decoding="async"
 				referrerpolicy="no-referrer"
 				onerror={() => {

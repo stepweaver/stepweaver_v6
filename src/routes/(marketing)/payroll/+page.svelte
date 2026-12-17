@@ -242,9 +242,7 @@
 		enabled: boolean,
 		scope: string | null
 	): 'city' | 'rural' | 'mixed' {
-		return (
-			crossCraftEdit[pageId] ?? (enabled ? (scope === 'partial' ? 'mixed' : 'rural') : 'city')
-		);
+		return crossCraftEdit[pageId] ?? (enabled ? (scope === 'partial' ? 'mixed' : 'rural') : 'city');
 	}
 
 	function optionalNumberValue(value: number | null): string {
@@ -800,7 +798,11 @@
 																		value={editWork(row.pageId, row.enabled, row.scope)}
 																		onchange={(event) => {
 																			const value = event.currentTarget.value;
-																			if (value === 'city' || value === 'rural' || value === 'mixed') {
+																			if (
+																				value === 'city' ||
+																				value === 'rural' ||
+																				value === 'mixed'
+																			) {
 																				crossCraftEdit[row.pageId] = value;
 																			}
 																		}}
@@ -832,9 +834,13 @@
 																	<p class="form-status-error" role="alert">{editClientError}</p>
 																{/if}
 																{#if form?.crossCraftError}
-																	<p class="form-status-error" role="alert">{form.crossCraftError}</p>
+																	<p class="form-status-error" role="alert">
+																		{form.crossCraftError}
+																	</p>
 																{/if}
-																<button type="submit" disabled={savingCrossCraft}>Save work performed</button>
+																<button type="submit" disabled={savingCrossCraft}
+																	>Save work performed</button
+																>
 															</form>
 															{#if row.enabled}
 																<details class="cross-craft-more">
@@ -848,14 +854,22 @@
 																	>
 																		<input type="hidden" name="csrf" value={data.csrf ?? ''} />
 																		<input type="hidden" name="pageId" value={row.pageId} />
-																		<input type="hidden" name="week" value={weekly?.serviceWeekStart ?? ''} />
+																		<input
+																			type="hidden"
+																			name="week"
+																			value={weekly?.serviceWeekStart ?? ''}
+																		/>
 																		<input type="hidden" name="grievanceOnly" value="yes" />
 																		<input
 																			type="hidden"
 																			name="workPerformed"
 																			value={row.scope === 'partial' ? 'mixed' : 'rural'}
 																		/>
-																		<input type="hidden" name="crossCraftRuralHours" value={row.ruralHours} />
+																		<input
+																			type="hidden"
+																			name="crossCraftRuralHours"
+																			value={row.ruralHours}
+																		/>
 																		<div class="field">
 																			<label for={`status-${row.pageId}`}>Status</label>
 																			<select id={`status-${row.pageId}`} name="crossCraftStatus">
@@ -942,7 +956,9 @@
 																				autocomplete="off"
 																			/>
 																		</div>
-																		<button type="submit" disabled={savingCrossCraft}>Save grievance record</button>
+																		<button type="submit" disabled={savingCrossCraft}
+																			>Save grievance record</button
+																		>
 																	</form>
 																</details>
 															{/if}

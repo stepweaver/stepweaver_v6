@@ -350,7 +350,8 @@ export type EditorialImagePage =
 	| { kind: 'unavailable' }
 	| { kind: 'missing' }
 	| { kind: 'empty' }
-	| { kind: 'ready'; post: WritingEntry; editorial: EditorialImage };
+	| { kind: 'ready'; post: WritingEntry; editorial: EditorialImage }
+	| { kind: 'cached'; response: Response };
 
 function editorialFromStoredCover(post: WritingEntry): EditorialImage | null {
 	if (!post.cover) return null;
@@ -385,7 +386,8 @@ async function freshNotionEditorial(
  */
 export async function loadEditorialImageBySlug(
 	request: CatalogRequest,
-	slug: string
+	slug: string,
+	readCached?: (post: WritingEntry) => Promise<Response | undefined>
 ): Promise<EditorialImagePage> {
 	if (!isWritingImageSlug(slug)) return { kind: 'missing' };
 
@@ -393,7 +395,7 @@ export async function loadEditorialImageBySlug(
 	if (source === 'fixture') {
 		const match = findBySlug(fixtureEntries(), slug);
 		if (match.kind === 'redirect') {
-			return loadEditorialImageBySlug(request, match.slug);
+			return loadEditorialImageBySlug(request, match.slug, readCached);
 		}
 		if (match.kind === 'missing') return { kind: 'missing' };
 		const editorial = editorialFromStoredCover(match.post);
@@ -406,7 +408,7 @@ export async function loadEditorialImageBySlug(
 	if (read.catalog.status !== 'ok') return { kind: 'unavailable' };
 	const match = findBySlug(read.catalog.posts, slug);
 	if (match.kind === 'redirect') {
-		return loadEditorialImageBySlug(request, match.slug);
+		return loadEditorialImageBySlug(request, match.slug, readCached);
 	}
 	if (match.kind === 'missing') return { kind: 'missing' };
 
@@ -415,8 +417,10 @@ export async function loadEditorialImageBySlug(
 		return { kind: 'ready', post: match.post, editorial: stored };
 	}
 
-	// Stable paths and any leftover signed Notion URLs need a live page read.
+	// Check revision-keyed bytes only after publication authorization, before resolving a signed URL.
 	if (isWritingImagePath(match.post.cover) || stored?.hosting === 'notion-file') {
+		const cached = await readCached?.(match.post);
+		if (cached) return { kind: 'cached', response: cached };
 		const fresh = await freshNotionEditorial(request, match.post);
 		if (fresh === 'unavailable') return { kind: 'unavailable' };
 		if (!fresh) return { kind: 'empty' };
