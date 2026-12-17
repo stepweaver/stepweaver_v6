@@ -188,6 +188,28 @@ describe('pointer and scroll forces on snow', () => {
 		expect(near.x).toBeGreaterThan(parked - 2);
 	});
 
+	it('repels flakes to either side of a slow-moving cursor across a wider radius', () => {
+		const world = createSnowWorld(640, 400, () => 0);
+		const [left, right, outer, far] = world.flakes;
+		if (!left || !right || !outer || !far) throw new Error('expected flakes');
+		arm(left, { x: 120, y: 160 });
+		arm(right, { x: 280, y: 160 });
+		arm(outer, { x: 200, y: 40 });
+		arm(far, { x: 500, y: 160 });
+
+		stepSnow(
+			world,
+			0.05,
+			still,
+			swipe({ pointerX: 200, pointerY: 160, pointerStrength: 0.25 })
+		);
+		expect(left.x).toBeLessThan(119);
+		expect(right.x).toBeGreaterThan(282);
+		expect(outer.y).toBeLessThan(39);
+		expect(far.x).toBeCloseTo(500, 4);
+		expect(far.y).toBeCloseTo(160, 4);
+	});
+
 	it('brushes loose snow into the next mound and caps dislodged flakes', () => {
 		const world = createSnowWorld(200, 500, () => 0);
 		world.ground.columns.fill(12);

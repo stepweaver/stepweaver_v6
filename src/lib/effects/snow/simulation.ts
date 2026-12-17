@@ -275,7 +275,7 @@ export function stepSnow(
 	for (let i = 0; i < flakes.length; i++) {
 		const flake = flakes[i];
 		if (!flake?.active) continue;
-		disturbVelocity(flake, i, env, dt);
+		disturbVelocity(flake, i, env, dt, 'snow');
 		const nextX = wrapX(flake.x + (flake.drift + forces.windX + flake.nudgeX) * dt, world.width);
 		const nextY = flake.y + (flake.speed + flake.nudgeY) * dt;
 		const hit = firstHit(world, nextX, flake.y, nextY);
