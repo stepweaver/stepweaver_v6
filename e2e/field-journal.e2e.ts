@@ -18,7 +18,9 @@ test('renders the public mileage record and its chart', async ({ page }) => {
 	await expect(page.getByText('12.5 miles')).toBeVisible();
 	await expect(page.getByText('9 miles to 25.')).toBeVisible();
 	await expect(page.getByRole('heading', { name: '2,500-mile goal' })).toBeVisible();
-	await expect(page.getByRole('img', { name: 'Monthly weight change relative to baseline' })).toBeVisible();
+	await expect(
+		page.getByRole('img', { name: 'Monthly weight change relative to baseline' })
+	).toBeVisible();
 	await expect(page.getByText('2026-11 · -4.8 lb')).toBeVisible();
 	await page.getByText('Distance history details').click();
 	await expect(page.getByRole('table').getByText('November 2026')).toBeVisible();
@@ -37,7 +39,7 @@ test('renders the public mileage record and its chart', async ({ page }) => {
 	await expect(table.getByText('3.5')).toBeVisible();
 	await expect(table.getByText('No record').first()).toBeVisible();
 	await expect(table).toContainText('not counted as zero');
-	await expect(page.getByText('Weight change')).toBeVisible();
+	await expect(page.getByText('Weight change', { exact: true })).toBeVisible();
 	await expect(page.getByText('4.8 lb lost')).toBeVisible();
 	await expect(page.getByText('Since first published weigh-in.')).toBeVisible();
 	await expect(page.getByText('210', { exact: true })).toHaveCount(0);
