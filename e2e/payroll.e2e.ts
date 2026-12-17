@@ -61,7 +61,9 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	await expect(page.getByText('Private Notes.')).toHaveCount(0);
 	await noteDay.click();
 	await expect(page.getByText('Private Notes.')).toBeVisible();
-	await expect(page.getByText('Fixture private note for steward review.', { exact: true })).toBeVisible();
+	await expect(
+		page.getByText('Fixture private note for steward review.', { exact: true })
+	).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Share shift' })).toBeVisible();
 	await expect(page.locator('.day-detail form[action="?/saveCrossCraft"]')).toHaveCount(0);
 	await expect(page.locator('.day-detail form[action="?/saveFieldJournal"]')).toHaveCount(0);
