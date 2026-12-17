@@ -245,6 +245,7 @@
 
 <button type="button" class="palette-trigger" aria-expanded={open} onclick={togglePalette}>
 	Ctrl+K
+	<span data-signal-scan="" aria-hidden="true"></span>
 </button>
 
 {#if open}
