@@ -1,5 +1,6 @@
 <script lang="ts">
 	import DistanceChart from '$lib/components/journal/DistanceChart.svelte';
+	import WeightTrend from '$lib/components/journal/WeightTrend.svelte';
 	import {
 		formatJournalDate,
 		formatMiles,
@@ -12,6 +13,9 @@
 	const journal = $derived(data.journal);
 	const entry = $derived(journal.status === 'ok' ? journal.journal : null);
 	const weightChangeLbs = $derived(journal.status === 'ok' ? journal.weightChangeLbs : null);
+	const weightTrend = $derived(journal.status === 'ok' ? journal.weightTrend : []);
+	const goalMiles = 2500;
+	const goalProgress = $derived(Math.min(100, ((entry?.totalMiles ?? 0) / goalMiles) * 100));
 
 	function periodValue(period: PeriodTotal): string {
 		if (period.miles === null) return 'No record';
@@ -52,8 +56,7 @@
 		<p class="kicker">// FIELD JOURNAL</p>
 		<h1>The Long Walk</h1>
 		<p class="lede">
-			A record of miles walked: the distance that has added up, and the days that were written down.
-			A blank day is left blank. It is not a zero.
+			A journal of distance walked and weight change since becoming a carrier.
 		</p>
 	</header>
 
@@ -97,6 +100,33 @@
 			<span class="total-unit">miles recorded</span>
 		</p>
 
+		{#if weightChangeLbs !== null}
+			<dl class="weight-total">
+				{@render weightChange(weightChangeLbs)}
+			</dl>
+		{/if}
+
+		<section class="milestone goal" aria-labelledby="distance-goal">
+			<h2 id="distance-goal">2,500-mile goal</h2>
+			<p>
+				{#if entry.totalMiles >= goalMiles}
+					Goal reached.
+				{:else}
+					{formatMiles(goalMiles - entry.totalMiles)} miles remaining · {goalProgress.toFixed(1)}%
+				{/if}
+			</p>
+			<div
+				class="track"
+				role="progressbar"
+				aria-labelledby="distance-goal"
+				aria-valuemin={0}
+				aria-valuemax={goalMiles}
+				aria-valuenow={Math.min(goalMiles, entry.totalMiles)}
+			>
+				<div class="fill" style:inline-size="{goalProgress}%"></div>
+			</div>
+		</section>
+
 		<dl class="stats">
 			<div>
 				<dt>Walking days</dt>
@@ -115,7 +145,7 @@
 				<dd>
 					{periodValue(entry.currentWeek)}
 					{#if entry.currentWeek.partial && entry.currentWeek.miles !== null}
-						<span class="meta">Still open. Unlogged days are omitted.</span>
+						<span class="meta">Period in progress.</span>
 					{/if}
 				</dd>
 			</div>
@@ -124,13 +154,10 @@
 				<dd>
 					{periodValue(entry.currentMonth)}
 					{#if entry.currentMonth.partial && entry.currentMonth.miles !== null}
-						<span class="meta">Still open. Unlogged days are omitted.</span>
+						<span class="meta">Period in progress.</span>
 					{/if}
 				</dd>
 			</div>
-			{#if weightChangeLbs !== null}
-				{@render weightChange(weightChangeLbs)}
-			{/if}
 		</dl>
 
 		<DistanceChart weeks={entry.weeks} months={entry.months} />
@@ -163,6 +190,7 @@
 			{/if}
 		</section>
 	{/if}
+	<WeightTrend points={weightTrend} />
 </div>
 
 <style>
@@ -248,20 +276,23 @@
 		font-size: var(--font-size-lg);
 	}
 
+	.weight-total {
+		margin-top: var(--space-lg);
+	}
+
+	.weight-total dd {
+		font-size: clamp(2rem, 8vw, 3rem);
+	}
+
 	.stats {
 		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-md);
 		margin-top: var(--space-xl);
 	}
 
 	.stats > div {
 		min-inline-size: 0;
-	}
-
-	@media (min-width: 40rem) {
-		.stats {
-			grid-template-columns: 1fr 1fr;
-		}
 	}
 
 	dt {
