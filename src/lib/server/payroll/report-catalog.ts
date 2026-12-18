@@ -152,6 +152,11 @@ export function buildReportCatalog(
 				(record): record is Extract<TimelineRecord, { kind: 'shift' }> => record.kind === 'shift'
 			);
 			const leave = source.some((record) => record.kind === 'paid-leave');
+			if (leave && shifts.length > 0) {
+				limitations.add(
+					'On mixed work and leave days, the service-week paid-hour total includes leave. Tour hours contain only clock-ring work.'
+				);
+			}
 			const nonWorking =
 				source.length > 0 && source.every((record) => record.kind === 'non-working');
 			const extra = [

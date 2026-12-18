@@ -20,6 +20,7 @@ export type WeekPoint = {
 	weekEnd: string;
 	grossCents: number;
 	paidUnits: number;
+	workedUnits: number;
 	source: 'verified' | 'estimated';
 	projectedAnnualCents: number;
 	averageWeeklyCents: number;
@@ -70,12 +71,14 @@ function mergeAmazon(left: AmazonTally, right: AmazonTally): AmazonTally {
 function includedWeek(week: SettledWeek): week is SettledWeek & {
 	grossCents: number;
 	paidUnits: number;
+	workedUnits: number;
 	source: 'verified' | 'estimated';
 } {
 	return (
 		week.included &&
 		week.grossCents !== null &&
 		week.paidUnits !== null &&
+		week.workedUnits !== null &&
 		(week.source === 'verified' || week.source === 'estimated')
 	);
 }
@@ -92,14 +95,21 @@ function reportedRow(
 ): {
 	grossCents: number;
 	paidUnits: number;
+	workedUnits: number;
 	reconciliation?: WeekPoint['reconciliation'];
 } {
 	const reportedHourlyCents = week.grossCents - week.flsaCents;
-	if (!clock) return { grossCents: week.grossCents, paidUnits: week.workingUnits };
+	if (!clock)
+		return {
+			grossCents: week.grossCents,
+			paidUnits: week.workingUnits,
+			workedUnits: week.workingUnits
+		};
 	const expectedCents = includedWeek(clock) ? clock.grossCents : null;
 	return {
 		grossCents: week.grossCents,
 		paidUnits: week.workingUnits,
+		workedUnits: week.workingUnits,
 		reconciliation: {
 			reportedHourlyCents,
 			expectedCents,
@@ -136,6 +146,7 @@ export function projectEarnings(
 				weekEnd: week.weekEnd,
 				grossCents: row.grossCents,
 				paidUnits: row.paidUnits,
+				workedUnits: row.workedUnits,
 				source: 'verified',
 				...(row.reconciliation ? { reconciliation: row.reconciliation } : {})
 			};
@@ -145,13 +156,14 @@ export function projectEarnings(
 			weekEnd: week.weekEnd,
 			grossCents: week.grossCents,
 			paidUnits: week.paidUnits,
+			workedUnits: week.workedUnits,
 			source: week.source
 		}))
 	].sort((left, right) => left.weekStart.localeCompare(right.weekStart));
 
 	for (const week of merged) {
 		gross += week.grossCents;
-		units += week.paidUnits;
+		units += week.workedUnits;
 		if (week.source === 'verified') verifiedGrossCents += week.grossCents;
 		else estimatedGrossCents += week.grossCents;
 		const count = history.length + 1;

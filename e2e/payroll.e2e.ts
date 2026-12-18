@@ -153,3 +153,31 @@ test('journal measurements are entered without a publication toggle', async ({ p
 	await expect(weight).toHaveValue('190');
 	await expect(page.getByText(/journal totals update automatically/i)).toBeVisible();
 });
+
+test('earnings history stays collapsed and opens newest first', async ({ page }) => {
+	await page.goto('/payroll');
+	await page.getByLabel('Username').fill('payroll');
+	await page.getByLabel('Passphrase').fill(PASSPHRASE);
+	await page.getByRole('button', { name: 'Enter' }).click();
+	await page.getByRole('link', { name: 'Earnings' }).click();
+
+	for (const section of ['weekly-chart', 'annual-chart']) {
+		const history = page.locator(`[aria-labelledby="${section}"] details`);
+		const table = history.locator('table');
+		await expect(table).not.toBeVisible();
+		await history.locator('summary').click();
+		await expect(table).toBeVisible();
+		const weeks = await table.locator('tbody tr td:first-child').allTextContents();
+		expect(weeks.length).toBeGreaterThan(1);
+		expect(weeks).toEqual([...weeks].sort().reverse());
+	}
+	await expect(page.getByText('Amazon delivery is the type of work', { exact: false })).toHaveCount(
+		0
+	);
+	await expect(
+		page
+			.locator('details')
+			.filter({ has: page.locator('summary', { hasText: 'Pay settings' }) })
+			.first()
+	).not.toHaveAttribute('open', '');
+});

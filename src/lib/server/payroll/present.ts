@@ -1,4 +1,4 @@
-import type { CategoryUnits, DayPayKind, TimelineRecord } from './earnings';
+import type { CategoryUnits, DayPayKind, SettledDay, TimelineRecord } from './earnings';
 import type { EarningsProjection } from './project';
 import { addCalendarDays } from '$lib/journal/mileage';
 import {
@@ -46,6 +46,7 @@ export type DashboardDay = {
 	/** Meal length as hundredths of an hour, e.g. 0.01. */
 	mealHours: string | null;
 	workedHours: string | null;
+	paidLeaveHours: string | null;
 	cumulativeHours: string | null;
 	gross: string | null;
 	reasons: string[];
@@ -210,6 +211,8 @@ export type PayrollView = {
 		payPeriodWeek: 1 | 2;
 		selectedIsCurrent: boolean;
 		weekHours: string | null;
+		weekPaidHours: string | null;
+		weekLeaveHours: string | null;
 		weekGross: string | null;
 		/** True when weekHours/weekGross omit incomplete days. */
 		partialTotals: boolean;
@@ -443,6 +446,34 @@ function crossCraftForm(
 	};
 }
 
+/** A service day may contain both leave and work. Keep both pieces in the
+ * dashboard instead of allowing the last piece to overwrite the first. */
+function combineDay(parts: SettledDay[]): SettledDay | null {
+	if (parts.length === 0) return null;
+	const first = parts[0];
+	const categories = { ...first.categories };
+	for (const part of parts.slice(1)) {
+		for (const key of Object.keys(categories) as (keyof CategoryUnits)[]) {
+			categories[key] += part.categories[key];
+		}
+	}
+	return {
+		...first,
+		paidUnits: parts.every((day) => day.paidUnits !== null)
+			? parts.reduce((sum, day) => sum + (day.paidUnits ?? 0), 0)
+			: null,
+		grossCents: parts.every((day) => day.grossCents !== null)
+			? parts.reduce((sum, day) => sum + (day.grossCents ?? 0), 0)
+			: null,
+		reasons: [...new Set(parts.flatMap((day) => day.reasons))],
+		verified: parts.every((day) => day.verified),
+		categories,
+		payLines: parts.flatMap((day) => day.payLines),
+		amazon: parts.some((day) => day.amazon),
+		crossCraft: parts.find((day) => day.crossCraft)?.crossCraft
+	};
+}
+
 export function presentProjection(
 	projection: EarningsProjection,
 	selectedWeekInput?: string,
@@ -473,6 +504,7 @@ export function presentProjection(
 			source: null,
 			reasons: ['undocumented'],
 			paidUnits: null,
+			workedUnits: null,
 			grossCents: null,
 			verifiedCents: 0,
 			estimatedCents: 0,
@@ -488,7 +520,12 @@ export function presentProjection(
 			days: [],
 			amazon: { assignments: 0, knownShifts: 0, paidUnits: 0, grossCents: 0 }
 		} as const);
-	const dayByDate = new Map(selected.days.map((day) => [day.date, day]));
+	const dayByDate = new Map<string, SettledDay[]>();
+	for (const day of selected.days) {
+		const parts = dayByDate.get(day.date) ?? [];
+		parts.push(day);
+		dayByDate.set(day.date, parts);
+	}
 	const sourceByDate = new Map<string, TimelineRecord[]>();
 	for (const record of records) {
 		const current = sourceByDate.get(record.date);
@@ -498,12 +535,15 @@ export function presentProjection(
 	const days: DashboardDay[] = [];
 	let running = 0;
 	let partialUnits = 0;
+	let partialWorkedUnits = 0;
+	let leaveUnits = 0;
 	let partialGross = 0;
 	let incompleteCount = 0;
 	let pricedDayCount = 0;
 	for (let offset = 0; offset < 7; offset += 1) {
 		const date = addCalendarDays(selectedStart, offset);
-		const day = dayByDate.get(date) ?? null;
+		const parts = dayByDate.get(date) ?? [];
+		const day = combineDay(parts);
 		const source = sourceByDate.get(date) ?? [];
 		const shifts = source.filter(
 			(entry): entry is Extract<TimelineRecord, { kind: 'shift' }> => entry.kind === 'shift'
@@ -516,7 +556,21 @@ export function presentProjection(
 				: shifts.length > 1
 					? shifts.reduce((sum, shift) => sum + (shift.lunchMinutes ?? 0), 0)
 					: null;
-		const units = day?.paidUnits ?? null;
+		const leaves = parts.filter((part) => part.isPaidLeave);
+		const worked = parts.filter((part) => !part.isPaidLeave);
+		const leave =
+			leaves.length > 0 && leaves.every((part) => part.paidUnits !== null)
+				? leaves.reduce((sum, part) => sum + (part.paidUnits ?? 0), 0)
+				: null;
+		const units =
+			worked.length > 0
+				? worked.every((part) => part.paidUnits !== null)
+					? worked.reduce((sum, part) => sum + (part.paidUnits ?? 0), 0)
+					: null
+				: leave !== null
+					? 0
+					: null;
+		if (leave !== null) leaveUnits += leave;
 		const reasons = day?.reasons ?? (shifts.length > 0 ? [] : ['undocumented']);
 		const complete =
 			Boolean(day) &&
@@ -528,8 +582,9 @@ export function presentProjection(
 		if (!complete && (shifts.length > 0 || (day?.reasons.length ?? 0) > 0)) incompleteCount += 1;
 		if (units !== null) {
 			running += units;
-			partialUnits += units;
+			partialWorkedUnits += units;
 		}
+		partialUnits += day?.paidUnits ?? 0;
 		if (day?.grossCents !== null && day?.grossCents !== undefined) {
 			partialGross += day.grossCents;
 			pricedDayCount += 1;
@@ -584,6 +639,7 @@ export function presentProjection(
 			lunchMinutes,
 			mealHours: presentMealHours(lunchMinutes),
 			workedHours: units === null ? null : formatUnits(units),
+			paidLeaveHours: leave === null ? null : formatUnits(leave),
 			cumulativeHours: units === null ? null : formatUnits(running),
 			gross:
 				day?.grossCents === null || day?.grossCents === undefined
@@ -617,7 +673,8 @@ export function presentProjection(
 			})
 		});
 	}
-	const engineHours = selected.paidUnits;
+	const engineHours = selected.workedUnits;
+	const enginePaidHours = selected.paidUnits;
 	const engineGross = selected.grossCents;
 	const hasKnownTotals =
 		(engineHours !== null && engineGross !== null) || partialUnits > 0 || pricedDayCount > 0;
@@ -626,8 +683,8 @@ export function presentProjection(
 	const weekHours =
 		engineHours !== null
 			? formatUnits(engineHours)
-			: partialUnits > 0
-				? formatUnits(partialUnits)
+			: partialWorkedUnits > 0
+				? formatUnits(partialWorkedUnits)
 				: null;
 	const weekGross =
 		engineGross !== null
@@ -806,6 +863,13 @@ export function presentProjection(
 			payPeriodWeek: selectedPeriod.week,
 			selectedIsCurrent: projection.currentWeek?.weekStart === selectedStart,
 			weekHours,
+			weekPaidHours:
+				enginePaidHours !== null
+					? formatUnits(enginePaidHours)
+					: partialUnits > 0
+						? formatUnits(partialUnits)
+						: null,
+			weekLeaveHours: leaveUnits > 0 ? formatUnits(leaveUnits) : null,
 			weekGross,
 			partialTotals,
 			partialNote,
@@ -878,14 +942,12 @@ function presentAmazon(amazon: EarningsProjection['amazon']): PayrollView['amazo
 	const hoursKnown = amazon.knownShifts > 0;
 	const omitted = amazon.assignments - amazon.knownShifts;
 	const grossWithheld = amazon.grossCents === null;
-	let note =
-		'Amazon delivery is the type of work. It does not decide Sunday premium. Sunday premium follows the calendar and the clock. A new Sunday entry can start checked, and that check can be cleared. Older Sundays stay off unless the log says Amazon.';
-	if (amazon.assignments === 0) {
-		note = `${note} No Amazon assignments are marked.`;
-	} else if (omitted > 0 || grossWithheld) {
-		note =
-			`${note} ${omitted > 0 ? 'Assignments with an unknown length were left out of the hours.' : ''} ${grossWithheld ? 'Estimated earnings are withheld until every Amazon assignment can be priced.' : ''}`.trim();
-	}
+	const note = [
+		omitted > 0 ? 'Hours exclude incomplete Amazon tours.' : '',
+		grossWithheld ? 'Gross unavailable until tours can be priced.' : ''
+	]
+		.filter(Boolean)
+		.join(' ');
 	const noAssignments = amazon.assignments === 0;
 	return {
 		assignments: amazon.assignments,

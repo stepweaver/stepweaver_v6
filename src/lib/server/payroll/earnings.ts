@@ -21,6 +21,7 @@ import {
 	type RateEntry
 } from './parameters';
 import { measureShift, type TourUnit } from './shift';
+import { isAmazonTour } from './amazon';
 
 export type TimelineRecord =
 	| {
@@ -31,7 +32,7 @@ export type TimelineRecord =
 			lunchMinutes: number | null;
 			lunchStart: string | null;
 			reconciledCents?: number;
-			/** True only when the Amazon Delivery checkbox is on. Sunday does not imply it. */
+			/** Explicit Amazon assignment (including weekday parcel work); Sunday tours also qualify. */
 			amazon?: boolean;
 			/** Notion page id when the row came from Carrier's Log. Used only for note writes. */
 			pageId?: string | null;
@@ -94,6 +95,8 @@ export type DayPayLine = {
 
 export type SettledDay = {
 	date: string;
+	/** Paid leave is not a work tour. */
+	isPaidLeave: boolean;
 	paidUnits: number | null;
 	grossCents: number | null;
 	reasons: string[];
@@ -115,6 +118,7 @@ export type SettledWeek = {
 	source: 'verified' | 'estimated' | null;
 	reasons: string[];
 	paidUnits: number | null;
+	workedUnits: number | null;
 	grossCents: number | null;
 	verifiedCents: number;
 	estimatedCents: number;
@@ -142,6 +146,7 @@ function blankDay(
 ): SettledDay {
 	return {
 		date,
+		isPaidLeave: false,
 		categories: emptyCategories(),
 		payLines: [],
 		amazon: false,
@@ -447,7 +452,7 @@ function settleWeek(
 			)
 		}));
 		for (const entry of measurements) {
-			if (entry.shift.amazon !== true) continue;
+			if (!isAmazonTour(entry.shift)) continue;
 			amazon.assignments += 1;
 			if (entry.measurement.paidUnits === null) amazonUnpriced = true;
 			else {
@@ -461,7 +466,7 @@ function settleWeek(
 		);
 		const crossCraft = dayCrossCraft(measurements, rate);
 		if (dayBroken || overlapping || !rule) {
-			if (shifts.some((shift) => shift.amazon === true)) amazonUnpriced = true;
+			if (shifts.some((shift) => isAmazonTour(shift))) amazonUnpriced = true;
 			if (shifts.length > 0) {
 				const dayReasons = [...new Set(measurements.flatMap((entry) => entry.measurement.reasons))];
 				for (const reason of dayReasons) reasons.add(reason);
@@ -478,7 +483,7 @@ function settleWeek(
 						grossCents: reconciled ?? null,
 						reasons: dayReasons.length > 0 ? dayReasons : [...reasons],
 						verified: reconciled !== undefined,
-						amazon: shifts.some((shift) => shift.amazon === true),
+						amazon: shifts.some((shift) => isAmazonTour(shift)),
 						...(crossCraft ? { crossCraft } : {})
 					})
 				);
@@ -501,13 +506,13 @@ function settleWeek(
 					(entry.measurement.tour ?? []).map((unit) => ({
 						sunday: unit.sunday,
 						christmas: unit.christmas,
-						amazon: entry.shift.amazon === true
+						amazon: isAmazonTour(entry.shift)
 					}))
 				),
 				nightUnits: ordered.reduce((sum, entry) => sum + (entry.measurement.nightUnits ?? 0), 0),
 				amazonNightUnits: ordered.reduce(
 					(sum, entry) =>
-						sum + (entry.shift.amazon === true ? (entry.measurement.nightUnits ?? 0) : 0),
+						sum + (isAmazonTour(entry.shift) ? (entry.measurement.nightUnits ?? 0) : 0),
 					0
 				),
 				reconciledCents: reconciled,
@@ -516,9 +521,22 @@ function settleWeek(
 		}
 
 		for (const leaveDay of leaves) {
-			if (!Number.isInteger(leaveDay.paidUnits) || leaveDay.paidUnits < 0) {
+			if (
+				!Number.isInteger(leaveDay.paidUnits) ||
+				leaveDay.paidUnits < 0 ||
+				leaveDay.paidUnits > UNITS_PER_DAY
+			) {
 				reasons.add('invalid-leave');
 				blocked = true;
+				days.push(
+					blankDay(draft.date, {
+						isPaidLeave: true,
+						paidUnits: null,
+						grossCents: null,
+						reasons: ['invalid-leave'],
+						verified: false
+					})
+				);
 				continue;
 			}
 			leave.push({
@@ -542,6 +560,7 @@ function settleWeek(
 	}
 
 	let paidUnits = 0;
+	let workedUnits = 0;
 	let verifiedCents = 0;
 	let grossKnown = true;
 	let weekCursor = 0;
@@ -557,10 +576,12 @@ function settleWeek(
 			paidUnits += day.units;
 			weekCursor += day.units;
 			dayOffset += day.units;
+			categories.straight += day.units;
 			if (day.reconciledCents !== undefined) {
 				verifiedCents += day.reconciledCents;
 				days.push(
 					blankDay(day.date, {
+						isPaidLeave: true,
 						paidUnits: day.units,
 						grossCents: day.reconciledCents,
 						reasons: [],
@@ -575,6 +596,7 @@ function settleWeek(
 				grossKnown = false;
 				days.push(
 					blankDay(day.date, {
+						isPaidLeave: true,
 						paidUnits: day.units,
 						grossCents: null,
 						reasons: ['rate-unconfigured'],
@@ -584,11 +606,11 @@ function settleWeek(
 				);
 				continue;
 			}
-			categories.straight += day.units;
 			rememberPosted(weekBucket, straightFraction(), day.units, day.rate.hourlyCents);
 			const leaveCents = earningsCents(day.units, day.rate.hourlyCents, straightFraction());
 			days.push(
 				blankDay(day.date, {
+					isPaidLeave: true,
 					paidUnits: day.units,
 					grossCents: leaveCents,
 					reasons: [],
@@ -597,7 +619,7 @@ function settleWeek(
 					payLines: [
 						{
 							kind: 'straight',
-							label: PAY_KIND_LABEL.straight,
+							label: 'Paid leave',
 							units: day.units,
 							cents: leaveCents,
 							rateNote: `${formatRateCents(day.rate.hourlyCents)} × 1/1`
@@ -610,6 +632,7 @@ function settleWeek(
 		const day = work.find((item) => item.date === date);
 		if (!day) continue;
 		paidUnits += day.tour.length;
+		workedUnits += day.tour.length;
 		const dayBucket: Bucket = new Map();
 		const amazonBucket: Bucket = new Map();
 		const dayCategories = emptyCategories();
@@ -744,6 +767,7 @@ function settleWeek(
 		source: priced ? source : null,
 		reasons: [...reasons],
 		paidUnits: priced ? paidUnits : null,
+		workedUnits: priced ? workedUnits : null,
 		grossCents: priced ? verifiedCents + estimatedCents : null,
 		verifiedCents: priced ? verifiedCents : 0,
 		estimatedCents: priced ? estimatedCents : 0,

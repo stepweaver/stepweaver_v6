@@ -125,7 +125,7 @@
 		return { weekday: label.slice(0, splitAt), date: label.slice(splitAt + 1) };
 	}
 
-	/** A new Sunday entry starts with Amazon delivery checked. Any other day starts clear. */
+	/** Sunday tours are always Amazon. Other days start clear. */
 	function sundayDefault(date: string): boolean {
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
 		const [year, month, day] = date.split('-').map(Number);
@@ -397,8 +397,13 @@
 					</nav>
 					<dl class="stats compact-stats timecard-hero-stats">
 						<div>
-							<dt>{weekly?.partialTotals ? 'Partial hours' : 'Weekly hours'}</dt>
+							<dt>{weekly?.partialTotals ? 'Partial worked hours' : 'Weekly hours worked'}</dt>
 							<dd>{weekly?.weekHours ?? 'Incomplete'}</dd>
+							{#if weekly?.weekLeaveHours}
+								<span class="meta"
+									>Paid leave: {weekly.weekLeaveHours}h · Paid total: {weekly.weekPaidHours}h</span
+								>
+							{/if}
 						</div>
 						<div>
 							<dt>{weekly?.partialTotals ? 'Partial gross' : 'Weekly gross'}</dt>
@@ -443,7 +448,7 @@
 							class="threshold-bar"
 							class:is-over-scale={weekProgress.overScale}
 							role="img"
-							aria-label={`Weekly cumulative hours ${weekProgress.hours}. ${weekProgress.zoneLabel}. Markers at 40, 56, and 60 hours.`}
+							aria-label={`Weekly cumulative paid hours ${weekProgress.hours}. ${weekProgress.zoneLabel}. Markers at 40, 56, and 60 hours.`}
 						>
 							{#each weekProgress.segments as segment (segment.id)}
 								<span
@@ -465,7 +470,7 @@
 							<span class="mark mark-60" aria-hidden="true">60</span>
 						</div>
 						<p class="meta threshold-meta">
-							Cumulative hours: {weekly?.weekHours ?? weekProgress.hours}.
+							Cumulative paid hours: {weekly?.weekPaidHours ?? weekProgress.hours}.
 							{#if weekly?.thresholds.next}
 								{weekly.thresholds.next.remaining} until {weekly.thresholds.next.label}.
 							{:else}
@@ -564,7 +569,10 @@
 										</td>
 										<td>{day.start ?? (day.warning ? '·' : '—')}</td>
 										<td>{day.end ?? (day.warning ? '·' : '—')}</td>
-										<td>{day.workedHours ?? (day.warning ? '·' : '—')}</td>
+										<td
+											>{day.workedHours ?? (day.warning ? '·' : '—')}{#if day.paidLeaveHours}<br
+												/><span class="meta">{day.paidLeaveHours} leave</span>{/if}</td
+										>
 										<td>{day.cumulativeHours ?? (day.warning ? '·' : '—')}</td>
 										<td>{day.gross ?? (day.warning ? '·' : '—')}</td>
 									</tr>
@@ -611,8 +619,12 @@
 															<dt>Working hours</dt>
 															<dd>{day.workedHours ?? 'Incomplete'}</dd>
 														</div>
+														{#if day.paidLeaveHours}<div>
+																<dt>Paid leave</dt>
+																<dd>{day.paidLeaveHours}</dd>
+															</div>{/if}
 														<div>
-															<dt>Weekly cumulative</dt>
+															<dt>Weekly worked cumulative</dt>
 															<dd>{day.cumulativeHours ?? 'Incomplete'}</dd>
 														</div>
 														<div>
@@ -704,7 +716,7 @@
 																</tr>
 															</thead>
 															<tbody>
-																{#each day.payLines as line (line.kind + line.rateNote)}
+																{#each day.payLines as line, index (index)}
 																	<tr>
 																		<td>{line.label}</td>
 																		<td>{line.hours}</td>
@@ -851,8 +863,9 @@
 									name="amazon"
 									type="checkbox"
 									bind:checked={amazonChecked}
+									disabled={sundayDefault(entryDate)}
 								/>
-								<span>Amazon delivery (Sunday starts checked)</span>
+								<span>Amazon delivery</span>
 							</label>
 							<div class="field">
 								<label for="entry-work">Work performed</label>
@@ -954,22 +967,12 @@
 							<span class="total-value">{view.annual}</span>
 							<span class="total-unit">projected annual gross</span>
 						</p>
-						<p class="estimate">Estimate. Not a guaranteed salary. {view.composition}</p>
 					{/if}
-					{#if view.reconciliationNote}
-						<p class="estimate">{view.reconciliationNote}</p>
-					{/if}
-					{#if view.ruleNote}
-						<p class="meta">{view.ruleNote}</p>
-					{/if}
+
 					{#if view.official}
-						<section class="panel" aria-labelledby="official-statements">
-							<h2 id="official-statements">Official statements</h2>
-							<p class="span">
-								Reported earnings for the imported pay periods. Sunday and night hours sit inside
-								the working time and are not added again. Non-scheduled cross-foot hours are
-								omitted.
-							</p>
+						<details class="panel earnings-details">
+							<summary>Official statements</summary>
+
 							<dl class="stats">
 								<div>
 									<dt>Gross</dt>
@@ -1016,7 +1019,7 @@
 									<dd>{view.official.rolling ?? 'Needs eight weeks'}</dd>
 								</div>
 							</dl>
-						</section>
+						</details>
 					{/if}
 
 					<dl class="stats">
@@ -1038,23 +1041,19 @@
 							</dd>
 						</div>
 						<div>
-							<dt>Average weekly hours</dt>
+							<dt>Average weekly hours worked</dt>
 							<dd>{view.weeklyHours ?? 'Needs a finished week'}</dd>
 						</div>
 						<div>
 							<dt>Rolling eight-week annual</dt>
 							<dd>
 								{view.rollingAnnual ?? 'Not enough weeks'}
-								<span class="meta">{view.rollingNote}</span>
 							</dd>
 						</div>
 						<div>
 							<dt>Calendar-year forecast</dt>
 							<dd>
 								{view.yearForecast ?? 'Needs a finished week'}
-								<span class="meta"
-									>Year to date plus the rest of the year. The open week is not added twice.</span
-								>
 							</dd>
 						</div>
 						<div>
@@ -1108,9 +1107,9 @@
 						<p class="notice" role="status">{view.rateNote}</p>
 					{/if}
 
-					<section class="panel" aria-labelledby="pay-settings">
-						<h2 id="pay-settings">Pay settings</h2>
-						<p class="span">{view.paySettings.intro}</p>
+					<details class="panel earnings-details">
+						<summary>Pay settings</summary>
+
 						{#if view.paySettings.rates.length === 0}
 							<p class="meta">No rate row is on file.</p>
 						{:else}
@@ -1147,10 +1146,7 @@
 									{/if}
 								</dl>
 								{#if rate.baseline}
-									<p class="meta">
-										This effective date is the first recorded pay-period start, not a verified
-										personnel-action date.
-									</p>
+									<p class="meta">Pay-period baseline.</p>
 								{/if}
 								{#if rate.notes}
 									<p class="meta">{rate.notes}</p>
@@ -1238,16 +1234,20 @@
 								<button type="submit">Add rate</button>
 							</form>
 						{:else}
-							<p class="meta">
-								New rates are written to the Carrier Pay Rates database. That database is not
-								configured on this server, so this page cannot add one.
-							</p>
+							<p class="meta">Rate database not configured.</p>
 						{/if}
-					</section>
+						<details class="earnings-details">
+							<summary>Calculation notes</summary>
+							<p class="meta">{view.composition}</p>
+							{#if view.reconciliationNote}<p class="meta">{view.reconciliationNote}</p>{/if}
+							{#if view.ruleNote}<p class="meta">{view.ruleNote}</p>{/if}
+							<p class="meta">{view.paySettings.intro}</p>
+						</details>
+					</details>
 
 					<section class="panel" aria-labelledby="amazon-delivery">
 						<h2 id="amazon-delivery">Amazon delivery</h2>
-						<p class="span">{view.amazon.note}</p>
+						{#if view.amazon.note}<p class="meta" role="status">{view.amazon.note}</p>{/if}
 						<dl class="stats">
 							<div>
 								<dt>Assignments</dt>
@@ -1270,9 +1270,7 @@
 
 					<section class="panel" aria-labelledby="weekly-chart">
 						<h2 id="weekly-chart">Weekly gross</h2>
-						<p class="span">
-							Bars are each finished week. The line is the cumulative weekly average.
-						</p>
+
 						{#if view.weeklyChart.length === 0}
 							<p class="meta">No finished week to chart.</p>
 						{:else}
@@ -1302,33 +1300,34 @@
 									/>
 								</svg>
 							</div>
-							<table>
-								<caption
-									>Finished weeks. Days without an entry are omitted, not stored as zero.</caption
-								>
-								<thead>
-									<tr>
-										<th scope="col">Week ending</th>
-										<th scope="col">Gross</th>
-										<th scope="col">Cumulative average</th>
-									</tr>
-								</thead>
-								<tbody>
-									{#each view.weeklyChart as point (point.id)}
+							<details class="earnings-details">
+								<summary>View history ({view.weeklyChart.length})</summary>
+								<table>
+									<caption>Weekly earnings</caption>
+									<thead>
 										<tr>
-											<td>{point.label}</td>
-											<td>{point.gross}</td>
-											<td>{point.average}</td>
+											<th scope="col">Week ending</th>
+											<th scope="col">Gross</th>
+											<th scope="col">Cumulative average</th>
 										</tr>
-									{/each}
-								</tbody>
-							</table>
+									</thead>
+									<tbody>
+										{#each [...view.weeklyChart].reverse() as point (point.id)}
+											<tr>
+												<td>{point.label}</td>
+												<td>{point.gross}</td>
+												<td>{point.average}</td>
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							</details>
 						{/if}
 					</section>
 
 					<section class="panel" aria-labelledby="annual-chart">
 						<h2 id="annual-chart">Projected annual gross</h2>
-						<p class="span">The projection after each finished week.</p>
+
 						{#if view.annualChart.length === 0}
 							<p class="meta">No finished week to chart.</p>
 						{:else}
@@ -1347,23 +1346,26 @@
 									{/each}
 								</svg>
 							</div>
-							<table>
-								<caption>Annual projection after each finished week.</caption>
-								<thead>
-									<tr>
-										<th scope="col">Week ending</th>
-										<th scope="col">Projected annual gross</th>
-									</tr>
-								</thead>
-								<tbody>
-									{#each view.annualChart as point (point.id)}
+							<details class="earnings-details">
+								<summary>View history ({view.annualChart.length})</summary>
+								<table>
+									<caption>Annual projection after each finished week.</caption>
+									<thead>
 										<tr>
-											<td>{point.label}</td>
-											<td>{point.amount}</td>
+											<th scope="col">Week ending</th>
+											<th scope="col">Projected annual gross</th>
 										</tr>
-									{/each}
-								</tbody>
-							</table>
+									</thead>
+									<tbody>
+										{#each [...view.annualChart].reverse() as point (point.id)}
+											<tr>
+												<td>{point.label}</td>
+												<td>{point.amount}</td>
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							</details>
 						{/if}
 					</section>
 				</section>
@@ -1431,6 +1433,13 @@
 </div>
 
 <style>
+	.earnings-details > summary {
+		cursor: pointer;
+		color: var(--neon);
+	}
+	.earnings-details[open] > summary {
+		margin-bottom: 1rem;
+	}
 	.payroll {
 		max-inline-size: 64rem;
 		min-inline-size: 0;

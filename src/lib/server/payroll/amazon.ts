@@ -1,13 +1,19 @@
 import { weekday } from './clock';
 
-/**
- * Default for a new log entry created in a form.
- * Sunday starts checked. The person entering the row can clear it.
- * A weekday or a holiday that is not Sunday starts unchecked.
- * Reading an existing row never calls this. A blank checkbox stays off,
- * including historical Sundays.
- */
+/** Every Sunday tour is an Amazon assignment; the checkbox marks additional days. */
 export function amazonDeliveryForNewEntry(date: string, choice: boolean | undefined): boolean {
-	if (typeof choice === 'boolean') return choice;
-	return weekday(date) === 0;
+	return weekday(date) === 0 || choice === true;
+}
+
+/** Do not infer a tour from a blank journal row or a paid-leave day. */
+export function isAmazonTour(shift: {
+	date: string;
+	start: string | null;
+	end: string | null;
+	amazon?: boolean;
+}): boolean {
+	return (
+		shift.amazon === true ||
+		((shift.start !== null || shift.end !== null) && weekday(shift.date) === 0)
+	);
 }
