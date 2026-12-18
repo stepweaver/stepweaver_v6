@@ -63,7 +63,7 @@
 		background: var(--canvas);
 		padding-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px))
 			max(var(--page-gutter), env(safe-area-inset-right, 0px));
-		padding-block: var(--space-lg);
+		padding-block: var(--space-lg) calc(var(--space-lg) + env(safe-area-inset-bottom, 0px));
 		border-block-start: 1px solid var(--border-muted);
 	}
 

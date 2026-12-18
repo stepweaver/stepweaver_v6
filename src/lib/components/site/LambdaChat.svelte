@@ -150,9 +150,9 @@
 <style>
 	.open,
 	.chat {
-		position: fixed;
-		inset-inline-end: max(var(--space-sm), env(safe-area-inset-right));
-		inset-block-end: max(var(--space-sm), env(safe-area-inset-bottom));
+		position: absolute;
+		inset-inline-end: max(var(--space-sm), env(safe-area-inset-right, 0px));
+		inset-block-end: calc(100% + var(--space-sm));
 		z-index: 25;
 		border: 1px solid var(--border-muted);
 		border-radius: 0;
@@ -180,13 +180,13 @@
 		color: var(--neon);
 	}
 
-	/* Fallback: fixed above the bottom-right launcher (all viewports). */
+	/* Fallback: position above the launcher and the in-flow footer. */
 	.chat {
-		inset-block-end: calc(max(var(--space-sm), env(safe-area-inset-bottom)) + 3.25rem);
+		inset-block-end: calc(100% + var(--space-sm) + 3.25rem);
 		display: flex;
 		flex-direction: column;
 		inline-size: min(24rem, calc(100vw - 2 * var(--space-sm)));
-		max-block-size: min(32rem, calc(100dvb - 5rem));
+		max-block-size: min(32rem, calc(100dvb - 100% - 5rem));
 	}
 
 	/* Desktop + anchor support: attach the panel to the launcher. */

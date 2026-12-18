@@ -52,13 +52,15 @@
 		{@render children()}
 	</main>
 
-	{#if !consoleRoute}
-		<Footer />
-		{#if !privateDashboard}
-			<LambdaChat />
+	<div class="site-bottom">
+		{#if !consoleRoute}
+			<Footer />
+			{#if !privateDashboard}
+				<LambdaChat />
+			{/if}
 		{/if}
-	{/if}
-	<CommandPalette />
+		<CommandPalette />
+	</div>
 </div>
 
 <style>
@@ -66,10 +68,30 @@
 		position: relative;
 		z-index: 0;
 		isolation: isolate;
+		display: flex;
+		flex-direction: column;
 		min-block-size: 100vh;
 		min-block-size: 100dvb;
 		background: var(--canvas);
 		color: var(--text);
+	}
+
+	main {
+		flex: 1 0 auto;
+		min-inline-size: 0;
+	}
+
+	.site-shell:not(.console-route) main {
+		/* Leave the last content reachable above the floating corner controls. */
+		padding-block-end: calc(var(--touch-target) + 2 * var(--space-md));
+	}
+
+	/* Keep the footer in flow so its actual height is always reserved. */
+	.site-bottom {
+		position: sticky;
+		inset-block-end: 0;
+		z-index: 45;
+		flex: none;
 	}
 
 	@media (width < 40rem) {
@@ -94,8 +116,6 @@
 	}
 
 	.site-shell.console-route {
-		display: flex;
-		flex-direction: column;
 		block-size: var(--console-viewport-height, 100dvb);
 		min-block-size: 0;
 		overflow: hidden;

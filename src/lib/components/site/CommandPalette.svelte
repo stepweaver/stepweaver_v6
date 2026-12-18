@@ -333,8 +333,8 @@
 
 <style>
 	.palette-trigger {
-		position: fixed;
-		inset-block-end: max(var(--space-md), env(safe-area-inset-bottom, 0px));
+		position: absolute;
+		inset-block-end: calc(100% + var(--space-md));
 		inset-inline-start: max(var(--space-md), env(safe-area-inset-left, 0px));
 		z-index: 30;
 		min-block-size: var(--touch-target);
