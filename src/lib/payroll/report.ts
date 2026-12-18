@@ -754,7 +754,7 @@ export function formatReportText(report: ShiftReport): string {
 	lines.push('');
 	lines.push('Hours summary');
 	lines.push(
-		`Net working hours (personally recorded): ${pairText(safe.summary.net, 'Incomplete')}`
+		`Net paid hours (personally recorded, including recorded leave): ${pairText(safe.summary.net, 'Incomplete')}`
 	);
 	lines.push(`Unpaid break: ${pairText(safe.summary.unpaidBreak, 'Not recorded')}`);
 	lines.push(`Regular: ${pairText(safe.summary.regular, 'Not classified')}`);

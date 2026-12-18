@@ -844,7 +844,9 @@ describe('weekly premiums and projection', () => {
 		const projection = projectEarnings(records, '2026-10-24', SCHEDULE);
 		expect(projection.completedWeeks).toBe(2);
 		expect(projection.cumulativeGrossCents).toBe(48_000);
-		expect(projection.averageWeeklyUnits).toBe(800);
+		expect(projection.averageWeeklyUnits).toBe(400);
+		expect(projection.history[0]?.paidUnits).toBe(1600);
+		expect(projection.history[0]?.workedUnits).toBe(800);
 	});
 
 	it('withholds the rolling annual figure until eight finished weeks exist', () => {
@@ -870,6 +872,100 @@ describe('weekly premiums and projection', () => {
 		);
 		expect(projection.calendarYearForecastCents).toBe(25_200 + roundDiv(25_200 * 34, 7));
 		expect(projection.currentWeek?.paidUnits).toBe(1_200);
+	});
+});
+
+describe('paid leave from the Carrier Log', () => {
+	it('prices a leave-only row at straight time and credits the weekly paid-hour threshold, not worked hours', () => {
+		const { records } = parsePayrollPages([
+			{
+				properties: {
+					Date: { date: { start: '2026-10-03' } },
+					'Paid Leave Hours': { number: 8 }
+				}
+			}
+		]);
+		expect(records).toEqual([{ kind: 'paid-leave', date: '2026-10-03', paidUnits: 800 }]);
+		for (let day = 5; day <= 9; day++) {
+			records.push(worked(`2026-10-0${day}`, '08:00', '16:00'));
+		}
+		const projection = projectEarnings(records, '2026-10-17', SCHEDULE);
+		expect(projection.history[0]).toMatchObject({
+			paidUnits: 4800,
+			workedUnits: 4000,
+			grossCents: 156000
+		});
+		expect(projection.averageWeeklyUnits).toBe(4000);
+		expect(projection.projectedAnnualGrossCents).toBe(156000 * 52);
+		const view = presentProjection(projection, '2026-10-03', records);
+		expect(view.weeklyDashboard).toMatchObject({
+			weekHours: '40.00',
+			weekPaidHours: '48.00',
+			weekLeaveHours: '8.00'
+		});
+		expect(view.weeklyDashboard.thresholds.progressUnits).toBe(4800);
+		expect(view.weeklyDashboard.days[0]).toMatchObject({
+			workedHours: '0.00',
+			paidLeaveHours: '8.00',
+			gross: '$240.00',
+			complete: true,
+			warning: null,
+			amazon: false
+		});
+	});
+
+	it('preserves both work and leave on a partial-leave day', () => {
+		const { records } = parsePayrollPages([
+			{
+				properties: {
+					Date: { date: { start: '2026-10-05' } },
+					'Paid Leave Hours': { number: 4 },
+					'Start Time': { rich_text: [{ plain_text: '08:00' }] },
+					'End Time': { rich_text: [{ plain_text: '12:00' }] },
+					'Lunch Minutes': { number: 0 }
+				}
+			}
+		]);
+		const projection = projectEarnings(records, '2026-10-17', SCHEDULE);
+		expect(projection.history[0]).toMatchObject({
+			paidUnits: 800,
+			workedUnits: 400,
+			grossCents: 24000
+		});
+		const day = presentProjection(projection, '2026-10-03', records).weeklyDashboard.days[2];
+		expect(day).toMatchObject({
+			workedHours: '4.00',
+			paidLeaveHours: '4.00',
+			gross: '$240.00',
+			complete: true
+		});
+		expect(day.payLines.map((line) => line.label)).toEqual(['Paid leave', 'Straight time']);
+	});
+
+	it('does not count a Sunday leave or blank row as an Amazon assignment', () => {
+		const { records } = parsePayrollPages([
+			{
+				properties: { Date: { date: { start: '2026-10-04' } }, 'Paid Leave Hours': { number: 8 } }
+			},
+			{ properties: { Date: { date: { start: '2026-10-11' } } } }
+		]);
+		const projection = projectEarnings(records, '2026-10-17', SCHEDULE);
+		expect(projection.amazon.assignments).toBe(0);
+		expect(projection.history[0]?.workedUnits).toBe(0);
+	});
+
+	it('excludes a week with invalid explicit paid leave rather than pricing it as zero', () => {
+		const { records } = parsePayrollPages([
+			{
+				properties: {
+					Date: { date: { start: '2026-10-05' } },
+					'Paid Leave Hours': { number: -8 }
+				}
+			}
+		]);
+		const projection = projectEarnings(records, '2026-10-17', SCHEDULE);
+		expect(projection.completedWeeks).toBe(0);
+		expect(projection.excludedWeeks[0]?.reasons).toContain('invalid-leave');
 	});
 });
 
@@ -947,6 +1043,7 @@ describe('notion payroll reader', () => {
 					'Amazon Delivery': { id: 'amazon-id', type: 'checkbox' },
 					'Hours Worked': { id: 'legacy-hours', type: 'number' },
 					'Night Hours': { id: 'legacy-night', type: 'number' },
+					'Paid Leave Hours': { id: 'leave-id', type: 'number' },
 					'Private Note': { id: 'private-note', type: 'rich_text' },
 					'Miles Walked': { id: 'miles-id', type: 'number' },
 					'Weight Lbs': { id: 'weight-id', type: 'number' },
@@ -974,6 +1071,8 @@ describe('notion payroll reader', () => {
 		expect(query).toContain('filter_properties=miles-id');
 		expect(query).toContain('filter_properties=weight-id');
 		expect(query).toContain('filter_properties=public-id');
+		expect(query).toContain('filter_properties=leave-id');
+		expect(JOURNAL_PROPERTY_NAMES).not.toContain('Paid Leave Hours');
 		expect(query).not.toContain('legacy-hours');
 		expect(query).not.toContain('legacy-night');
 	});
@@ -1170,16 +1269,16 @@ function ring(date: string, start: string, end: string, amazon: boolean): Timeli
 }
 
 describe('Amazon delivery and PTF holiday pay', () => {
-	it('defaults a new Sunday entry to Amazon and keeps an explicit override', () => {
+	it('counts Sunday tours as Amazon and preserves the weekday checkbox', () => {
 		expect(amazonDeliveryForNewEntry('2026-10-04', undefined)).toBe(true);
-		expect(amazonDeliveryForNewEntry('2026-10-04', false)).toBe(false);
+		expect(amazonDeliveryForNewEntry('2026-10-04', false)).toBe(true);
 		expect(amazonDeliveryForNewEntry('2026-10-07', undefined)).toBe(false);
 		expect(amazonDeliveryForNewEntry('2026-10-07', true)).toBe(true);
 		expect(amazonDeliveryForNewEntry('2026-11-26', undefined)).toBe(false);
 		expect(amazonDeliveryForNewEntry('2026-12-25', undefined)).toBe(false);
 	});
 
-	it('does not treat a stored Sunday as Amazon unless the checkbox is on', () => {
+	it('counts stored Sunday tours as Amazon even when the checkbox is missing or off', () => {
 		const sunday = parsePayrollPages([
 			{
 				properties: {
@@ -1202,11 +1301,11 @@ describe('Amazon delivery and PTF holiday pay', () => {
 				}
 			}
 		]);
-		expect(sunday.records[0]).toMatchObject({ amazon: false });
-		expect(cleared.records[0]).toMatchObject({ amazon: false });
+		expect(sunday.records[0]).toMatchObject({ amazon: true });
+		expect(cleared.records[0]).toMatchObject({ amazon: true });
 	});
 
-	it('pays Sunday premium for Amazon and non-Amazon Sundays, and not for a weekday Amazon assignment', () => {
+	it('classifies Sunday tours as Amazon without changing Sunday premium or weekday earnings', () => {
 		const sundayAmazon = projectEarnings(
 			[ring('2026-10-04', '08:00', '16:00', true)],
 			'2026-10-17',
@@ -1235,8 +1334,8 @@ describe('Amazon delivery and PTF holiday pay', () => {
 			paidUnits: 800,
 			grossCents: 16_704
 		});
-		expect(plainSunday.amazon.assignments).toBe(0);
-		expect(plainSunday.amazon.grossCents).toBe(0);
+		expect(plainSunday.amazon.assignments).toBe(1);
+		expect(plainSunday.amazon.grossCents).toBe(20_704);
 		const sundayWeek = settleTimeline(
 			[ring('2026-10-04', '08:00', '16:00', true)],
 			'2026-10-17',

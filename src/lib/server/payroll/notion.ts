@@ -1,11 +1,12 @@
 import { assignmentFromStored, type CrossCraftAssignment } from '$lib/payroll/cross-craft';
 import type { TimelineRecord } from './earnings';
+import { isAmazonTour } from './amazon';
 
 /**
  * Clock-ring columns, work-type checkbox, private incident notes, and Field Journal
  * fields used only on the signed-in CarrierCycle page.
  * Hours Worked and Night Hours are not read.
- * A missing or false Amazon Delivery checkbox stays false. Sunday does not fill it in.
+ * Sunday tours are Amazon automatically; the checkbox also marks non-Sunday tours.
  * Private Note is documentation only — never an input to pay calculations.
  * Miles Walked, Weight Lbs, and Publish Public stay off the public Field Journal
  * response; individual weigh-ins are never sent to the public page.
@@ -28,6 +29,8 @@ export const PAYROLL_PROPERTY_NAMES = [
  * still loads. Missing values mean the tour is city-only.
  * Full-shift rural hours are not stored here; they are derived from paid work.
  */
+export const LEAVE_PROPERTY_NAMES = ['Paid Leave Hours'] as const;
+
 export const CROSS_CRAFT_PROPERTY_NAMES = [
 	'Work Performed',
 	'Cross Craft',
@@ -121,15 +124,36 @@ export function parsePayrollPages(pages: readonly unknown[]): {
 			continue;
 		}
 		const pageId = typeof body?.id === 'string' && body.id.trim() ? body.id.trim() : null;
+		const start = richValue(properties['Start Time']);
+		const end = richValue(properties['End Time']);
+		const leaveHours = numberValue(properties['Paid Leave Hours']);
+		if (leaveHours !== null && leaveHours !== 0) {
+			const units = Math.round(leaveHours * 100);
+			// Invalid explicit leave must block an estimate, not disappear as zero.
+			const valid =
+				Number.isFinite(leaveHours) &&
+				leaveHours > 0 &&
+				leaveHours <= 24 &&
+				Math.abs(leaveHours * 100 - units) < 1e-8;
+			records.push({ kind: 'paid-leave', date, paidUnits: valid ? units : -1 });
+			// Leave without clock rings is not an incomplete work tour. A partial
+			// tour still needs both rings and meal details, as before.
+			if (start === null && end === null) continue;
+		}
 		const crossCraft = crossCraftAssignment(properties);
 		records.push({
 			kind: 'shift',
 			date,
-			start: richValue(properties['Start Time']),
-			end: richValue(properties['End Time']),
+			start,
+			end,
 			lunchMinutes: numberValue(properties['Lunch Minutes']),
 			lunchStart: richValue(properties['Lunch Start']),
-			amazon: checkboxValue(properties['Amazon Delivery']),
+			amazon: isAmazonTour({
+				date,
+				start,
+				end,
+				amazon: checkboxValue(properties['Amazon Delivery'])
+			}),
 			pageId,
 			privateNote: richValue(properties['Private Note']),
 			miles: numberValue(properties['Miles Walked']),
