@@ -152,8 +152,9 @@
 	.chat {
 		position: absolute;
 		inset-inline-end: max(var(--space-sm), env(safe-area-inset-right, 0px));
-		inset-block-end: calc(100% + var(--space-sm));
+		inset-block-end: calc(var(--footer-offset, 100%) + var(--space-sm));
 		z-index: 25;
+		pointer-events: auto;
 		border: 1px solid var(--border-muted);
 		border-radius: 0;
 		background: var(--canvas);
@@ -182,11 +183,11 @@
 
 	/* Fallback: position above the launcher and the in-flow footer. */
 	.chat {
-		inset-block-end: calc(100% + var(--space-sm) + 3.25rem);
+		inset-block-end: calc(var(--footer-offset, 100%) + var(--space-sm) + 3.25rem);
 		display: flex;
 		flex-direction: column;
 		inline-size: min(24rem, calc(100vw - 2 * var(--space-sm)));
-		max-block-size: min(32rem, calc(100dvb - 100% - 5rem));
+		max-block-size: min(32rem, calc(100dvb - var(--footer-offset, 100%) - 5rem));
 	}
 
 	/* Desktop + anchor support: attach the panel to the launcher. */

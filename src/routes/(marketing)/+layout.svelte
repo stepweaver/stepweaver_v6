@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 	import Environment from '$lib/components/effects/Environment.svelte';
 	import SignatureBackground from '$lib/components/effects/SignatureBackground.svelte';
 	import CommandPalette from '$lib/components/site/CommandPalette.svelte';
@@ -16,8 +17,39 @@
 
 	let main: HTMLElement | undefined;
 	let pageFade: Animation | undefined;
+	let footerIdle = $state(false);
+	let refreshFooter: (() => void) | undefined;
+
+	onMount(() => {
+		let idleTimer = 0;
+		const showFooter = () => {
+			footerIdle = false;
+			window.clearTimeout(idleTimer);
+			idleTimer = window.setTimeout(() => {
+				const root = document.scrollingElement ?? document.documentElement;
+				// Short pages and the real end of long pages always retain the footer.
+				footerIdle = root.scrollHeight - root.clientHeight - root.scrollTop > 2;
+			}, 2000);
+		};
+
+		refreshFooter = showFooter;
+		window.addEventListener('scroll', showFooter, { passive: true });
+		window.addEventListener('resize', showFooter);
+		const observer = new ResizeObserver(showFooter);
+		if (main) observer.observe(main);
+		showFooter();
+
+		return () => {
+			window.clearTimeout(idleTimer);
+			window.removeEventListener('scroll', showFooter);
+			window.removeEventListener('resize', showFooter);
+			observer.disconnect();
+			refreshFooter = undefined;
+		};
+	});
 
 	afterNavigate(({ from, to, type }) => {
+		refreshFooter?.();
 		pageFade?.cancel();
 
 		if (
@@ -52,7 +84,7 @@
 		{@render children()}
 	</main>
 
-	<div class="site-bottom">
+	<div class="site-bottom" class:footer-idle={footerIdle && !consoleRoute}>
 		{#if !consoleRoute}
 			<Footer />
 			{#if !privateDashboard}
@@ -92,6 +124,24 @@
 		inset-block-end: 0;
 		z-index: 45;
 		flex: none;
+		pointer-events: none;
+		--footer-offset: 100%;
+		--footer-opacity: 1;
+		--footer-pointer-events: auto;
+	}
+
+	.site-bottom.footer-idle {
+		--footer-offset: env(safe-area-inset-bottom, 0px);
+		--footer-opacity: 0;
+		--footer-pointer-events: none;
+	}
+
+	/* Do not hide links under the pointer or a keyboard user's focus. */
+	.site-bottom.footer-idle:has(:global(.site-footer:hover)),
+	.site-bottom.footer-idle:has(:global(.site-footer:focus-within)) {
+		--footer-offset: 100%;
+		--footer-opacity: 1;
+		--footer-pointer-events: auto;
 	}
 
 	@media (width < 40rem) {
