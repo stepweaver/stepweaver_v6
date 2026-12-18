@@ -19,7 +19,7 @@ Do not migrate the live Carrier's Log until reviewed. Optional future properties
 | `Out Lunch`        | rich_text                                        | Optional OL decimal ring           |
 | `In Lunch`         | rich_text                                        | Optional IL decimal ring           |
 
-`Paid Leave Hours` is an optional number column on the Carrier's Log. For a full leave day, enter the date and paid leave (e.g. 8) and leave both clock rings blank. For partial leave, record the actual worked tour and the leave amount separately on the same row. Leave is straight-time pay and contributes to contractual paid-hour thresholds; the dashboard and average worked hours exclude it. No leave field is exposed to the public journal.
+`Paid Leave Hours` is an optional number column on the Carrier's Log. In the private Timecard form, check **Paid leave only (annual or sick)** for a full leave day. The default is 8 hours, which can be edited. This disables clock rings and work mileage. For partial leave, leave the checkbox off, record actual clock rings and enter Paid leave hours on the same row. Leave is straight-time pay and contributes to contractual paid-hour thresholds; the dashboard and average worked hours exclude it. No leave field is exposed to the public journal.
 
 Cross-craft columns are also optional and are not created by a migration. Add them on the Carrier's Log before saving a rural assignment. Names and types are listed in `docs/CROSS_CRAFT.md`. Older rows stay city-only when the columns are missing. A full-shift row does not store a rural-hour number.
 
