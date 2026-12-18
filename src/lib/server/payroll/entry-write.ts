@@ -22,6 +22,7 @@ export type TourEntryDraft = {
 	/** Canonical LiteBlue decimal ring, always H.hh / HH.hh. */
 	beginTour: string;
 	endTour: string;
+	paidLeaveHours?: number;
 	lunchMinutes: number;
 	lunchStart: string | null;
 	amazon: boolean;
@@ -157,6 +158,7 @@ export function parseTourEntryForm(fields: {
 	date: string;
 	beginTour: string;
 	endTour: string;
+	paidLeaveHours?: string;
 	unpaidLunch: string;
 	lunchMinutes: string;
 	lunchStart: string;
@@ -178,11 +180,28 @@ export function parseTourEntryForm(fields: {
 }): { ok: true; draft: TourEntryDraft } | { ok: false; error: string } {
 	const date = calendarDay(fields.date);
 	if (!date) return { ok: false, error: 'Date needs a real calendar day.' };
-	const begin = clockField(fields.beginTour, 'Begin Tour');
+	const leaveInput = fields.paidLeaveHours?.trim() ?? '';
+	const leaveHours = leaveInput ? Number(leaveInput) : 0;
+	if (leaveInput && (!/^\d+(\.\d{1,2})?$/.test(leaveInput) || leaveHours < 0 || leaveHours > 24)) {
+		return { ok: false, error: 'Paid leave needs hours from 0 to 24, with up to two decimals.' };
+	}
+	const leaveOnly = leaveHours > 0 && !fields.beginTour.trim() && !fields.endTour.trim();
+	const begin = leaveOnly
+		? { ok: true as const, ring: '' }
+		: clockField(fields.beginTour, 'Begin Tour');
 	if (!begin.ok) return begin;
-	const end = clockField(fields.endTour, 'End Tour');
+	const end = leaveOnly ? { ok: true as const, ring: '' } : clockField(fields.endTour, 'End Tour');
 	if (!end.ok) return end;
 	const hasUnpaidLunch = fields.unpaidLunch === 'yes';
+	if (
+		leaveOnly &&
+		(hasUnpaidLunch ||
+			fields.lunchStart.trim() ||
+			fields.crossCraft === 'on' ||
+			fields.crossCraft === 'true')
+	) {
+		return { ok: false, error: 'Leave-only days cannot include a meal or work assignment.' };
+	}
 	const lunch = lunchMinutesField(hasUnpaidLunch, fields.lunchMinutes);
 	if (!lunch.ok) return lunch;
 	let lunchStart: string | null = null;
@@ -195,6 +214,9 @@ export function parseTourEntryForm(fields: {
 	}
 	const miles = milesField(fields.miles);
 	if (!miles.ok) return miles;
+	if (leaveOnly && miles.miles !== null) {
+		return { ok: false, error: 'Leave-only days cannot include work mileage.' };
+	}
 	const weight = weightField(fields.weightLbs);
 	if (!weight.ok) return weight;
 	const privateNote = fields.privateNote ?? '';
@@ -211,11 +233,14 @@ export function parseTourEntryForm(fields: {
 		endTour: end.ring,
 		lunchMinutes: lunch.minutes,
 		lunchStart,
-		amazon: fields.amazon === 'on' || fields.amazon === 'true',
+		amazon: !leaveOnly && (fields.amazon === 'on' || fields.amazon === 'true'),
+		...(leaveHours > 0 ? { paidLeaveHours: leaveHours } : {}),
 		miles: miles.miles,
 		weightLbs: weight.weightLbs,
 		publishPublic: publishPublicField(fields.publishPublic, miles.miles, weight.weightLbs)
 	};
+	if (privateNote) draft.privateNote = privateNote;
+	if (leaveOnly) return { ok: true, draft };
 	const measured = measureShift(
 		{
 			date: draft.date,
@@ -256,7 +281,6 @@ export function parseTourEntryForm(fields: {
 	);
 	if (!crossCraft.ok) return crossCraft;
 	draft.crossCraft = crossCraft.assignment;
-	if (privateNote) draft.privateNote = privateNote;
 	return { ok: true, draft };
 }
 
@@ -317,7 +341,7 @@ export function tourEntryCreateBody(
 	draft: TourEntryDraft
 ) {
 	const properties: Record<string, unknown> = {
-		Title: { title: richText(`Tour ${draft.date}`) },
+		Title: { title: richText(`${draft.beginTour ? 'Tour' : 'Paid leave'} ${draft.date}`) },
 		Date: { date: { start: draft.date } },
 		'Start Time': { rich_text: richText(draft.beginTour) },
 		'End Time': { rich_text: richText(draft.endTour) },
@@ -333,7 +357,9 @@ export function tourEntryCreateBody(
 		properties['Weight Lbs'] = { number: draft.weightLbs };
 	}
 	if (draft.privateNote) properties['Private Note'] = { rich_text: richText(draft.privateNote) };
-	Object.assign(properties, workAssignmentProperties(draft.crossCraft ?? null, 'create'));
+	if (draft.paidLeaveHours) properties['Paid Leave Hours'] = { number: draft.paidLeaveHours };
+	if (draft.beginTour)
+		Object.assign(properties, workAssignmentProperties(draft.crossCraft ?? null, 'create'));
 	return {
 		parent: parent.dataSourceId
 			? { type: 'data_source_id', data_source_id: parent.dataSourceId }
@@ -370,6 +396,7 @@ export async function appendTourEntry(options: {
 		date: string;
 		beginTour: string;
 		endTour: string;
+		paidLeaveHours?: string;
 		unpaidLunch: string;
 		lunchMinutes: string;
 		lunchStart: string;
@@ -426,7 +453,9 @@ export async function appendTourEntry(options: {
 				ok: false,
 				error: draft.crossCraft
 					? "The tour was not saved. Cross-craft columns may be missing from the Carrier's Log. Existing rows were not changed."
-					: 'The tour was not saved. Existing rows were not changed.'
+					: draft.paidLeaveHours
+						? "The entry was not saved. Check that the Carrier's Log has a Paid Leave Hours number property."
+						: 'The tour was not saved. Existing rows were not changed.'
 			};
 		}
 		return { ok: true };
