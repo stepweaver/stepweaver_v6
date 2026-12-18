@@ -330,7 +330,9 @@ test('work explains that no case studies are public', async ({ page }) => {
 	await expect(page.locator('a[href^="/work/"]')).toHaveCount(0);
 });
 
-test('home groups secondary destinations and keeps profile navigation distinct', async ({ page }) => {
+test('home groups secondary destinations and keeps profile navigation distinct', async ({
+	page
+}) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/');
 	const explore = page.getByRole('navigation', { name: 'Explore' });
