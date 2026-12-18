@@ -71,6 +71,8 @@
 	}
 
 	let entryDate = $state('');
+	let leaveOnly = $state(false);
+	let paidLeaveHours = $state<number | undefined>(undefined);
 	let amazonChecked = $state(false);
 	let unpaidLunch = $state(false);
 	let beginTour = $state('');
@@ -182,7 +184,9 @@
 			cancel();
 			return;
 		}
-		const paid = paidUnitsFromTour(beginTour, endTour, unpaidLunch, lunchMinutesInput);
+		const paid = leaveOnly
+			? null
+			: paidUnitsFromTour(beginTour, endTour, unpaidLunch, lunchMinutesInput);
 		const result = validateCrossCraftEntry(readCrossCraft(formElement), paid);
 		if (!result.ok) {
 			cancel();
@@ -779,7 +783,7 @@
 							autocomplete="off"
 							use:enhance={submitTour}
 						>
-							<h2 id="add-tour">Add a tour</h2>
+							<h2 id="add-tour">Add a tour or paid leave</h2>
 							<p class="meta">
 								Enter rings as USPS decimals, for example 10.02 and 15.71. Adds one Carrier's Log
 								row. Miles and weight are optional. Journal totals update automatically. Actual
@@ -787,7 +791,21 @@
 							</p>
 							<input type="hidden" name="csrf" value={data.csrf ?? ''} />
 							<input type="hidden" name="week" value={weekly?.serviceWeekStart ?? ''} />
-							<input type="hidden" name="unpaidLunch" value={unpaidLunch ? 'yes' : 'no'} />
+							<input
+								type="hidden"
+								name="unpaidLunch"
+								value={!leaveOnly && unpaidLunch ? 'yes' : 'no'}
+							/>
+							<label class="check" for="entry-leave-only">
+								<input
+									id="entry-leave-only"
+									type="checkbox"
+									bind:checked={leaveOnly}
+									onchange={(event) =>
+										(paidLeaveHours = event.currentTarget.checked ? 8 : undefined)}
+								/>
+								<span>Paid leave only (annual or sick)</span>
+							</label>
 							<div class="entry-grid">
 								<div class="field">
 									<label for="entry-date">Date</label>
@@ -811,7 +829,8 @@
 										maxlength="8"
 										autocomplete="off"
 										bind:value={beginTour}
-										required
+										disabled={leaveOnly}
+										required={!leaveOnly}
 									/>
 								</div>
 								<div class="field">
@@ -825,9 +844,23 @@
 										maxlength="8"
 										autocomplete="off"
 										bind:value={endTour}
-										required
+										disabled={leaveOnly}
+										required={!leaveOnly}
 									/>
 								</div>
+							</div>
+							<div class="field">
+								<label for="entry-paid-leave">Paid leave hours</label>
+								<input
+									id="entry-paid-leave"
+									name="paidLeaveHours"
+									type="number"
+									min={leaveOnly ? 0.01 : 0}
+									max="24"
+									step="0.01"
+									bind:value={paidLeaveHours}
+									required={leaveOnly}
+								/>
 							</div>
 							<div class="entry-grid journal-fields">
 								<div class="field">
@@ -839,6 +872,7 @@
 										inputmode="decimal"
 										value={entryMiles}
 										oninput={onEntryMilesInput}
+										disabled={leaveOnly}
 										maxlength="8"
 										autocomplete="off"
 									/>
@@ -857,84 +891,88 @@
 									/>
 								</div>
 							</div>
-							<label class="check" for="entry-amazon">
-								<input
-									id="entry-amazon"
-									name="amazon"
-									type="checkbox"
-									bind:checked={amazonChecked}
-									disabled={sundayDefault(entryDate)}
-								/>
-								<span>Amazon delivery</span>
-							</label>
-							<div class="field">
-								<label for="entry-work">Work performed</label>
-								<select id="entry-work" name="workPerformed" bind:value={workPerformed}>
-									<option value="city">City carrier</option>
-									<option value="rural">Rural carrier</option>
-									<option value="mixed">Both city and rural</option>
-								</select>
-							</div>
-							{#if workPerformed === 'mixed'}
-								<div class="field">
-									<label for="entry-rural-hours">Rural hours</label>
+							{#if leaveOnly}
+								<input type="hidden" name="workPerformed" value="city" />
+							{:else}
+								<label class="check" for="entry-amazon">
 									<input
-										id="entry-rural-hours"
-										name="crossCraftRuralHours"
-										type="text"
-										inputmode="decimal"
-										placeholder="2.00"
-										maxlength="8"
-										bind:value={ruralHours}
-										required
+										id="entry-amazon"
+										name="amazon"
+										type="checkbox"
+										bind:checked={amazonChecked}
+										disabled={sundayDefault(entryDate)}
 									/>
+									<span>Amazon delivery</span>
+								</label>
+								<div class="field">
+									<label for="entry-work">Work performed</label>
+									<select id="entry-work" name="workPerformed" bind:value={workPerformed}>
+										<option value="city">City carrier</option>
+										<option value="rural">Rural carrier</option>
+										<option value="mixed">Both city and rural</option>
+									</select>
 								</div>
-							{/if}
-							{#if ruralPreview}
-								<p class="meta">
-									Rural {ruralPreview.rural} · city {ruralPreview.city}. Unpaid lunch is not
-									included.
-								</p>
-							{:else if workPerformed === 'rural'}
-								<p class="meta">Rural hours follow paid work hours and exclude unpaid lunch.</p>
-							{/if}
-							<label class="check" for="entry-lunch">
-								<input id="entry-lunch" type="checkbox" bind:checked={unpaidLunch} />
-								<span>Unpaid lunch</span>
-							</label>
-							{#if unpaidLunch}
-								<div class="lunch-details entry-grid">
+								{#if workPerformed === 'mixed'}
 									<div class="field">
-										<label for="entry-lunch-minutes">Unpaid meal (min or 0.01h)</label>
+										<label for="entry-rural-hours">Rural hours</label>
 										<input
-											id="entry-lunch-minutes"
-											name="lunchMinutes"
+											id="entry-rural-hours"
+											name="crossCraftRuralHours"
 											type="text"
 											inputmode="decimal"
-											placeholder="30 or 0.01"
-											maxlength="6"
-											autocomplete="off"
-											bind:value={lunchMinutesInput}
+											placeholder="2.00"
+											maxlength="8"
+											bind:value={ruralHours}
 											required
 										/>
 									</div>
-									<div class="field">
-										<label for="entry-lunch-start">OL / lunch start (optional)</label>
-										<input
-											id="entry-lunch-start"
-											name="lunchStart"
-											type="text"
-											inputmode="decimal"
-											placeholder="12.00"
-											maxlength="8"
-											autocomplete="off"
-										/>
+								{/if}
+								{#if ruralPreview}
+									<p class="meta">
+										Rural {ruralPreview.rural} · city {ruralPreview.city}. Unpaid lunch is not
+										included.
+									</p>
+								{:else if workPerformed === 'rural'}
+									<p class="meta">Rural hours follow paid work hours and exclude unpaid lunch.</p>
+								{/if}
+								<label class="check" for="entry-lunch">
+									<input id="entry-lunch" type="checkbox" bind:checked={unpaidLunch} />
+									<span>Unpaid lunch</span>
+								</label>
+								{#if unpaidLunch}
+									<div class="lunch-details entry-grid">
+										<div class="field">
+											<label for="entry-lunch-minutes">Unpaid meal (min or 0.01h)</label>
+											<input
+												id="entry-lunch-minutes"
+												name="lunchMinutes"
+												type="text"
+												inputmode="decimal"
+												placeholder="30 or 0.01"
+												maxlength="6"
+												autocomplete="off"
+												bind:value={lunchMinutesInput}
+												required
+											/>
+										</div>
+										<div class="field">
+											<label for="entry-lunch-start">OL / lunch start (optional)</label>
+											<input
+												id="entry-lunch-start"
+												name="lunchStart"
+												type="text"
+												inputmode="decimal"
+												placeholder="12.00"
+												maxlength="8"
+												autocomplete="off"
+											/>
+										</div>
 									</div>
-								</div>
-							{:else}
-								<p class="lunch-none meta">
-									No unpaid lunch. The tour is paid start to finish and 0 lunch minutes are saved.
-								</p>
+								{:else}
+									<p class="lunch-none meta">
+										No unpaid lunch. The tour is paid start to finish and 0 lunch minutes are saved.
+									</p>
+								{/if}
 							{/if}
 							<div class="field">
 								<label for="entry-note">Private note (optional)</label>
@@ -947,7 +985,7 @@
 								<p class="form-status-error" role="alert">{form.entryError}</p>
 							{/if}
 							<button type="submit" disabled={savingTour}>
-								{savingTour ? 'Saving…' : 'Add tour'}
+								{savingTour ? 'Saving…' : leaveOnly ? 'Add paid leave' : 'Add tour'}
 							</button>
 						</form>
 					</section>

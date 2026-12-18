@@ -181,3 +181,28 @@ test('earnings history stays collapsed and opens newest first', async ({ page })
 			.first()
 	).not.toHaveAttribute('open', '');
 });
+
+test('paid leave can be recorded without a tour or alongside work', async ({ page }) => {
+	await page.goto('/payroll');
+	await page.getByLabel('Username').fill('payroll');
+	await page.getByLabel('Passphrase').fill(PASSPHRASE);
+	await page.getByRole('button', { name: 'Enter' }).click();
+	const leave = page.getByLabel('Paid leave hours', { exact: true });
+	const leaveOnly = page.getByLabel('Paid leave only (annual or sick)');
+	await expect(leave).toHaveValue('');
+	await leaveOnly.check();
+	await expect(leave).toHaveValue('8');
+	await expect(page.getByLabel('Begin Tour (BT)')).toBeDisabled();
+	await expect(page.getByLabel('End Tour (ET)')).toBeDisabled();
+	await expect(page.getByLabel('Miles walked (optional)')).toBeDisabled();
+	await expect(page.getByLabel('Work performed', { exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Add paid leave' })).toBeEnabled();
+	await leave.fill('4.5');
+	await expect(leave).toHaveValue('4.5');
+	await leaveOnly.uncheck();
+	await expect(page.getByLabel('Begin Tour (BT)')).toBeEnabled();
+	await expect(leave).toHaveValue('');
+	await leave.fill('2');
+	await expect(leave).toHaveValue('2');
+	await expect(page.getByRole('button', { name: 'Add tour', exact: true })).toBeEnabled();
+});

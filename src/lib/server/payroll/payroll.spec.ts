@@ -12,7 +12,7 @@ import {
 	unitsFromMinutes,
 	uspsPayPeriod
 } from './clock';
-import { parseTourEntryForm } from './entry-write';
+import { appendTourEntry, parseTourEntryForm, tourEntryCreateBody } from './entry-write';
 import { fixturePayrollRecords, PAYROLL_FIXTURE_TODAY } from './fixture';
 import { loadPayroll, PAYROLL_HISTORY_KV_KEY } from './load';
 import { amazonDeliveryForNewEntry } from './amazon';
@@ -258,6 +258,62 @@ describe('tour entry form', () => {
 			weightLbs: null,
 			publishPublic: false
 		});
+	});
+
+	it('saves a full paid leave day without clock rings, mileage or an Amazon assignment', async () => {
+		const fields = { ...base, beginTour: '', endTour: '', paidLeaveHours: '8', amazon: 'on' };
+		const calls: unknown[] = [];
+		const fetcher: NotionFetcher = async (_url, init) => {
+			if (init?.method === 'POST') {
+				calls.push(JSON.parse(String(init.body)));
+				return new Response('{}', { status: 200 });
+			}
+			return new Response(JSON.stringify({ data_sources: [{ id: 'source' }] }));
+		};
+		const result = await appendTourEntry({ fetcher, apiKey: 'test', databaseId: 'db', fields });
+		expect(result).toEqual({ ok: true });
+		expect(calls).toHaveLength(1);
+		expect(calls[0]).toMatchObject({
+			properties: {
+				'Paid Leave Hours': { number: 8 },
+				'Start Time': { rich_text: [] },
+				'End Time': { rich_text: [] },
+				'Amazon Delivery': { checkbox: false },
+				'Publish Public': { checkbox: false }
+			}
+		});
+		expect(calls[0]).not.toHaveProperty('properties.Miles Walked');
+		expect(calls[0]).not.toHaveProperty('properties.Work Performed');
+	});
+
+	it('writes partial leave alongside actual work without changing the clock rings', () => {
+		const parsed = parseTourEntryForm({ ...base, paidLeaveHours: '2.25', miles: '5' });
+		expect(parsed.ok).toBe(true);
+		if (!parsed.ok) return;
+		const body = tourEntryCreateBody({ databaseId: 'db', dataSourceId: 'source' }, parsed.draft);
+		expect(body.properties).toMatchObject({
+			'Paid Leave Hours': { number: 2.25 },
+			'Start Time': { rich_text: [{ text: { content: '10.02' } }] },
+			'End Time': { rich_text: [{ text: { content: '15.71' } }] },
+			'Miles Walked': { number: 5 }
+		});
+		const normal = parseTourEntryForm(base);
+		if (normal.ok) {
+			expect(
+				tourEntryCreateBody({ databaseId: 'db', dataSourceId: '' }, normal.draft).properties
+			).not.toHaveProperty('Paid Leave Hours');
+		}
+	});
+
+	it('rejects invalid leave, a single ring, and work mileage on a leave-only day', () => {
+		for (const paidLeaveHours of ['-1', '25', '1.001', 'NaN', '1e1']) {
+			expect(parseTourEntryForm({ ...base, paidLeaveHours }).ok).toBe(false);
+		}
+		expect(parseTourEntryForm({ ...base, endTour: '', paidLeaveHours: '8' }).ok).toBe(false);
+		expect(
+			parseTourEntryForm({ ...base, beginTour: '', endTour: '', paidLeaveHours: '8', miles: '1' })
+				.ok
+		).toBe(false);
 	});
 
 	it('accepts an optional private note in the same tour entry', () => {

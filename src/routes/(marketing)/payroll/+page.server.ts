@@ -237,7 +237,7 @@ export const load: PageServerLoad = async (event) => {
 		noticeKind === 'rate-added'
 			? 'The new rate is on file. Older rows were not changed.'
 			: noticeKind === 'entry-added'
-				? 'The tour is on file. Older rows were not changed.'
+				? 'The entry is on file. Older rows were not changed.'
 				: noticeKind === 'note-saved'
 					? 'The private note is on file. Clock rings were not changed.'
 					: noticeKind === 'journal-saved'
@@ -500,6 +500,12 @@ export const actions: Actions = {
 			});
 		}
 		const date = textField(form, 'date', 10) ?? '';
+		const leave = boundedText(form, 'paidLeaveHours', 8);
+		const begin = boundedText(form, 'beginTour', 8);
+		const end = boundedText(form, 'endTour', 8);
+		if (!leave.ok || !begin.ok || !end.ok) {
+			return rejected(400, { entryError: 'Clock rings or paid leave hours were not accepted.' });
+		}
 		const crossCraft = crossCraftFields(form);
 		if (!crossCraft.ok) {
 			return rejected(400, { entryError: 'That cross-craft entry was not accepted.' });
@@ -521,8 +527,9 @@ export const actions: Actions = {
 			databaseId: request.databaseId,
 			fields: {
 				date,
-				beginTour: textField(form, 'beginTour', 8) ?? '',
-				endTour: textField(form, 'endTour', 8) ?? '',
+				beginTour: begin.value,
+				endTour: end.value,
+				paidLeaveHours: leave.value,
 				unpaidLunch: textField(form, 'unpaidLunch', 3) ?? 'no',
 				lunchMinutes: textField(form, 'lunchMinutes', 6) ?? '',
 				lunchStart: textField(form, 'lunchStart', 8) ?? '',
