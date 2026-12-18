@@ -107,6 +107,7 @@ test('footer stays at the viewport bottom while scrolling and resizing', async (
 				)
 				.toBeLessThanOrEqual(1);
 
+			await expect(footer).toHaveCSS('opacity', '1');
 			const footerBox = (await footer.boundingBox())!;
 			const chatBox = (await chat.boundingBox())!;
 			expect(chatBox.y + chatBox.height).toBeLessThanOrEqual(footerBox.y);
@@ -132,4 +133,55 @@ test('footer stays at the viewport bottom while scrolling and resizing', async (
 
 	await page.goto('/terminal');
 	await expect(footer).toHaveCount(0);
+});
+
+test('idle footer fades out without blocking content, then returns on scroll or focus', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 760 });
+	await page.goto('/privacy');
+	const footer = page.getByRole('contentinfo');
+	const footerLink = footer.getByRole('link', { name: 'Contact' });
+	const chat = page.getByRole('button', { name: 'Open chat' });
+
+	await page.evaluate(() => {
+		document.documentElement.style.scrollBehavior = 'auto';
+		document.getElementById('main')!.style.minHeight = '2500px';
+		window.scrollTo(0, 0);
+	});
+
+	await expect(footer).toHaveCSS('opacity', '0');
+	await expect(footer).toHaveCSS('pointer-events', 'none');
+	await expect(chat).toBeInViewport();
+	const hiddenFooterBox = (await footer.boundingBox())!;
+	const chatBox = (await chat.boundingBox())!;
+	expect(chatBox.y + chatBox.height).toBeGreaterThan(hiddenFooterBox.y);
+	expect(
+		await footer.evaluate((element) => {
+			const box = element.getBoundingClientRect();
+			const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+			return target?.closest('main')?.id;
+		})
+	).toBe('main');
+
+	await footerLink.focus();
+	await expect(footerLink).toBeFocused();
+	await expect(footer).toHaveCSS('opacity', '1');
+	await expect(footer).toHaveCSS('pointer-events', 'auto');
+	await footerLink.blur();
+	await expect(footer).toHaveCSS('opacity', '0');
+
+	await page.evaluate(() => window.scrollTo(0, 200));
+	await expect(footer).toHaveCSS('opacity', '1');
+	await expect(footer).toHaveCSS('opacity', '0');
+
+	await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+	await expect(footer).toHaveCSS('opacity', '1');
+	await page.waitForTimeout(2250);
+	await expect(footer).toHaveCSS('opacity', '1');
+
+	await page.setViewportSize({ width: 1440, height: 1200 });
+	await page.goto('/privacy');
+	await page.waitForTimeout(2250);
+	await expect(footer).toHaveCSS('opacity', '1');
 });

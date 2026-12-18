@@ -334,9 +334,10 @@
 <style>
 	.palette-trigger {
 		position: absolute;
-		inset-block-end: calc(100% + var(--space-md));
+		inset-block-end: calc(var(--footer-offset, 100%) + var(--space-md));
 		inset-inline-start: max(var(--space-md), env(safe-area-inset-left, 0px));
 		z-index: 30;
+		pointer-events: auto;
 		min-block-size: var(--touch-target);
 		border: 1px solid var(--border-muted);
 		background: var(--surface);
@@ -357,6 +358,7 @@
 		position: fixed;
 		inset: 0;
 		z-index: 10000;
+		pointer-events: auto;
 		background: rgb(0 0 0 / 0.62);
 		cursor: default;
 	}
@@ -365,6 +367,7 @@
 		position: fixed;
 		inset-inline-start: 50%;
 		z-index: 10001;
+		pointer-events: auto;
 		display: flex;
 		flex-direction: column;
 		inline-size: min(40rem, calc(100vw - 1rem));
