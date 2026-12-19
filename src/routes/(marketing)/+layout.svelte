@@ -17,39 +17,52 @@
 
 	let main: HTMLElement | undefined;
 	let pageFade: Animation | undefined;
-	let footerIdle = $state(false);
-	let refreshFooter: (() => void) | undefined;
+	let bottom: HTMLDivElement | undefined;
+	let footerSlide = $state(0);
+	let resetFooter: (() => void) | undefined;
 
 	onMount(() => {
-		let idleTimer = 0;
-		const showFooter = () => {
-			footerIdle = false;
-			window.clearTimeout(idleTimer);
-			idleTimer = window.setTimeout(() => {
-				const root = document.scrollingElement ?? document.documentElement;
-				// Short pages and the real end of long pages always retain the footer.
-				footerIdle = root.scrollHeight - root.clientHeight - root.scrollTop > 2;
-			}, 2000);
+		let previousScrollTop = 0;
+		const syncFooter = (trackScroll: boolean) => {
+			const root = document.scrollingElement ?? document.documentElement;
+			const maxScroll = Math.max(0, root.scrollHeight - root.clientHeight);
+			// Clamp Safari's rubber-band overscroll before measuring direction.
+			const scrollTop = Math.max(0, Math.min(root.scrollTop, maxScroll));
+			const height = bottom?.getBoundingClientRect().height ?? 0;
+			const delta = trackScroll ? scrollTop - previousScrollTop : 0;
+
+			// Move one pixel per pixel of scroll, with no delay or easing. Reveal
+			// naturally at both document boundaries, including on short pages.
+			footerSlide = Math.max(
+				0,
+				Math.min(footerSlide + delta, height, scrollTop, maxScroll - scrollTop)
+			);
+			previousScrollTop = scrollTop;
 		};
 
-		refreshFooter = showFooter;
-		window.addEventListener('scroll', showFooter, { passive: true });
-		window.addEventListener('resize', showFooter);
-		const observer = new ResizeObserver(showFooter);
+		const onScroll = () => syncFooter(true);
+		const onResize = () => syncFooter(false);
+		resetFooter = () => {
+			footerSlide = 0;
+			onResize();
+		};
+		window.addEventListener('scroll', onScroll, { passive: true });
+		window.addEventListener('resize', onResize);
+		const observer = new ResizeObserver(onResize);
 		if (main) observer.observe(main);
-		showFooter();
+		if (bottom) observer.observe(bottom);
+		onResize();
 
 		return () => {
-			window.clearTimeout(idleTimer);
-			window.removeEventListener('scroll', showFooter);
-			window.removeEventListener('resize', showFooter);
+			window.removeEventListener('scroll', onScroll);
+			window.removeEventListener('resize', onResize);
 			observer.disconnect();
-			refreshFooter = undefined;
+			resetFooter = undefined;
 		};
 	});
 
 	afterNavigate(({ from, to, type }) => {
-		refreshFooter?.();
+		resetFooter?.();
 		pageFade?.cancel();
 
 		if (
@@ -84,9 +97,11 @@
 		{@render children()}
 	</main>
 
-	<div class="site-bottom" class:footer-idle={footerIdle && !consoleRoute}>
+	<div class="site-bottom" bind:this={bottom} style:--footer-scroll-offset="{footerSlide}px">
 		{#if !consoleRoute}
-			<Footer />
+			<div class="footer-clip">
+				<Footer />
+			</div>
 			{#if !privateDashboard}
 				<LambdaChat />
 			{/if}
@@ -125,23 +140,24 @@
 		z-index: 45;
 		flex: none;
 		pointer-events: none;
-		--footer-offset: 100%;
-		--footer-opacity: 1;
-		--footer-pointer-events: auto;
+		--footer-slide: var(--footer-scroll-offset, 0px);
+		/* The corner controls follow the visible portion, not the reserved height. */
+		--footer-offset: max(env(safe-area-inset-bottom, 0px), calc(100% - var(--footer-slide)));
 	}
 
-	.site-bottom.footer-idle {
-		--footer-offset: env(safe-area-inset-bottom, 0px);
-		--footer-opacity: 0;
-		--footer-pointer-events: none;
+	.footer-clip {
+		overflow: clip;
 	}
 
-	/* Do not hide links under the pointer or a keyboard user's focus. */
-	.site-bottom.footer-idle:has(:global(.site-footer:hover)),
-	.site-bottom.footer-idle:has(:global(.site-footer:focus-within)) {
-		--footer-offset: 100%;
-		--footer-opacity: 1;
-		--footer-pointer-events: auto;
+	/* Keyboard access always reveals the full footer. */
+	.site-bottom:has(:global(.site-footer:focus-within)) {
+		--footer-slide: 0px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.site-bottom {
+			--footer-slide: 0px;
+		}
 	}
 
 	@media (width < 40rem) {

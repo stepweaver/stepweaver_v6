@@ -79,7 +79,7 @@ test('footer fills the bottom of short pages without creating a scroll gap', asy
 	).toBeLessThanOrEqual(1);
 });
 
-test('footer stays at the viewport bottom while scrolling and resizing', async ({ page }) => {
+test('footer anchors at document boundaries while resizing', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/privacy');
 	const footer = page.getByRole('contentinfo');
@@ -95,7 +95,7 @@ test('footer stays at the viewport bottom while scrolling and resizing', async (
 			window.scrollTo(0, 0);
 		});
 
-		for (const progress of [0, 0.5, 1]) {
+		for (const progress of [0, 1]) {
 			await page.evaluate((position) => {
 				window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * position);
 			}, progress);
@@ -107,7 +107,6 @@ test('footer stays at the viewport bottom while scrolling and resizing', async (
 				)
 				.toBeLessThanOrEqual(1);
 
-			await expect(footer).toHaveCSS('opacity', '1');
 			const footerBox = (await footer.boundingBox())!;
 			const chatBox = (await chat.boundingBox())!;
 			expect(chatBox.y + chatBox.height).toBeLessThanOrEqual(footerBox.y);
@@ -135,53 +134,94 @@ test('footer stays at the viewport bottom while scrolling and resizing', async (
 	await expect(footer).toHaveCount(0);
 });
 
-test('idle footer fades out without blocking content, then returns on scroll or focus', async ({
-	page
-}) => {
+test('footer slides with scroll distance and reverses without a timer', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 760 });
 	await page.goto('/privacy');
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	const footer = page.getByRole('contentinfo');
+	const clip = page.locator('.footer-clip');
 	const footerLink = footer.getByRole('link', { name: 'Contact' });
 	const chat = page.getByRole('button', { name: 'Open chat' });
+	await expect(chat).toHaveAttribute('data-ready', 'true');
 
-	await page.evaluate(() => {
+	await page.evaluate(async () => {
+		await document.fonts.ready;
 		document.documentElement.style.scrollBehavior = 'auto';
 		document.getElementById('main')!.style.minHeight = '2500px';
 		window.scrollTo(0, 0);
 	});
 
-	await expect(footer).toHaveCSS('opacity', '0');
-	await expect(footer).toHaveCSS('pointer-events', 'none');
+	const offset = () =>
+		footer.evaluate(
+			(element) =>
+				element.getBoundingClientRect().top - element.parentElement!.getBoundingClientRect().top
+		);
+	const expectOffset = async (position: number) => {
+		await expect.poll(async () => Math.abs((await offset()) - position)).toBeLessThanOrEqual(1);
+	};
+	const scrollTo = async (y: number) => {
+		await page.evaluate((position) => window.scrollTo(0, position), y);
+	};
+
+	await expectOffset(0);
+	await expect(footer).toHaveCSS('padding-top', '6px');
+	const height = (await clip.boundingBox())!.height;
+	await scrollTo(20);
+	await expectOffset(20);
+	await page.waitForTimeout(2250);
+	await expectOffset(20);
+
+	await scrollTo(300);
+	await expectOffset(height);
 	await expect(chat).toBeInViewport();
-	const hiddenFooterBox = (await footer.boundingBox())!;
+	const clipBox = (await clip.boundingBox())!;
 	const chatBox = (await chat.boundingBox())!;
-	expect(chatBox.y + chatBox.height).toBeGreaterThan(hiddenFooterBox.y);
+	expect(chatBox.y + chatBox.height).toBeGreaterThan(clipBox.y);
 	expect(
-		await footer.evaluate((element) => {
+		await clip.evaluate((element) => {
 			const box = element.getBoundingClientRect();
 			const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
 			return target?.closest('main')?.id;
 		})
 	).toBe('main');
 
-	await footerLink.focus();
+	await footerLink.evaluate((element) => (element as HTMLElement).focus({ preventScroll: true }));
 	await expect(footerLink).toBeFocused();
-	await expect(footer).toHaveCSS('opacity', '1');
-	await expect(footer).toHaveCSS('pointer-events', 'auto');
+	await expectOffset(0);
 	await footerLink.blur();
-	await expect(footer).toHaveCSS('opacity', '0');
+	await expectOffset(height);
 
-	await page.evaluate(() => window.scrollTo(0, 200));
-	await expect(footer).toHaveCSS('opacity', '1');
-	await expect(footer).toHaveCSS('opacity', '0');
+	await scrollTo(280);
+	await expectOffset(height - 20);
+	await scrollTo(100);
+	await expectOffset(0);
+	await scrollTo(120);
+	await expectOffset(20);
 
-	await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-	await expect(footer).toHaveCSS('opacity', '1');
-	await page.waitForTimeout(2250);
-	await expect(footer).toHaveCSS('opacity', '1');
+	const end = await page.evaluate(() => {
+		const root = document.scrollingElement!;
+		return root.scrollHeight - root.clientHeight;
+	});
+	await scrollTo(end - 10);
+	await expectOffset(10);
+	await scrollTo(end);
+	await expectOffset(0);
+	await expect(footerLink).toBeInViewport();
+});
 
-	await page.setViewportSize({ width: 1440, height: 1200 });
+test('reduced motion keeps the compact footer stationary', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 390, height: 760 });
 	await page.goto('/privacy');
-	await page.waitForTimeout(2250);
-	await expect(footer).toHaveCSS('opacity', '1');
+	const footer = page.getByRole('contentinfo');
+	await page.evaluate(() => {
+		document.documentElement.style.scrollBehavior = 'auto';
+		document.getElementById('main')!.style.minHeight = '2500px';
+		window.scrollTo(0, 300);
+	});
+	await expect
+		.poll(() =>
+			footer.evaluate((element) => Math.abs(element.getBoundingClientRect().bottom - innerHeight))
+		)
+		.toBeLessThanOrEqual(1);
 });
