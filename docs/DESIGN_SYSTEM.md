@@ -13,7 +13,7 @@ The signature of λstepweaver comes from IBM 3270 and OCR A, the theme palettes,
 
 ## Functional exceptions
 
-Keep meaningful borders on form fields, buttons, dice, progress indicators, calendars, timecard navigation, and overlay chrome. Retain the Matrix Link's status-cell geometry, the portrait boundary, terminal prompt, palette and chat surfaces. The private timecard retains its contrast surface and print report retains paper styling. Avoid changing state, security, content visibility, or data access for a visual refactor.
+Keep meaningful boundaries on form fields, buttons, dice, progress indicators, calendars, and overlay chrome. The timecard uses a shared underline for week navigation, edgeless pay classifications, continuous table row dividers, and underlined tour-entry fields with full keyboard focus outlines. Secondary share actions are text controls; submission buttons retain their borders. Retain the Matrix Link's status-cell geometry, the portrait boundary, terminal prompt, palette and chat surfaces. The private timecard retains its contrast surface and print report retains paper styling. Avoid changing state, security, content visibility, or data access for a visual refactor.
 
 Use visible keyboard focus, accessible active-state cues, and at least the existing mobile touch targets. Preserve safe-area-aware fixed controls, reduced motion, and theme-specific behavior.
 

@@ -44,26 +44,37 @@ test('date inputs stay inside their fields across mobile widths', async ({ page 
 	for (const width of MOBILE_WIDTHS) {
 		await page.setViewportSize({ width, height: width >= 768 ? 900 : 844 });
 		await page.getByRole('link', { name: 'Timecard' }).click();
-		await expect(page.locator('#entry-date')).toBeVisible();
+		const date = page.locator('#entry-date');
+		await expect(date).toBeVisible();
+		const dateBox = (await date.boundingBox())!;
+		expect(dateBox.width).toBeLessThanOrEqual(241);
+		expect(dateBox.height).toBeGreaterThanOrEqual(44);
+		if (width < 640) {
+			const parent = (await date.locator('..').boundingBox())!;
+			expect(dateBox.width).toBeLessThan(parent.width);
+			const bt = (await page.locator('#entry-bt').boundingBox())!;
+			const et = (await page.locator('#entry-et').boundingBox())!;
+			expect(Math.abs(bt.y - et.y)).toBeLessThanOrEqual(1);
+		}
 		expect(await inputFitsParent(page, '#entry-date')).toBe(true);
 		expect(await inputFitsParent(page, '#entry-bt')).toBe(true);
-		const crossCraft = page.locator('#entry-cross-craft');
-		await expect(crossCraft).not.toBeChecked();
-		await crossCraft.check();
-		await expect(page.getByRole('radio', { name: 'Entire shift' })).toBeChecked();
+		const work = page.getByLabel('Work performed', { exact: true });
+		await expect(work).toHaveValue('city');
+		await work.selectOption('rural');
 		expect(await pageFitsViewport(page)).toBe(true);
-		await page.getByRole('radio', { name: 'Part of shift' }).check();
+		await work.selectOption('mixed');
 		await expect(page.locator('#entry-rural-hours')).toBeVisible();
 		expect(await inputFitsParent(page, '#entry-rural-hours')).toBe(true);
 		expect(await inputFitsParent(page, '#entry-date')).toBe(true);
 		expect(await pageFitsViewport(page)).toBe(true);
-		await crossCraft.uncheck();
+		await work.selectOption('city');
 		expect(
 			await page.locator('#entry-date').evaluate((el) => getComputedStyle(el).textAlign)
 		).toMatch(/start|left/);
 		expect(await pageFitsViewport(page)).toBe(true);
 
 		await page.getByRole('link', { name: 'Earnings' }).click();
+		await page.locator('summary', { hasText: 'Pay settings' }).click();
 		await expect(page.locator('#rate-effective')).toBeVisible();
 		expect(await inputFitsParent(page, '#rate-effective')).toBe(true);
 		expect(
@@ -71,6 +82,43 @@ test('date inputs stay inside their fields across mobile widths', async ({ page 
 		).toMatch(/start|left/);
 		expect(await pageFitsViewport(page)).toBe(true);
 	}
+});
+
+test('timecard rows stay joined and use edgeless pay metrics', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openPayroll(page);
+	await expect(page.locator('.day-summary')).toHaveCount(7);
+
+	for (const width of MOBILE_WIDTHS) {
+		await page.setViewportSize({ width, height: 844 });
+		const rows = await page.locator('.day-summary').evaluateAll((elements) =>
+			elements.map((row) => {
+				const cells = Array.from(row.children);
+				const rects = cells.map((cell) => cell.getBoundingClientRect());
+				return {
+					display: getComputedStyle(cells[0]).display,
+					verticalOffset: Math.max(...rects.map((rect) => Math.abs(rect.bottom - rects[0].bottom))),
+					border: getComputedStyle(row).borderBottomWidth
+				};
+			})
+		);
+		for (const row of rows) {
+			expect(row.display).toBe('table-cell');
+			expect(row.verticalOffset).toBeLessThanOrEqual(1);
+			expect(row.border).toBe('1px');
+		}
+		await expect(page.locator('.pay-metric').first()).toHaveCSS('border-left-width', '0px');
+		await expect(page.locator('.timecard-week-nav')).toHaveCSS('border-left-width', '0px');
+		await expect(page.locator('#entry-date')).toHaveCSS('border-left-width', '0px');
+		expect(await pageFitsViewport(page)).toBe(true);
+	}
+
+	const day = page.locator('.day-toggle').first();
+	await day.focus();
+	await page.keyboard.press('Enter');
+	await expect(day).toHaveAttribute('aria-expanded', 'true');
+	await page.keyboard.press('Enter');
+	await expect(day).toHaveAttribute('aria-expanded', 'false');
 });
 
 test.describe('mobile navigation chrome', () => {

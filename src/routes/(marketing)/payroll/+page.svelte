@@ -401,7 +401,7 @@
 					</nav>
 					<dl class="stats compact-stats timecard-hero-stats">
 						<div>
-							<dt>{weekly?.partialTotals ? 'Partial worked hours' : 'Weekly hours worked'}</dt>
+							<dt>{weekly?.partialTotals ? 'Partial worked hours' : 'Hours worked'}</dt>
 							<dd>{weekly?.weekHours ?? 'Incomplete'}</dd>
 							{#if weekly?.weekLeaveHours}
 								<span class="meta"
@@ -512,7 +512,7 @@
 					{/if}
 					<div class="table-scroll">
 						<table class="week-table">
-							<caption>Hours and gross for each day this week.</caption>
+							<caption class="sr-only">Hours and gross for each day this week.</caption>
 							<thead>
 								<tr>
 									<th scope="col" class="day-col">Day</th>
@@ -537,6 +537,7 @@
 											<button
 												type="button"
 												class="day-toggle"
+												data-signal-feedback="off"
 												aria-expanded={expandedDay === day.date}
 												aria-controls={`day-detail-${day.date}`}
 												onclick={(event) => {
@@ -557,25 +558,25 @@
 												{#if day.warning}
 													<span class="warn-chip" title={day.warningDetail ?? day.warning}>!</span>
 												{/if}
+												{#if classes.length > 0}
+													<span class="day-pay-chips" aria-label="Pay classifications earned">
+														{#each classes as payClass (payClass.kind)}
+															<span
+																class={`day-pay-chip day-pay-chip--${payClass.kind}`}
+																title={payClass.label}
+															>
+																<span class="sr-only">{payClass.label}</span>
+															</span>
+														{/each}
+													</span>
+												{/if}
 											</button>
-											{#if classes.length > 0}
-												<span class="day-pay-chips" aria-label="Pay classifications earned">
-													{#each classes as payClass (payClass.kind)}
-														<span
-															class={`day-pay-chip day-pay-chip--${payClass.kind}`}
-															title={payClass.label}
-														>
-															<span class="sr-only">{payClass.label}</span>
-														</span>
-													{/each}
-												</span>
-											{/if}
 										</td>
 										<td>{day.start ?? (day.warning ? '·' : '—')}</td>
 										<td>{day.end ?? (day.warning ? '·' : '—')}</td>
 										<td
 											>{day.workedHours ?? (day.warning ? '·' : '—')}{#if day.paidLeaveHours}<br
-												/><span class="meta">{day.paidLeaveHours} leave</span>{/if}</td
+												/><span class="day-leave">{day.paidLeaveHours} leave</span>{/if}</td
 										>
 										<td>{day.cumulativeHours ?? (day.warning ? '·' : '—')}</td>
 										<td>{day.gross ?? (day.warning ? '·' : '—')}</td>
@@ -785,9 +786,8 @@
 						>
 							<h2 id="add-tour">Add a tour or paid leave</h2>
 							<p class="meta">
-								Enter rings as USPS decimals, for example 10.02 and 15.71. Adds one Carrier's Log
-								row. Miles and weight are optional. Journal totals update automatically. Actual
-								weight, hours and earnings stay private.
+								Use USPS decimal rings (10.02, 15.71). Journal totals update automatically. Weight,
+								hours and earnings stay private.
 							</p>
 							<input type="hidden" name="csrf" value={data.csrf ?? ''} />
 							<input type="hidden" name="week" value={weekly?.serviceWeekStart ?? ''} />
@@ -806,7 +806,7 @@
 								/>
 								<span>Paid leave only (annual or sick)</span>
 							</label>
-							<div class="entry-grid">
+							<div class="entry-grid tour-fields">
 								<div class="field">
 									<label for="entry-date">Date</label>
 									<input
@@ -1707,6 +1707,9 @@
 	}
 
 	.field input[type='date'] {
+		appearance: none;
+		inline-size: min(100%, 15rem);
+		min-block-size: var(--touch-target);
 		text-align: start;
 	}
 
@@ -1903,12 +1906,18 @@
 	.report-actions {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem;
-		margin-top: 0.75rem;
+		gap: 0.5rem 1.25rem;
+		margin-top: var(--space-xs);
 	}
 
 	.report-actions button {
-		margin-top: 0;
+		margin: 0;
+		min-block-size: var(--touch-target);
+		padding-inline: 0;
+		border: 0;
+		color: var(--neon);
+		text-decoration: underline;
+		text-underline-offset: 0.25em;
 	}
 
 	.week-nav {
@@ -1924,7 +1933,7 @@
 		gap: 0;
 		width: 100%;
 		margin-top: var(--space-sm);
-		border: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+		border-block-end: 1px solid var(--border-muted);
 		font-family: var(--font-family-ocr);
 		font-size: var(--font-size-xs);
 		letter-spacing: 0.06em;
@@ -1938,19 +1947,14 @@
 		gap: 0.35rem;
 		min-block-size: var(--touch-target-comfortable);
 		padding: 0.55rem 0.4rem;
-		border-inline-end: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
 		color: var(--text-secondary);
 		text-decoration: none;
 		text-align: center;
-		background: color-mix(in oklab, var(--chrome) 70%, transparent);
+		background: transparent;
 		transition:
 			color var(--duration) var(--ease),
 			background var(--duration) var(--ease),
 			border-color var(--duration) var(--ease);
-	}
-
-	.timecard-week-nav__btn:last-child {
-		border-inline-end: 0;
 	}
 
 	.timecard-week-nav__btn:hover {
@@ -1971,7 +1975,6 @@
 
 	.timecard-week-nav__btn.is-current {
 		color: var(--neon);
-		background: color-mix(in oklab, var(--neon) 14%, var(--panel));
 		box-shadow: inset 0 -2px 0 var(--neon);
 	}
 
@@ -2168,9 +2171,7 @@
 		row-gap: 0.1rem;
 		align-items: center;
 		min-width: 0;
-		padding: 0.45rem 0.4rem;
-		border: 1px solid color-mix(in oklab, var(--border) 32%, transparent);
-		background: color-mix(in oklab, var(--chrome) 55%, transparent);
+		padding-block: 0.35rem;
 	}
 
 	.pay-metric__swatch {
@@ -2183,7 +2184,7 @@
 
 	.pay-metric__label {
 		font-family: var(--font-family-ocr);
-		font-size: 0.58rem;
+		font-size: 0.65rem;
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
 		color: var(--text-secondary);
@@ -2200,17 +2201,14 @@
 
 	.pay-metric--straight {
 		color: var(--pay-straight);
-		border-color: color-mix(in oklab, var(--pay-straight) 45%, transparent);
 	}
 
 	.pay-metric--overtime {
 		color: var(--pay-overtime);
-		border-color: color-mix(in oklab, var(--pay-overtime) 45%, transparent);
 	}
 
 	.pay-metric--penalty {
 		color: var(--pay-penalty);
-		border-color: color-mix(in oklab, var(--pay-penalty) 45%, transparent);
 	}
 
 	.pay-extras {
@@ -2259,35 +2257,62 @@
 		}
 	}
 
+	.week-table > thead > tr,
+	.day-summary {
+		border-block-end: 1px solid var(--border-muted);
+	}
+
+	.week-table > thead > tr > th,
+	.day-summary > td {
+		border: 0;
+		vertical-align: middle;
+		padding-block: 0.25rem;
+	}
+
+	.week-table > thead > tr > th:not(:first-child),
+	.day-summary > td:not(:first-child) {
+		text-align: end;
+		white-space: nowrap;
+	}
+
+	.week-table > thead > tr > th:last-child,
+	.day-summary > td:last-child {
+		padding-inline-end: 0;
+	}
+
+	.day-leave {
+		display: inline-block;
+		color: var(--text-secondary);
+		font-size: 0.65rem;
+		line-height: var(--line-height-tight);
+		white-space: normal;
+	}
+
 	@media (max-width: 39.99rem) {
 		.week-table .day-col,
 		.week-table .day-cell {
-			width: max-content;
+			width: 1%;
 			min-inline-size: 5ch;
 		}
 
-		.week-table .day-cell {
-			display: flex;
-			flex-direction: column;
-			align-items: flex-start;
-			justify-content: center;
-			gap: 0.12rem;
-			line-height: var(--line-height-tight);
-			padding-block: 0.22rem;
-		}
-
-		.week-table .day-summary td {
-			padding-block: 0.22rem;
-			vertical-align: middle;
+		.week-table > thead > tr > th,
+		.day-summary > td {
+			padding-inline-end: 0.25rem;
 		}
 
 		.week-table .day-toggle {
+			flex-wrap: wrap;
+			align-content: center;
+			gap: 0.12rem 0.2rem;
 			line-height: var(--line-height-tight);
 		}
 
+		.week-table .day-name {
+			flex-basis: 100%;
+		}
+
 		.week-table .day-pay-chips {
-			display: flex;
-			width: max-content;
+			display: inline-flex;
 			margin: 0;
 		}
 	}
@@ -2331,6 +2356,7 @@
 	}
 
 	.day-toggle {
+		min-block-size: var(--touch-target);
 		margin: 0;
 		border: 0;
 		padding: 0;
@@ -2421,7 +2447,7 @@
 		color: var(--text-label);
 	}
 
-	#entry-note {
+	.entry-form textarea {
 		box-sizing: border-box;
 		width: 100%;
 		resize: vertical;
@@ -2435,10 +2461,8 @@
 
 	.private-note-text {
 		margin: 0.25rem 0 0;
-		padding: 0.35rem;
 		white-space: pre-wrap;
 		word-break: break-word;
-		border: 1px solid color-mix(in oklab, var(--border) 28%, transparent);
 		font: inherit;
 		font-size: var(--font-size-xs);
 	}
@@ -2586,12 +2610,8 @@
 			gap: 0.3rem;
 		}
 
-		.pay-metric {
-			padding: 0.4rem 0.3rem;
-		}
-
 		.pay-metric__label {
-			font-size: 0.52rem;
+			font-size: 0.6rem;
 		}
 
 		.pay-metric__hours {
@@ -2642,7 +2662,37 @@
 	}
 
 	.entry-form {
+		display: grid;
+		gap: var(--space-sm);
+		min-inline-size: 0;
 		margin-top: 0;
+		background: color-mix(in oklab, var(--panel) 92%, #000 8%);
+	}
+
+	.entry-form > :is(.meta, .field, .check, .entry-grid, button) {
+		margin-top: 0;
+	}
+
+	.entry-form .field :is(input, select, textarea) {
+		min-block-size: var(--touch-target);
+		border: 0;
+		border-block-end: 1px solid var(--border);
+		background: transparent;
+		padding-inline: 0.25rem;
+	}
+
+	.entry-form .field :is(input, select, textarea):focus-visible {
+		outline: 2px solid var(--neon);
+		outline-offset: -2px;
+	}
+
+	.entry-form .check {
+		min-block-size: var(--touch-target);
+	}
+
+	.entry-form > button {
+		justify-self: start;
+		min-block-size: var(--touch-target);
 	}
 
 	.entry-form h2 {
@@ -2651,23 +2701,32 @@
 
 	.entry-grid {
 		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-sm);
 		margin-top: var(--space-sm);
 		min-inline-size: 0;
+	}
+
+	.entry-grid .field {
+		display: grid;
+		grid-template-rows: 1fr auto;
 	}
 
 	.entry-grid .field + .field {
 		margin-top: 0;
 	}
 
+	.tour-fields > .field:first-child {
+		grid-column: 1 / -1;
+	}
+
 	@media (min-width: 40rem) {
-		.entry-grid {
-			grid-template-columns: repeat(3, 1fr);
+		.tour-fields {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 
-		.entry-grid.journal-fields,
-		.lunch-details.entry-grid {
-			grid-template-columns: repeat(2, 1fr);
+		.tour-fields > .field:first-child {
+			grid-column: auto;
 		}
 	}
 
