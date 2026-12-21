@@ -1,3 +1,4 @@
+import { getServiceOffer } from '$lib/data/service-offers';
 import { identity } from '$lib/data/identity';
 import { pagePwaMetadata, pwaAppForPath, type PagePwaMetadata } from '$lib/pwa/apps';
 import { workPageCopy } from '$lib/projects/work-copy';
@@ -413,6 +414,23 @@ export function resolvePageMetadata(request: MetadataRequest): PageMetadata {
 				description: workPageCopy(count).description,
 				canonical: absoluteSiteUrl('/work'),
 				robots: 'noindex',
+				image,
+				jsonLd: structuredBlocks(data)
+			}),
+			pathname,
+			request.status
+		);
+	}
+
+	const service = pathname.startsWith('/services/')
+		? getServiceOffer(pathname.slice('/services/'.length))
+		: undefined;
+	if (service) {
+		return withRoutePwa(
+			pageMetadata({
+				title: service.title,
+				description: service.description,
+				canonical: absoluteSiteUrl(pathname),
 				image,
 				jsonLd: structuredBlocks(data)
 			}),

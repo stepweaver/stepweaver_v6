@@ -18,8 +18,10 @@
 			<h2>Data Collection</h2>
 
 			<p>
-				This build does not run analytics, and the contact form does not deliver or store a message.
-				No personal data is sold or shared with third parties.
+				This site does not run analytics or use tracking cookies. When you submit the contact form,
+				your name, email, message, selected service and any campaign labels in the link are sent
+				through the configured email service so I can respond. Contact data is not sold. The form
+				uses Cloudflare Turnstile to help prevent abuse.
 			</p>
 		</section>
 
