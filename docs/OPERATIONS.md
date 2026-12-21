@@ -19,6 +19,8 @@ pnpm preview
 
 `pnpm preview` builds and runs `wrangler dev`. Wrangler reads `.dev.vars` for local secrets and simulates bindings. That is the local Workers runtime that runs `LambdaDailyBudget`. `pnpm dev` loads bindings through Wrangler's platform proxy, which does not run a Durable Object defined in this same Worker. With a model key set, chat then fails closed and does not call a provider. `pnpm dev` does not write to production KV. Do not commit `.env` or `.dev.vars`.
 
+To preview the complete homepage writing layout without Notion credentials, run `WRITING_SOURCE=fixture pnpm dev`. For your real published notes, unset `WRITING_SOURCE` and configure `NOTION_API_KEY` and `NOTION_BLOG_DB_ID` in the local, Git-ignored `.env`, then restart Vite. Unconfigured, unavailable, and empty catalogs keep the Writing section visible with an appropriate status message.
+
 `WRITING_SOURCE=fixture` serves the in-repo writing fixtures. `WRITING_SOURCE=unavailable` forces the failure state. `JOURNAL_SOURCE=fixture` serves synthetic mileage in development only. `WEATHER_SOURCE=fixture` serves the terminal weather fixture. Playwright sets `STEPWEAVER_E2E=1`. In development, `readServerEnv` then uses the process environment for service keys and ignores platform bindings copied from `.env`. The suite sets writing, journal, and weather fixtures, `CONTACT_EMAIL_ADAPTER=mock`, Turnstile test keys, and empty model keys. A second Playwright server sets `JOURNAL_SOURCE=unavailable`. A production build compiles `dev` to false, so `STEPWEAVER_E2E` and `JOURNAL_SOURCE=fixture` do not apply.
 
 Install Chromium before the browser suite:

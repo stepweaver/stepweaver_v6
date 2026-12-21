@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('mobile home leads with the offer and keeps one header row', async ({ page }) => {
-	for (const width of [390, 464, 768]) {
+	for (const width of [320, 390, 464, 768]) {
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto('/');
 
@@ -30,12 +30,14 @@ test('mobile home leads with the offer and keeps one header row', async ({ page 
 			card.y + card.height <= trigger.y;
 		expect(separated).toBe(true);
 
-		if (width < 640) {
-			const role = await page.locator('.role').boundingBox();
-			const portrait = await page.locator('.portrait-bay').boundingBox();
-			expect(role && card ? role.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.7);
-			expect(portrait?.width ?? 0).toBeGreaterThan(120);
-		}
+		const profile = page.getByRole('region', { name: 'Operator profile' });
+		const role = await profile.locator('.role').boundingBox();
+		const matrix = await profile.locator('.matrix-link').boundingBox();
+		expect(role && card ? role.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
+		expect(matrix && card ? matrix.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
+		await expect(profile.locator('img')).toHaveCount(0);
+		await expect(profile.getByRole('heading', { name: 'Stephen Weaver' })).toBeVisible();
+		await expect(profile.getByText('HMFIC-01')).toBeVisible();
 	}
 
 	await page.setViewportSize({ width: 390, height: 844 });
@@ -55,17 +57,10 @@ test('mobile home leads with the offer and keeps one header row', async ({ page 
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'skynet');
 	await page.reload();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'skynet');
-	const portrait = page.locator('.portrait-bay img');
-	await expect(portrait).toHaveCount(1);
-	await expect(portrait).toHaveAttribute('src', '/images/pixarMe_terminator.png');
-	await expect(portrait).toHaveAttribute('alt', 'Stephen Weaver');
-	await expect
-		.poll(() =>
-			portrait.evaluate(
-				(img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0
-			)
-		)
-		.toBe(true);
+	const profile = page.getByRole('region', { name: 'Operator profile' });
+	await expect(profile.locator('img')).toHaveCount(0);
+	await expect(profile.getByRole('heading', { name: 'Stephen Weaver' })).toBeVisible();
+	await expect(profile.locator('[data-matrix-cell]')).toHaveCount(6);
 
 	await page.getByRole('button', { name: 'Search' }).click();
 	await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
@@ -344,7 +339,7 @@ test('home groups secondary destinations and keeps profile navigation distinct',
 	const profile = page.getByRole('region', { name: 'Operator profile' });
 	await expect(profile.getByRole('link')).toHaveCount(2);
 	const profileName = profile.getByRole('heading', { name: 'Stephen Weaver' });
-	await expect(profileName).toHaveCSS('font-size', '24px');
+	await expect(profileName).toHaveCSS('font-size', '30px');
 	await expect(profile.getByRole('link', { name: 'Open to work' })).toBeVisible();
 	await expect(profile.getByRole('link', { name: 'Occupational Endurance Athlete' })).toBeVisible();
 

@@ -21,25 +21,20 @@
 	}
 </script>
 
-{#if writing.status === 'unavailable'}
-	<section class="writing-home" aria-labelledby="home-writing-heading">
-		<header class="writing-head">
-			<h2 id="home-writing-heading" class="kicker">Writing</h2>
-			<a class="more" href="/writing">View all writing</a>
-		</header>
+<section class="writing-home" aria-labelledby="home-writing-heading">
+	<header class="writing-head">
+		<h2 id="home-writing-heading" class="kicker">Writing</h2>
+		<a class="more" href="/writing">View all writing</a>
+	</header>
+	{#if writing.status === 'unavailable'}
 		<p class="notice" role="status">
 			{pending
 				? 'Loading recent writing…'
 				: 'Writing is temporarily unavailable. This is not an empty archive.'}
 		</p>
-	</section>
-{:else if writing.lead}
-	<section class="writing-home" aria-labelledby="home-writing-heading">
-		<header class="writing-head">
-			<h2 id="home-writing-heading" class="kicker">Writing</h2>
-			<a class="more" href="/writing">View all writing</a>
-		</header>
-
+	{:else if writing.status === 'unconfigured'}
+		<p class="notice" role="status">Writing is not connected in this environment.</p>
+	{:else if writing.lead}
 		<a class="lead" class:has-photo={Boolean(leadCover)} href={`/writing/${writing.lead.slug}`}>
 			{#if leadCover}
 				<figure class="photo">
@@ -97,8 +92,10 @@
 				{/each}
 			</ul>
 		{/if}
-	</section>
-{/if}
+	{:else}
+		<p class="notice" role="status">No published notes yet.</p>
+	{/if}
+</section>
 
 <style>
 	.writing-home {
