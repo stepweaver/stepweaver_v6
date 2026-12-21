@@ -191,8 +191,11 @@ test('matrix link stays in the card on a phone without a layout jump', async ({ 
 		() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1
 	);
 	expect(overflow).toBe(true);
-	const portrait = await page.locator('.portrait-bay').boundingBox();
-	expect(portrait?.width ?? 0).toBeGreaterThan(120);
+	const profile = page.getByRole('region', { name: 'Operator profile' });
+	await expect(profile.locator('img')).toHaveCount(0);
+	const card = await profile.boundingBox();
+	const matrix = await profile.locator('.matrix-link').boundingBox();
+	expect(matrix?.width ?? 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
 });
 
 test('reduced motion keeps a static unplugged matrix panel', async ({ page }) => {
