@@ -1,4 +1,5 @@
 import { BodyTimeoutError, readBoundedBody } from '$lib/server/security/bounded-body';
+import { getServiceOffer, readCampaign } from '$lib/data/service-offers';
 import { identity } from '$lib/data/identity';
 import { createMockMailer, renderContactMail, type Mailer, type OutboundMail } from './mail';
 import { allowMemoryRateLimit, CONTACT_RATE_LIMIT, CONTACT_RATE_WINDOW_MS } from './rate-limit';
@@ -155,7 +156,14 @@ export async function submitContact(input: {
 		);
 	}
 
-	const content = renderContactMail(parsed.value);
+	const context =
+		parsed.value.intent === 'consult'
+			? {
+					service: getServiceOffer(read(form, 'service')),
+					campaign: readCampaign((key) => form.get(key))
+				}
+			: undefined;
+	const content = renderContactMail(parsed.value, context);
 	try {
 		await mailer.send({
 			from: input.env.from?.trim() || 'mock@stepweaver.dev',

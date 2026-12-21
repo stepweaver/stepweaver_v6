@@ -62,6 +62,35 @@ async function submit(overrides: {
 describe('contact submission', () => {
 	beforeEach(() => clearMemoryRateLimit());
 
+	it('includes only recognized service and valid campaign labels in the consulting email', async () => {
+		const mailer = createMockMailer();
+		const result = await submit({
+			fields: fields({
+				service: 'ai-receptionist',
+				utm_source: 'craigslist',
+				utm_campaign: '<script>bad</script>'
+			}),
+			mailer
+		});
+		expect(result.ok).toBe(true);
+		expect(mailer.sent).toHaveLength(1);
+		expect(mailer.sent[0].text).toContain('Service: AI receptionists');
+		expect(mailer.sent[0].text).toContain('utm_source: craigslist');
+		expect(mailer.sent[0].text).not.toContain('utm_campaign:');
+		expect(mailer.sent[0].html).not.toContain('<script>');
+	});
+
+	it('rejects service and campaign labels on hiring inquiries', async () => {
+		const mailer = createMockMailer();
+		const result = await submit({
+			fields: fields({ intent: 'hire', service: 'automation', utm_source: 'nextdoor' }),
+			mailer
+		});
+		expect(result.ok).toBe(true);
+		expect(mailer.sent[0].text).not.toContain('Service:');
+		expect(mailer.sent[0].text).not.toContain('utm_source:');
+	});
+
 	it('rejects an invalid email and does not send', async () => {
 		const mailer = createMockMailer();
 		const result = await submit({ fields: fields({ email: 'not-an-email' }), mailer });

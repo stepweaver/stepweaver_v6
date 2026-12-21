@@ -3,6 +3,7 @@
 	import { env } from '$env/dynamic/public';
 	import { page } from '$app/state';
 	import { mountTurnstile, type TurnstileHandle } from '$lib/contact/turnstile-widget';
+	import { getServiceOffer, readCampaign } from '$lib/data/service-offers';
 	import { identity } from '$lib/data/identity';
 	import { onMount } from 'svelte';
 
@@ -46,6 +47,12 @@
 	let hireActive = $derived(intent === 'hire' || intent === 'brief');
 	let consultActive = $derived(intent !== 'hire' && intent !== 'brief' && intent !== 'general');
 	let generalActive = $derived(intent === 'general');
+	let service = $derived(
+		consultActive ? getServiceOffer(page.url.searchParams.get('service')) : undefined
+	);
+	let campaign = $derived(
+		consultActive ? readCampaign((key) => page.url.searchParams.get(key)) : {}
+	);
 	let siteKey = $derived(env.PUBLIC_TURNSTILE_SITE_KEY ?? '');
 	let name = $state('');
 	let email = $state('');
@@ -121,6 +128,13 @@
 		}}
 	>
 		<input type="hidden" name="intent" value={intentValue} />
+		{#if service}
+			<p class="blurb">Interested in: {service.title}</p>
+			<input type="hidden" name="service" value={service.slug} />
+		{/if}
+		{#each Object.entries(campaign) as [key, value] (key)}
+			<input type="hidden" name={key} {value} />
+		{/each}
 		<input type="hidden" name="opened_at" value={openedAt} />
 		<input type="hidden" name="cf_turnstile_response" value={turnstileToken} />
 
@@ -184,7 +198,7 @@
 				bind:value={message}
 				aria-invalid={form?.fieldErrors?.message ? 'true' : undefined}
 				aria-describedby={form?.fieldErrors?.message ? 'message-error' : undefined}
-				placeholder={copy.placeholder}></textarea>
+				placeholder={service?.question ?? copy.placeholder}></textarea>
 			{#if form?.fieldErrors?.message}
 				<p id="message-error" class="field-error">{form.fieldErrors.message}</p>
 			{/if}

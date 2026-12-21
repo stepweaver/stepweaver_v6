@@ -1,3 +1,4 @@
+import { SERVICE_OFFERS } from '$lib/data/service-offers';
 import { identity, PRIMARY_TITLE, SUPPORTING_LINE } from '$lib/data/identity';
 import { getPublicWorkCards, privateProjectSlugs } from '$lib/projects/publication';
 
@@ -13,6 +14,7 @@ export function publicSitemapPaths(): string[] {
 		'/',
 		'/about',
 		'/services',
+		...SERVICE_OFFERS.map((offer) => `/services/${offer.slug}`),
 		'/writing',
 		'/field-journal',
 		'/writing/rss.xml',

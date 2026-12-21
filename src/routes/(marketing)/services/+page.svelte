@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ActionLink from '$lib/components/ui/ActionLink.svelte';
+	import { SERVICE_OFFERS } from '$lib/data/service-offers';
 	import { AGENT_OWNERSHIP_NOTE, WHAT_I_DO } from '$lib/data/identity';
 </script>
 
@@ -25,6 +26,18 @@
 			<ActionLink href="/about" label="About" />
 		</div>
 	</header>
+
+	<section>
+		<h2 class="section-label">Practical starting points</h2>
+		<div class="offers">
+			{#each SERVICE_OFFERS as offer (offer.slug)}
+				<div class="offer">
+					<h3><a href={`/services/${offer.slug}`}>{offer.title}</a></h3>
+					<p>{offer.description}</p>
+				</div>
+			{/each}
+		</div>
+	</section>
 
 	<section>
 		<div class="section-label">HOW I CAN HELP</div>
@@ -117,12 +130,19 @@
 		padding-block-start: var(--space-md);
 	}
 
-	.offer h2 {
+	.offer h2,
+	.offer h3 {
 		margin-bottom: 0.5rem;
 		color: var(--text);
 		font-family: var(--font-family-ibm);
 		font-size: var(--font-size-lg);
 		line-height: 1.75rem;
+	}
+
+	.offer a {
+		color: var(--neon);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 
 	.offer p,
