@@ -1,6 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const PASSPHRASE = 'e2e-payroll-passphrase';
+
+async function signIn(page: Page) {
+	await page.getByLabel('Username').fill('payroll');
+	await page.getByLabel('Passphrase').fill(PASSPHRASE);
+	await page.getByRole('button', { name: 'Enter' }).click();
+	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toBeVisible();
+	// The client sets the entry date when the form's input handlers are ready.
+	await expect(page.locator('#entry-date')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+}
 
 test('the payroll gate hides the dashboard until the passphrase is posted', async ({ page }) => {
 	const leaked = await page.request.get('/payroll?password=' + PASSPHRASE);
@@ -32,9 +41,7 @@ test('the payroll gate hides the dashboard until the passphrase is posted', asyn
 	expect(page.url()).not.toContain('wrong-passphrase');
 	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toHaveCount(0);
 
-	await page.getByLabel('Passphrase').fill(PASSPHRASE);
-	await page.getByRole('button', { name: 'Enter' }).click();
-	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toBeVisible();
+	await signIn(page);
 	await expect(page.getByRole('navigation', { name: 'Carrier workspace' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Timecard' })).toBeVisible();
 	await expect(page.getByRole('columnheader', { name: 'BT', exact: true })).toBeVisible();
@@ -98,10 +105,7 @@ test('private note writes require an open session and csrf', async ({ page }) =>
 	expect(closedBody).not.toContain('should not persist');
 
 	await page.goto('/payroll');
-	await page.getByLabel('Username').fill('payroll');
-	await page.getByLabel('Passphrase').fill(PASSPHRASE);
-	await page.getByRole('button', { name: 'Enter' }).click();
-	await expect(page.getByRole('heading', { name: 'Operational dashboard' })).toBeVisible();
+	await signIn(page);
 
 	const missingCsrf = await page.request.post('/payroll?/savePrivateNote', {
 		headers: { origin: 'http://localhost:4173' },
@@ -138,9 +142,7 @@ test('a payroll login without the csrf token does not open the dashboard', async
 
 test('journal measurements are entered without a publication toggle', async ({ page }) => {
 	await page.goto('/payroll');
-	await page.getByLabel('Username').fill('payroll');
-	await page.getByLabel('Passphrase').fill(PASSPHRASE);
-	await page.getByRole('button', { name: 'Enter' }).click();
+	await signIn(page);
 	const miles = page.getByLabel('Miles walked (optional)');
 	const weight = page.getByLabel('Weight lbs (optional)');
 
@@ -156,9 +158,7 @@ test('journal measurements are entered without a publication toggle', async ({ p
 
 test('earnings history stays collapsed and opens newest first', async ({ page }) => {
 	await page.goto('/payroll');
-	await page.getByLabel('Username').fill('payroll');
-	await page.getByLabel('Passphrase').fill(PASSPHRASE);
-	await page.getByRole('button', { name: 'Enter' }).click();
+	await signIn(page);
 	await page.getByRole('link', { name: 'Earnings' }).click();
 
 	for (const section of ['weekly-chart', 'annual-chart']) {
@@ -184,9 +184,7 @@ test('earnings history stays collapsed and opens newest first', async ({ page })
 
 test('paid leave can be recorded without a tour or alongside work', async ({ page }) => {
 	await page.goto('/payroll');
-	await page.getByLabel('Username').fill('payroll');
-	await page.getByLabel('Passphrase').fill(PASSPHRASE);
-	await page.getByRole('button', { name: 'Enter' }).click();
+	await signIn(page);
 	const leave = page.getByLabel('Paid leave hours', { exact: true });
 	const leaveOnly = page.getByLabel('Paid leave only (annual or sick)');
 	await expect(leave).toHaveValue('');

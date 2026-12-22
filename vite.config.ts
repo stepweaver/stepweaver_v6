@@ -6,7 +6,13 @@ import { ensureWorkerBudgetExport } from './scripts/ensure-worker-budget-export.
 ensureWorkerBudgetExport();
 
 function cloudflareAdapter() {
-	const plugin = adapter();
+	// Only the Playwright dev servers use local fixtures. Builds use wrangler.jsonc.
+	const plugin = adapter({
+		platformProxy:
+			process.env.STEPWEAVER_E2E === '1'
+				? { configPath: 'e2e/wrangler.jsonc', envFiles: [], persist: false, remoteBindings: false }
+				: undefined
+	});
 	const adapt = plugin.adapt.bind(plugin);
 	plugin.adapt = async (builder) => {
 		await adapt(builder);

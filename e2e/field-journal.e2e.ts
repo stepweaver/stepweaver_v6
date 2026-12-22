@@ -14,7 +14,7 @@ test('renders the public mileage record and its chart', async ({ page }) => {
 	await expect(page.getByRole('heading', { level: 1, name: 'The Long Walk' })).toBeVisible();
 	await expect(page.locator('.total-value')).toHaveText('16');
 	await expect(page.getByText('miles recorded')).toBeVisible();
-	await expect(page.getByText('4 miles')).toBeVisible();
+	await expect(page.getByText('4 miles', { exact: true })).toBeVisible();
 	await expect(page.getByText('12.5 miles')).toBeVisible();
 	await expect(page.getByText('9 miles to 25.')).toBeVisible();
 	await expect(page.getByRole('heading', { name: '2,500-mile goal' })).toBeVisible();

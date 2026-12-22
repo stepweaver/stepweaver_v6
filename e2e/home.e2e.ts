@@ -59,6 +59,7 @@ test('mobile home leads with one profile and keeps one header row', async ({ pag
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'skynet');
 	await page.reload();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'skynet');
+	await expect(page.locator('.site-header .scheme-toggle')).toBeEnabled();
 	const profile = page.getByRole('region', { name: 'Operator profile' });
 	await expect(profile.locator('img')).toHaveCount(0);
 	await expect(profile.getByRole('heading', { name: 'Stephen Weaver' })).toBeVisible();
@@ -371,6 +372,7 @@ test('home groups secondary destinations and keeps profile navigation distinct',
 	await expect(profile.getByRole('link', { name: 'Occupational Endurance Athlete' })).toBeVisible();
 
 	const menu = page.getByRole('button', { name: 'Open navigation menu' });
+	await expect(page.locator('.site-header .scheme-toggle')).toBeEnabled();
 	await menu.click();
 	const navigation = page.getByRole('navigation', { name: 'Mobile' });
 	await navigation.getByRole('link').first().focus();
