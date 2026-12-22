@@ -96,7 +96,7 @@ test('featured writing stays on the homepage without a palette request', async (
 	});
 	const response = await page.goto('/');
 	await expect(page.locator('.lead')).toHaveAttribute('href', '/writing/integration-boundaries');
-	await expect(page.locator('.lead').getByRole('heading', { level: 2 })).toHaveText(
+	await expect(page.locator('.lead').getByRole('heading', { level: 3 })).toHaveText(
 		'Integration boundaries'
 	);
 	await expect(page.getByRole('link', { name: 'Open Terminal' }).first()).toBeVisible();

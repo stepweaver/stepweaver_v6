@@ -76,9 +76,9 @@ async function traces(page: Page) {
 	);
 }
 
-/** Click acknowledgments are not page transitions. */
+/** Ignore the layers of the link's hover and click feedback. */
 async function pageTraces(page: Page) {
-	return (await traces(page)).filter((trace) => trace.animationId !== 'signal-feedback');
+	return (await traces(page)).filter((trace) => !trace.animationId.startsWith('signal-'));
 }
 
 async function settleLambda(page: Page) {

@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 test('heavy snow keeps building irregular banks', async ({ page }) => {
-	test.setTimeout(180_000);
+	// Rendering five minutes of homepage canvas frames can take real time in CI.
+	test.setTimeout(360_000);
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto('/terminal');

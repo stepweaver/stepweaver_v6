@@ -225,8 +225,9 @@ test.describe('desktop signal acquisition', () => {
 			)
 		).toBe(false);
 		await chat.click();
-		await expect(chat).toHaveAttribute('data-test-signal', 'missing');
-		await expect(chat).toHaveAttribute('data-test-rich', '');
+		const launcher = page.getByRole('button', { name: 'Minimize chat' });
+		await expect(launcher).toHaveAttribute('data-test-signal', 'missing');
+		await expect(launcher).toHaveAttribute('data-test-rich', '');
 		await expect(page.getByRole('region', { name: 'λlambda chat' })).toBeVisible();
 	});
 });
