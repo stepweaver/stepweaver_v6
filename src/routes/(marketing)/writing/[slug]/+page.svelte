@@ -41,18 +41,15 @@
 	{#if showCover}
 		<figure class="cover">
 			<img
-				use:coverImageGuard={() => {
+				{@attach coverImageGuard(() => {
 					coverFailed = true;
-				}}
+				})}
 				src={cover}
 				alt={coverAlt}
 				loading="eager"
 				fetchpriority="high"
 				decoding="async"
 				referrerpolicy="no-referrer"
-				onerror={() => {
-					coverFailed = true;
-				}}
 			/>
 		</figure>
 	{/if}

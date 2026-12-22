@@ -39,18 +39,15 @@
 			{#if leadCover}
 				<figure class="photo">
 					<img
-						use:coverImageGuard={() => {
+						{@attach coverImageGuard(() => {
 							if (writing.lead) markCoverFailed(writing.lead.slug);
-						}}
+						})}
 						src={leadCover}
 						alt=""
 						loading="eager"
 						fetchpriority="high"
 						decoding="async"
 						referrerpolicy="no-referrer"
-						onerror={() => {
-							if (writing.lead) markCoverFailed(writing.lead.slug);
-						}}
 					/>
 				</figure>
 			{/if}
@@ -71,13 +68,12 @@
 							{#if cover}
 								<figure class="photo">
 									<img
-										use:coverImageGuard={() => markCoverFailed(post.slug)}
+										{@attach coverImageGuard(() => markCoverFailed(post.slug))}
 										src={cover}
 										alt=""
 										loading="lazy"
 										decoding="async"
 										referrerpolicy="no-referrer"
-										onerror={() => markCoverFailed(post.slug)}
 									/>
 								</figure>
 							{/if}

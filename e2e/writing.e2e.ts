@@ -81,8 +81,24 @@ test('editorial covers appear on the archive, article, and stable image route', 
 	expect(draftImage.status()).toBe(404);
 });
 
-test('a failed editorial image does not leave a broken frame on the article', async ({ page }) => {
+test('server-rendered covers have no inline event handlers', async ({ request }) => {
+	for (const path of ['/', '/writing', '/writing/integration-boundaries']) {
+		const response = await request.get(path);
+		const html = await response.text();
+		expect(html).toContain('/images/lambda_stepweaver.png');
+		expect(html).not.toMatch(/<img\b[^>]*\son(?:load|error)=/i);
+	}
+});
+
+test('a failed editorial image does not leave a broken frame', async ({ page }) => {
 	await page.route('**/images/lambda_stepweaver.png', (route) => route.abort('failed'));
+
+	await page.goto('/');
+	await expect(page.locator('.writing-home .lead')).toBeVisible();
+	await expect(page.locator('.writing-home .lead .photo')).toHaveCount(0);
+
+	await page.goto('/writing');
+	await expect(page.locator('.posts .thumb')).toHaveCount(0);
 
 	await page.goto('/writing/integration-boundaries');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Integration boundaries');
@@ -111,6 +127,7 @@ test('clicking RSS requests the XML document instead of an article page', async 
 	expect(xml).toContain('<rss version="2.0">');
 	expect(xml).toContain('/writing/workflow-handoffs');
 	expect(xml).not.toContain('Unpublished operations note');
+	expect(xml).not.toContain('/yankee-samurai');
 });
 
 test('writing feed and sitemap include published notes only', async ({ request }) => {
@@ -126,6 +143,7 @@ test('writing feed and sitemap include published notes only', async ({ request }
 	expect(body).toContain('/writing/workflow-handoffs');
 	expect(body).not.toContain('/work/silent-auction');
 	expect(body).not.toContain('unpublished-operations-note');
+	expect(body).not.toContain('/yankee-samurai');
 });
 
 test('article heading is fluid on a phone and stays 3rem on desktop', async ({ page }) => {

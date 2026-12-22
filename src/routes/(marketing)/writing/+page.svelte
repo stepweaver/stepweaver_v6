@@ -102,13 +102,12 @@
 						{#if thumb}
 							<a class="thumb" href={`/writing/${post.slug}`} tabindex="-1" aria-hidden="true">
 								<img
-									use:coverImageGuard={() => markCoverFailed(post.slug)}
+									{@attach coverImageGuard(() => markCoverFailed(post.slug))}
 									src={thumb}
 									alt=""
 									loading={index < 2 ? 'eager' : 'lazy'}
 									decoding="async"
 									referrerpolicy="no-referrer"
-									onerror={() => markCoverFailed(post.slug)}
 								/>
 							</a>
 						{/if}
