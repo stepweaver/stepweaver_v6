@@ -1,17 +1,21 @@
 import { expect, test } from '@playwright/test';
 
-test('mobile home leads with the offer and keeps one header row', async ({ page }) => {
+test('mobile home leads with one profile and keeps one header row', async ({ page }) => {
 	for (const width of [320, 390, 464, 768]) {
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto('/');
 
-		const headline = await page.getByRole('heading', { level: 1 }).boundingBox();
-		const cta = await page.getByRole('link', { name: 'Open Terminal' }).first().boundingBox();
-		const card = await page.getByRole('region', { name: 'Operator profile' }).boundingBox();
+		const profile = page.getByRole('region', { name: 'Operator profile' });
+		const card = await profile.boundingBox();
+		const headline = await profile.getByRole('heading', { level: 1 }).boundingBox();
+		const role = await profile.locator('.role').boundingBox();
+		const cta = await profile.getByRole('link', { name: 'Open Terminal' }).boundingBox();
+		const details = await profile.locator('.profile-details').boundingBox();
 		const header = await page.locator('.site-header-inner').boundingBox();
 
-		expect(headline?.y).toBeLessThan(card?.y ?? 0);
-		expect(cta?.y).toBeLessThan(card?.y ?? 0);
+		expect(headline?.y).toBeLessThan(role?.y ?? 0);
+		expect(role?.y).toBeLessThan(cta?.y ?? 0);
+		expect(cta?.y).toBeLessThan(details?.y ?? 0);
 		expect(header?.height ?? 999).toBeLessThan(72);
 		await expect(page.locator('.theme-header').getByLabel('Appearance')).toBeHidden();
 
@@ -30,8 +34,6 @@ test('mobile home leads with the offer and keeps one header row', async ({ page 
 			card.y + card.height <= trigger.y;
 		expect(separated).toBe(true);
 
-		const profile = page.getByRole('region', { name: 'Operator profile' });
-		const role = await profile.locator('.role').boundingBox();
 		const matrix = await profile.locator('.matrix-link').boundingBox();
 		expect(role && card ? role.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
 		expect(matrix && card ? matrix.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
@@ -70,13 +72,15 @@ test('mobile home leads with the offer and keeps one header row', async ({ page 
 	await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
 });
 
-test('desktop home keeps the operator card on the left', async ({ page }) => {
+test('desktop home places profile details beside the introduction', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/');
 
-	const card = await page.getByRole('region', { name: 'Operator profile' }).boundingBox();
-	const headline = await page.getByRole('heading', { level: 1 }).boundingBox();
-	expect(card?.x ?? 0).toBeLessThan(headline?.x ?? 0);
+	const profile = page.getByRole('region', { name: 'Operator profile' });
+	const intro = await profile.locator('.intro').boundingBox();
+	const details = await profile.locator('.profile-details').boundingBox();
+	expect(intro && intro.x + intro.width).toBeLessThan(details?.x ?? 0);
+	expect(intro?.y).toEqual(details?.y);
 	await expect(page.locator('.theme-header').getByLabel('Appearance')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Switch to light theme' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeHidden();
@@ -150,7 +154,7 @@ test('home writing shows one lead story and three recent notes', async ({ page }
 	);
 	await expect(writing.getByRole('link', { name: /Integration boundaries/ })).toHaveCount(1);
 	await expect(writing.getByText('Unpublished operations note')).toHaveCount(0);
-	const hero = page.locator('.hero-copy');
+	const hero = page.getByRole('region', { name: 'Operator profile' });
 	await expect(hero.getByRole('link', { name: 'Open Terminal' })).toBeVisible();
 	await expect(hero.getByRole('link', { name: 'Résumé' })).toBeVisible();
 	await expect(page.getByText('MATRIX LINK')).toBeVisible();
@@ -171,11 +175,16 @@ test('home writing shows one lead story and three recent notes', async ({ page }
 test('home states the consulting identity and hides the project catalog', async ({ page }) => {
 	await page.goto('/');
 
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('Business Systems Developer');
-	await expect(page.getByRole('heading', { level: 1 })).toContainText(
-		'Systems Integration Consultant'
+	const hero = page.getByRole('region', { name: 'Operator profile' });
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stephen Weaver');
+	await expect(hero.locator('.role')).toHaveText(
+		'Business Systems Developer & Systems Integration Consultant'
 	);
-	const hero = page.locator('.hero-copy');
+	await expect(hero.locator('.intro > p')).toHaveText([
+		'I design and build the systems businesses run on.',
+		'My strength is understanding complex operations, recognizing opportunities for improvement, and developing the software, integrations, and automation to realize them.',
+		"I'm driven by an insatiable curiosity about how things work and a persistent conviction that they can work better."
+	]);
 	await expect(hero.getByRole('link', { name: 'Open Terminal' })).toHaveAttribute(
 		'href',
 		'/terminal'
@@ -200,6 +209,29 @@ test('home states the consulting identity and hides the project catalog', async 
 	await expect(page.locator('a[href="/work/stepweaver-dev"]')).toHaveCount(0);
 	await expect(page.locator('a[href="/work/silent-auction"]')).toHaveCount(0);
 	await expect(page.locator('body')).not.toContainText('Silent Auction');
+});
+
+test('only Veteran links to the unlisted Yankee Samurai reflection', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/');
+	const tags = page.getByRole('region', { name: 'Operator profile' }).locator('.tags');
+	await expect(tags.getByRole('listitem')).toHaveText(['Veteran', 'Business Analyst', 'Developer']);
+	await expect(tags.getByRole('link')).toHaveCount(1);
+	const veteran = tags.getByRole('link', { name: 'Veteran', exact: true });
+	await expect(veteran).toHaveAttribute('href', '/yankee-samurai');
+	await expect(page.locator('a[href="/yankee-samurai"]')).toHaveCount(1);
+	await veteran.focus();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/yankee-samurai$/);
+	await expect(page).toHaveTitle('Yankee Samurai | λstepweaver');
+	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
+	const article = page.getByRole('article');
+	await expect(article.getByRole('heading', { level: 1 })).toHaveText('Yankee Samurai');
+	await expect(article.locator('p')).toHaveCount(7);
+	await expect(article.locator('p').first()).toContainText('There is no certificate that says it.');
+	await expect(article.locator('p').last().locator('strong')).toHaveText('that knowledge.');
+	await article.getByRole('link', { name: /Back to profile/i }).click();
+	await expect(veteran).toBeVisible();
 });
 
 test('unpublished project urls stay unavailable', async ({ page }) => {
@@ -267,23 +299,21 @@ test('contact rejects invalid and spam submissions and reports delivery honestly
 	await expect(page.getByText('Your message was sent')).toHaveCount(0);
 });
 
-test('home title keeps each phrase to two lines on a phone', async ({ page }) => {
+test('the name stays on one line and the role fits two lines on a phone', async ({ page }) => {
 	for (const width of [320, 390, 464]) {
 		await page.setViewportSize({ width, height: 800 });
 		await page.goto('/');
 		await page.evaluate(() => document.fonts.ready);
-		const lines = await page.locator('h1 .phrase').evaluateAll((nodes) =>
-			nodes.map((node) => {
-				const style = getComputedStyle(node);
-				const line = parseFloat(style.lineHeight);
-				return Math.round(node.getBoundingClientRect().height / line);
-			})
-		);
-		expect(lines).toHaveLength(2);
-		for (const count of lines) {
-			expect(count).toBeGreaterThanOrEqual(1);
-			expect(count).toBeLessThanOrEqual(2);
-		}
+		const lines = await page
+			.locator('.operator-card h1, .operator-card .role')
+			.evaluateAll((nodes) =>
+				nodes.map((node) => {
+					const style = getComputedStyle(node);
+					const line = parseFloat(style.lineHeight);
+					return Math.round(node.getBoundingClientRect().height / line);
+				})
+			);
+		expect(lines).toEqual([1, 2]);
 		const overflow = await page.evaluate(
 			() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1
 		);
@@ -300,8 +330,7 @@ test('home title keeps each phrase to two lines on a phone', async ({ page }) =>
 	}));
 	expect(Math.round(type.title)).toBe(60);
 	expect(Math.round(type.body)).toBe(16);
-	expect(type.text).toContain('Business Systems Developer');
-	expect(type.text).toContain('Systems Integration Consultant');
+	expect(type.text).toBe('Stephen Weaver');
 });
 
 test('old lab and play links resolve to the terminal and dice roller', async ({ page }) => {
@@ -337,9 +366,7 @@ test('home groups secondary destinations and keeps profile navigation distinct',
 		expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 	}
 	const profile = page.getByRole('region', { name: 'Operator profile' });
-	await expect(profile.getByRole('link')).toHaveCount(2);
-	const profileName = profile.getByRole('heading', { name: 'Stephen Weaver' });
-	await expect(profileName).toHaveCSS('font-size', '30px');
+	await expect(profile.locator('.profile-details').getByRole('link')).toHaveCount(2);
 	await expect(profile.getByRole('link', { name: 'Open to work' })).toBeVisible();
 	await expect(profile.getByRole('link', { name: 'Occupational Endurance Athlete' })).toBeVisible();
 

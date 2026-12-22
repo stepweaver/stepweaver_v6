@@ -359,6 +359,18 @@ export function resolvePageMetadata(request: MetadataRequest): PageMetadata {
 		);
 	}
 
+	// This personal reflection stays outside the public writing catalog.
+	if (pathname === '/yankee-samurai') {
+		return pageMetadata({
+			title: 'Yankee Samurai',
+			description: 'Reflection on language, discipline, and consequence.',
+			canonical: absoluteSiteUrl(pathname),
+			robots: 'noindex, nofollow',
+			ogType: 'article',
+			image
+		});
+	}
+
 	if (pathname === '/writing') {
 		return withRoutePwa(
 			pageMetadata({

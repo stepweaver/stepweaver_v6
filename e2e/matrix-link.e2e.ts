@@ -98,7 +98,9 @@ test('matrix link cycles the uplink and keeps the card height stable', async ({ 
 
 	await expect(page.locator('canvas.circuit-canvas')).toHaveCount(1);
 	await expect(page.locator('canvas.lambda-canvas')).toHaveCount(1);
-	await expect(page.locator('.portrait-bay img').first()).toBeVisible();
+	const profile = page.getByRole('region', { name: 'Operator profile' });
+	await expect(profile.getByRole('heading', { level: 1, name: 'Stephen Weaver' })).toBeVisible();
+	await expect(profile.locator('img')).toHaveCount(0);
 	await expect(page.locator('[data-matrix-cell]')).toHaveCount(6);
 	await expect(page.locator('.matrix-link')).toHaveAttribute('aria-hidden', 'true');
 	await expect(page.locator('.matrix-link [aria-live]')).toHaveCount(0);
@@ -165,9 +167,10 @@ test('matrix link cycles the uplink and keeps the card height stable', async ({ 
 	const heights = watched.log.map((entry) => entry.height).filter((height) => height > 0);
 	expect(new Set(heights).size).toBe(1);
 
-	const card = await page.getByRole('region', { name: 'Operator profile' }).boundingBox();
+	const matrix = await profile.locator('.matrix-link').boundingBox();
 	const headline = await page.getByRole('heading', { level: 1 }).boundingBox();
-	expect(card?.x ?? 0).toBeLessThan(headline?.x ?? 0);
+	expect(matrix?.x).toBeGreaterThan(headline?.x ?? 0);
+	expect(matrix?.y).toBeGreaterThan(headline?.y ?? 0);
 });
 
 test('matrix link stays in the card on a phone without a layout jump', async ({ page }) => {
