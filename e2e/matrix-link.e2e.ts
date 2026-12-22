@@ -176,7 +176,18 @@ test('matrix link cycles the uplink and keeps the card height stable', async ({ 
 test('matrix link stays in the card on a phone without a layout jump', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await watchMatrix(page);
-	await page.goto('/');
+	// Force the font swap even on fast connections.
+	const font = Promise.withResolvers<void>();
+	await page.route('**/fonts/OCRA.woff', async (route) => {
+		await font.promise;
+		await route.continue();
+	});
+	await page.goto('/', { waitUntil: 'domcontentloaded' });
+	const panel = page.locator('.matrix-link');
+	const initialHeight = await panel.evaluate((node) => node.getBoundingClientRect().height);
+	font.resolve();
+	await page.evaluate(() => document.fonts.ready);
+	expect(await panel.evaluate((node) => node.getBoundingClientRect().height)).toBe(initialHeight);
 	await page.waitForFunction(
 		() =>
 			(window as Window & { __matrix?: { log: { phase: string }[] } }).__matrix?.log.some(

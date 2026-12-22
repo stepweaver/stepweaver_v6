@@ -121,6 +121,7 @@
 
 <style>
 	.matrix-link {
+		container-type: inline-size;
 		position: relative;
 		overflow: hidden;
 		border: 1px solid color-mix(in oklch, var(--neon) 25%, transparent);
@@ -212,6 +213,13 @@
 
 	.unplugged {
 		color: var(--danger);
+	}
+
+	/* Keep the same line break in both the fallback font and OCR A. */
+	@container (inline-size < 22rem) {
+		.matrix-header .unplugged {
+			flex-basis: 100%;
+		}
 	}
 
 	.status-line {
