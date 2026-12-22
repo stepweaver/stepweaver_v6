@@ -92,7 +92,11 @@ export const HOMEPAGE_CHAPTER_NOTE =
 	'Currently in a field-operations chapter while building independently. Dates above match the résumé.';
 
 export const OPERATOR_CHAPTER = 'Occupational Endurance Athlete';
-export const OPERATOR_TAGS = ['Veteran', 'Business Analyst', 'Developer'] as const;
+export const OPERATOR_TAGS = [
+	{ label: 'Veteran', href: '/yankee-samurai' },
+	{ label: 'Business Analyst' },
+	{ label: 'Developer' }
+] as const;
 
 export const identity = {
 	name: 'Stephen Weaver',
@@ -102,10 +106,12 @@ export const identity = {
 	roles: ['Business Systems Developer', 'Systems Integration Consultant'] as const,
 	positioning: {
 		eyebrow: 'λstepweaver // systems',
-		headline: 'Business Systems Developer',
-		headlineAccent: '& Systems Integration Consultant',
 		short: 'Business Systems Developer and Systems Integration Consultant.',
-		lede: PROFESSIONAL_SUMMARY[0]
+		lede: 'I design and build the systems businesses run on.',
+		strength:
+			'My strength is understanding complex operations, recognizing opportunities for improvement, and developing the software, integrations, and automation to realize them.',
+		motivation:
+			"I'm driven by an insatiable curiosity about how things work and a persistent conviction that they can work better."
 	},
 	statement: ABOUT_STATEMENT,
 	summary: PROFESSIONAL_SUMMARY,

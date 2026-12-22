@@ -1,19 +1,13 @@
+import type { Attachment } from 'svelte/attachments';
+
 /**
- * Drop a broken editorial image after hydration.
- * Native load errors can fire before Svelte attaches onerror; this catches both.
+ * An attachment avoids the inline event handlers Svelte emits for use: actions
+ * and onerror on server-rendered images. Catch failures before hydration too.
  */
-export function coverImageGuard(
-	node: HTMLImageElement,
-	onBroken: () => void
-): { destroy: () => void } {
-	const dropIfBroken = () => {
+export function coverImageGuard(onBroken: () => void): Attachment<HTMLImageElement> {
+	return (node) => {
+		node.addEventListener('error', onBroken);
 		if (node.complete && node.naturalWidth === 0) onBroken();
-	};
-	dropIfBroken();
-	node.addEventListener('error', dropIfBroken);
-	return {
-		destroy() {
-			node.removeEventListener('error', dropIfBroken);
-		}
+		return () => node.removeEventListener('error', onBroken);
 	};
 }

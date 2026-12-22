@@ -1,0 +1,19 @@
+{
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "stepweaver-browser-tests",
+	"compatibility_date": "2026-08-16",
+	// All simulated visitors share localhost. Keep bounded counters for the
+	// local weather fixture and the test account across the entire suite.
+	"ratelimits": [
+		{
+			"name": "WEATHER_RATE_LIMITER",
+			"namespace_id": "1",
+			"simple": { "limit": 300, "period": 60 }
+		},
+		{
+			"name": "PAYROLL_RATE_LIMITER",
+			"namespace_id": "2",
+			"simple": { "limit": 100, "period": 60 }
+		}
+	]
+}

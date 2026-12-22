@@ -98,7 +98,9 @@ test('matrix link cycles the uplink and keeps the card height stable', async ({ 
 
 	await expect(page.locator('canvas.circuit-canvas')).toHaveCount(1);
 	await expect(page.locator('canvas.lambda-canvas')).toHaveCount(1);
-	await expect(page.locator('.portrait-bay img').first()).toBeVisible();
+	const profile = page.getByRole('region', { name: 'Operator profile' });
+	await expect(profile.getByRole('heading', { level: 1, name: 'Stephen Weaver' })).toBeVisible();
+	await expect(profile.locator('img')).toHaveCount(0);
 	await expect(page.locator('[data-matrix-cell]')).toHaveCount(6);
 	await expect(page.locator('.matrix-link')).toHaveAttribute('aria-hidden', 'true');
 	await expect(page.locator('.matrix-link [aria-live]')).toHaveCount(0);
@@ -165,15 +167,27 @@ test('matrix link cycles the uplink and keeps the card height stable', async ({ 
 	const heights = watched.log.map((entry) => entry.height).filter((height) => height > 0);
 	expect(new Set(heights).size).toBe(1);
 
-	const card = await page.getByRole('region', { name: 'Operator profile' }).boundingBox();
+	const matrix = await profile.locator('.matrix-link').boundingBox();
 	const headline = await page.getByRole('heading', { level: 1 }).boundingBox();
-	expect(card?.x ?? 0).toBeLessThan(headline?.x ?? 0);
+	expect(matrix?.x).toBeGreaterThan(headline?.x ?? 0);
+	expect(matrix?.y).toBeGreaterThan(headline?.y ?? 0);
 });
 
 test('matrix link stays in the card on a phone without a layout jump', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await watchMatrix(page);
-	await page.goto('/');
+	// Force the font swap even on fast connections.
+	const font = Promise.withResolvers<void>();
+	await page.route('**/fonts/OCRA.woff', async (route) => {
+		await font.promise;
+		await route.continue();
+	});
+	await page.goto('/', { waitUntil: 'domcontentloaded' });
+	const panel = page.locator('.matrix-link');
+	const initialHeight = await panel.evaluate((node) => node.getBoundingClientRect().height);
+	font.resolve();
+	await page.evaluate(() => document.fonts.ready);
+	expect(await panel.evaluate((node) => node.getBoundingClientRect().height)).toBe(initialHeight);
 	await page.waitForFunction(
 		() =>
 			(window as Window & { __matrix?: { log: { phase: string }[] } }).__matrix?.log.some(

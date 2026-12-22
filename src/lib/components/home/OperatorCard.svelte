@@ -1,45 +1,64 @@
 <script lang="ts">
 	import MatrixLink from '$lib/components/home/MatrixLink.svelte';
+	import LambdaText from '$lib/components/site/LambdaText.svelte';
+	import ActionLink from '$lib/components/ui/ActionLink.svelte';
 	import { identity, OPERATOR_CHAPTER, OPERATOR_TAGS } from '$lib/data/identity';
 </script>
 
 <section class="operator-card" data-snow-surface="operator-card" aria-label="Operator profile">
-	<header class="card-top">
+	<header class="hero-copy">
 		<div class="profile-line">
-			<p class="label">Profile</p>
-			<p class="label">Profile ID <span class="profile-id">HMFIC-01</span></p>
+			<p class="label eyebrow"><LambdaText text={identity.positioning.eyebrow} /></p>
+			<p class="label"><span class="id-label">Profile ID</span> HMFIC-01</p>
 		</div>
-		<h2>{identity.name}</h2>
+		<h1>{identity.name}</h1>
 		<p class="role">{identity.title}</p>
 	</header>
 
-	<dl class="profile-details">
-		<div class="location">
-			<dt class="label">Location</dt>
-			<dd>{identity.location}</dd>
-		</div>
-		<div class="status">
-			<dt class="label">Availability</dt>
-			<dd><a href="/resume">Open to work</a></dd>
-		</div>
-		<div class="chapter">
-			<dt class="label">Current chapter</dt>
-			<dd><a href="/field-journal">{OPERATOR_CHAPTER}</a></dd>
-		</div>
-	</dl>
+	<div class="intro">
+		<p class="lede">{identity.positioning.lede}</p>
+		<p>{identity.positioning.strength}</p>
+		<p>{identity.positioning.motivation}</p>
 
-	<p class="bio">
-		I define what should exist, connect the moving parts, supervise implementation, and think
-		through failure points before they become expensive.
-	</p>
+		<div class="actions">
+			<ActionLink href="/terminal" label="Open Terminal" variant="primary" />
+			<ActionLink href={identity.links.resume} label="Résumé" />
+		</div>
+		<nav class="find" aria-label="Explore">
+			<a href="/writing">Writing</a>
+			<a href={identity.links.about}>About</a>
+			<a href={identity.links.contact}>Contact</a>
+		</nav>
+	</div>
 
-	<ul class="tags">
-		{#each OPERATOR_TAGS as tag (tag)}
-			<li>{tag}</li>
-		{/each}
-	</ul>
+	<div class="details">
+		<dl class="profile-details">
+			<div class="location">
+				<dt class="label">Location</dt>
+				<dd>{identity.location}</dd>
+			</div>
+			<div>
+				<dt class="label">Availability</dt>
+				<dd><a href={identity.links.resume}>Open to work</a></dd>
+			</div>
+			<div class="chapter">
+				<dt class="label">Current chapter</dt>
+				<dd><a href="/field-journal">{OPERATOR_CHAPTER}</a></dd>
+			</div>
+		</dl>
 
-	<div class="matrix">
+		<ul class="tags">
+			{#each OPERATOR_TAGS as tag (tag.label)}
+				<li>
+					{#if 'href' in tag}
+						<a href={tag.href}>{tag.label}</a>
+					{:else}
+						{tag.label}
+					{/if}
+				</li>
+			{/each}
+		</ul>
+
 		<MatrixLink />
 	</div>
 </section>
@@ -47,19 +66,13 @@
 <style>
 	.operator-card {
 		display: grid;
-		gap: var(--space-md);
-		position: relative;
-		min-inline-size: 0;
-		padding-block: var(--space-md);
-		border-block: 1px solid var(--border-muted);
-		color: var(--text);
-		font-family: var(--font-family-ibm);
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-lg);
+		align-items: start;
 	}
 
-	.card-top {
-		display: grid;
-		gap: var(--space-xs);
-		min-inline-size: 0;
+	.hero-copy {
+		grid-column: 1 / -1;
 	}
 
 	.profile-line {
@@ -67,66 +80,11 @@
 		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: baseline;
-		gap: var(--space-xs) var(--space-md);
+		gap: var(--space-xs);
 	}
 
-	.profile-id {
-		margin-inline-start: var(--space-xs);
-		color: var(--text-secondary);
-	}
-
-	h2 {
-		color: var(--text);
-		font-size: var(--font-size-3xl);
-		line-height: var(--line-height-tight);
-		text-transform: uppercase;
-		overflow-wrap: anywhere;
-	}
-
-	.role {
-		color: var(--neon);
-		font-size: var(--font-size-base);
-		line-height: var(--line-height-snug);
-	}
-
-	.profile-details {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--space-sm) var(--space-md);
-		margin: 0;
-	}
-
-	.profile-details > div {
-		min-inline-size: 0;
-	}
-
-	.chapter {
-		grid-column: 1 / -1;
-	}
-
-	.profile-details dd {
-		margin: 0;
-	}
-
-	.location dd,
-	.profile-details a {
-		display: inline-flex;
-		align-items: center;
-		min-block-size: var(--touch-target);
-		overflow-wrap: anywhere;
-	}
-
-	.profile-details a {
-		color: var(--neon);
-		text-decoration: underline;
-		text-underline-offset: 0.18em;
-	}
-
-	.profile-details a:hover {
-		color: var(--accent);
-	}
-
-	.label {
+	.label,
+	.find {
 		color: var(--text-label);
 		font-family: var(--font-family-ocr);
 		font-size: var(--font-size-xs);
@@ -134,23 +92,135 @@
 		text-transform: uppercase;
 	}
 
-	.bio {
+	.eyebrow,
+	.role,
+	.details a {
+		color: var(--neon);
+	}
+
+	h1 {
+		margin-block: var(--space-sm) var(--space-xs);
+		font-size: clamp(1.75rem, 8.75vw, 3.75rem);
+		line-height: var(--line-height-tight);
+		text-transform: uppercase;
+		overflow-wrap: anywhere;
+	}
+
+	.role {
+		font-size: clamp(var(--font-size-sm), 4.15vw, var(--font-size-xl));
+		line-height: var(--line-height-snug);
+		text-wrap: balance;
+	}
+
+	.intro {
+		max-inline-size: 66ch;
 		color: var(--text-secondary);
-		line-height: var(--line-height-body);
+		text-wrap: pretty;
+	}
+
+	.lede {
+		color: var(--text);
+		font-size: var(--font-size-lg);
+		line-height: var(--line-height-snug);
+	}
+
+	.intro p + p {
+		margin-block-start: var(--space-sm);
+	}
+
+	.actions,
+	.find,
+	.tags {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+
+	.actions {
+		gap: var(--space-sm);
+		margin-block-start: var(--space-lg);
+	}
+
+	.find {
+		column-gap: var(--space-lg);
+		margin-block-start: var(--space-xs);
+		color: var(--text-secondary);
+	}
+
+	.details {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-sm);
+	}
+
+	.profile-details {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-sm) var(--space-md);
+	}
+
+	.chapter {
+		grid-column: 1 / -1;
+	}
+
+	.location dd,
+	a {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--touch-target);
+		overflow-wrap: anywhere;
+	}
+
+	a {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+
+	.find a:hover,
+	.details a:hover {
+		color: var(--accent);
 	}
 
 	.tags {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-xs) var(--space-md);
-	}
-
-	.tags li {
 		color: var(--text-secondary);
-		font-size: var(--font-size-sm);
+		font-size: clamp(var(--font-size-xs), 3.75vw, var(--font-size-sm));
 	}
 
-	.matrix {
-		min-inline-size: 0;
+	.tags li + li::before {
+		content: '·' / '';
+		margin-inline: 0.45em;
+		color: var(--text-label);
+	}
+
+	@media (width < 30rem) {
+		.profile-details {
+			grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
+		}
+	}
+
+	@media (width < 24rem) {
+		.id-label {
+			display: none;
+		}
+
+		.tags li + li::before {
+			margin-inline: 0.25em;
+		}
+	}
+
+	@media (width >= 64rem) {
+		.operator-card {
+			grid-template-columns: minmax(0, 1.65fr) minmax(22rem, 1fr);
+			column-gap: var(--space-2xl);
+			row-gap: var(--space-xl);
+		}
+
+		.intro {
+			font-size: var(--font-size-lg);
+		}
+
+		.lede {
+			font-size: var(--font-size-xl);
+		}
 	}
 </style>

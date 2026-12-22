@@ -44,8 +44,8 @@ export type PaletteViewport = {
 
 const GROUP_ORDER = ['Navigate', 'Writing', 'Work', 'Appearance', 'Ask'] as const;
 
-/** Routes this app does not serve. They stay out even if a caller lists them. */
-const RETIRED_HREFS = new Set([
+/** Keep retired and intentionally unlisted destinations out of search. */
+const EXCLUDED_HREFS = new Set([
 	'/field-journal/lab',
 	'/meshtastic',
 	'/mail-sort-academy',
@@ -105,7 +105,7 @@ function routeEntries(
 	const quiet = query.replace(/\s+/g, ' ').trim() === '';
 	const items: PaletteEntry[] = [];
 	for (const destination of destinations) {
-		if (RETIRED_HREFS.has(destination.href)) continue;
+		if (EXCLUDED_HREFS.has(destination.href)) continue;
 		if (quiet && QUIET_HREFS.has(destination.href)) continue;
 		const copy = ROUTE_COPY[destination.name] ?? {
 			label: destination.name,
