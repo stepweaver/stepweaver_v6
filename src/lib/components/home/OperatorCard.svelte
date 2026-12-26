@@ -47,14 +47,15 @@
 			</div>
 		</dl>
 
-		<img
-			class="portrait"
-			src={identity.portrait}
-			alt="Stephen Weaver"
-			width="1024"
-			height="1536"
-			decoding="async"
-		/>
+		<div class="portrait">
+			<img
+				src={identity.portrait}
+				alt="Stephen Weaver"
+				width="1024"
+				height="1536"
+				decoding="async"
+			/>
+		</div>
 
 		<ul class="tags">
 			{#each OPERATOR_TAGS as tag (tag.label)}
@@ -171,10 +172,18 @@
 	.portrait {
 		display: block;
 		inline-size: min(100%, 9rem);
-		block-size: auto;
 		aspect-ratio: 4 / 5;
+		overflow: hidden;
+	}
+
+	.portrait img {
+		display: block;
+		inline-size: 100%;
+		block-size: 100%;
 		object-fit: cover;
-		object-position: center 10%;
+		object-position: center top;
+		transform: scale(1.65);
+		transform-origin: 43% top;
 	}
 
 	.chapter {
