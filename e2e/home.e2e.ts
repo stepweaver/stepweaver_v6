@@ -9,6 +9,8 @@ test('mobile home leads with one profile and keeps one header row', async ({ pag
 		const card = await profile.boundingBox();
 		const headline = await profile.getByRole('heading', { level: 1 }).boundingBox();
 		const role = await profile.locator('.role').boundingBox();
+		const portraitFrame = await profile.locator('.hero-copy .portrait').boundingBox();
+		const intro = await profile.locator('.intro').boundingBox();
 		const cta = await profile.getByRole('link', { name: 'Open Terminal' }).boundingBox();
 		const details = await profile.locator('.profile-details').boundingBox();
 		const header = await page.locator('.site-header-inner').boundingBox();
@@ -35,7 +37,12 @@ test('mobile home leads with one profile and keeps one header row', async ({ pag
 		expect(separated).toBe(true);
 
 		const matrix = await profile.locator('.matrix-link').boundingBox();
-		expect(role && card ? role.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
+		expect(portraitFrame).not.toBeNull();
+		expect(portraitFrame?.x ?? 0).toBeGreaterThanOrEqual((role?.x ?? 0) + (role?.width ?? 0));
+		expect((portraitFrame?.y ?? 0) + (portraitFrame?.height ?? 0)).toBeLessThanOrEqual(
+			intro?.y ?? 0
+		);
+		expect(portraitFrame?.y ?? Infinity).toBeLessThan((role?.y ?? 0) + (role?.height ?? 0));
 		expect(matrix && card ? matrix.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
 		await expect(profile.getByRole('img', { name: 'Stephen Weaver' })).toBeVisible();
 		await expect(profile.getByRole('heading', { name: 'Stephen Weaver' })).toBeVisible();
@@ -80,10 +87,15 @@ test('desktop home places profile details beside the introduction', async ({ pag
 	const profile = page.getByRole('region', { name: 'Operator profile' });
 	const intro = await profile.locator('.intro').boundingBox();
 	const details = await profile.locator('.profile-details').boundingBox();
-	const portrait = profile.getByRole('img', { name: 'Stephen Weaver' });
+	const portrait = profile.locator('.hero-copy').getByRole('img', { name: 'Stephen Weaver' });
+	const portraitFrame = await profile.locator('.hero-copy .portrait').boundingBox();
 	await expect(portrait).toHaveAttribute('src', '/images/stephen-weaver-portrait.webp');
 	await expect(portrait).toBeVisible();
 	await expect(portrait).toHaveJSProperty('naturalWidth', 1024);
+	expect(portraitFrame).not.toBeNull();
+	expect((portraitFrame?.y ?? 0) + (portraitFrame?.height ?? 0)).toBeLessThanOrEqual(
+		intro?.y ?? 0
+	);
 	expect(intro && intro.x + intro.width).toBeLessThan(details?.x ?? 0);
 	expect(intro?.y).toEqual(details?.y);
 	await expect(page.locator('.theme-header').getByLabel('Appearance')).toBeVisible();
