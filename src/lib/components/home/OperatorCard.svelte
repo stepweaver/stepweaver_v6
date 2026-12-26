@@ -47,6 +47,15 @@
 			</div>
 		</dl>
 
+		<img
+			class="portrait"
+			src={identity.portrait}
+			alt="Stephen Weaver"
+			width="1024"
+			height="1536"
+			decoding="async"
+		/>
+
 		<ul class="tags">
 			{#each OPERATOR_TAGS as tag (tag.label)}
 				<li>
@@ -159,6 +168,15 @@
 		gap: var(--space-sm) var(--space-md);
 	}
 
+	.portrait {
+		display: block;
+		inline-size: min(100%, 9rem);
+		block-size: auto;
+		aspect-ratio: 4 / 5;
+		object-fit: cover;
+		object-position: center 10%;
+	}
+
 	.chapter {
 		grid-column: 1 / -1;
 	}
@@ -208,7 +226,23 @@
 		}
 	}
 
+	@media (width >= 40rem) {
+		.details {
+			grid-template-columns: minmax(0, 1fr) 9rem;
+			align-items: start;
+		}
+
+		.details :global(.matrix-link),
+		.tags {
+			grid-column: 1 / -1;
+		}
+	}
+
 	@media (width >= 64rem) {
+		.profile-details {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
 		.operator-card {
 			grid-template-columns: minmax(0, 1.65fr) minmax(22rem, 1fr);
 			column-gap: var(--space-2xl);

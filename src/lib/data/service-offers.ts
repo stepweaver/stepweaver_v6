@@ -4,7 +4,7 @@ export const SERVICE_OFFERS = [
 		title: 'AI receptionists',
 		headline: 'Capture inquiries even when you cannot answer.',
 		description:
-			'Explore a practical AI receptionist for your small business, with clear call-routing rules and a human fallback.',
+			'Explore AI receptionists for small businesses in Michiana and beyond, with clear call-routing rules and a human fallback.',
 		intro:
 			'When you are on a job, helping a customer, or closed for the day, a ringing phone can interrupt work or become a missed opportunity. I can help assess and implement a call-handling system around your actual business.',
 		outcomes: [
@@ -23,7 +23,7 @@ export const SERVICE_OFFERS = [
 		title: 'Business automation',
 		headline: 'Spend less time moving information between tools.',
 		description:
-			'Workflow automation and systems integration for small businesses that need fewer manual handoffs.',
+			'Workflow automation and systems integration for small businesses in Michiana and beyond that need fewer manual handoffs.',
 		intro:
 			'If you copy information between spreadsheets, email, calendars or other business tools, there may be a simpler way. I start by finding the bottleneck, not by selling a particular platform.',
 		outcomes: [

@@ -100,6 +100,8 @@ describe('page metadata', () => {
 		const meta = resolvePageMetadata({ pathname: '/', status: 200, data: {} });
 		expect(meta.title).toBe(HOME_TITLE);
 		expect(meta.description).toBe(HOME_DESCRIPTION);
+		expect(meta.description).toContain('λstepweaver');
+		expect(meta.description).toContain('Michiana');
 		expect(meta.canonical).toBe('https://www.stepweaver.dev/');
 		expect(meta.ogTitle).toBe(HOME_TITLE);
 		expect(meta.ogType).toBe('website');
@@ -280,7 +282,8 @@ describe('page metadata', () => {
 		expect(unavailable.robots).toBe('noindex');
 
 		const services = resolvePageMetadata({ pathname: '/services', status: 200, data: {} });
-		expect(services.title).toBe('Services | λstepweaver');
+		expect(services.title).toBe('Web development & business automation in Michiana | λstepweaver');
+		expect(services.description).toContain('South Bend');
 		expect(services.canonical).toBe('https://www.stepweaver.dev/services');
 		expect(services.image.url).toBe(shareUrl);
 

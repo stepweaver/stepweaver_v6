@@ -38,6 +38,37 @@ test.describe('server-rendered metadata', () => {
 		);
 		await expect(page.locator('meta[property="article:published_time"]')).toHaveCount(0);
 		await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+		expect(await meta(page, 'meta[name="description"]')).toContain('λstepweaver');
+		const blocks = await page
+			.locator('script[type="application/ld+json"]')
+			.evaluateAll((nodes) => nodes.map((node) => JSON.parse(node.textContent ?? '{}')));
+		expect(blocks.filter((block) => block['@type'] === 'WebSite')).toHaveLength(1);
+		expect(blocks.filter((block) => block['@type'] === 'Organization')).toHaveLength(1);
+		expect(blocks).toContainEqual(
+			expect.objectContaining({
+				'@type': 'WebSite',
+				name: 'λstepweaver',
+				alternateName: 'stepweaver',
+				publisher: { '@id': 'https://www.stepweaver.dev/#organization' }
+			})
+		);
+		const business = blocks.find((block) => block['@type'] === 'Organization');
+		expect(business).toMatchObject({
+			'@id': 'https://www.stepweaver.dev/#organization',
+			name: 'λstepweaver',
+			alternateName: 'stepweaver',
+			areaServed: expect.arrayContaining(['South Bend, Indiana', 'Granger, Indiana']),
+			founder: { '@id': 'https://www.stepweaver.dev/#person' }
+		});
+		expect(business).not.toHaveProperty('address');
+		expect(blocks).toContainEqual(
+			expect.objectContaining({
+				'@type': 'Person',
+				name: 'Stephen Weaver',
+				image: 'https://www.stepweaver.dev/images/stephen-weaver-portrait.webp',
+				worksFor: { '@id': 'https://www.stepweaver.dev/#organization' }
+			})
+		);
 	});
 
 	test('a published article uses its own title, excerpt, dates, and tags', async ({
@@ -153,6 +184,10 @@ test.describe('server-rendered metadata', () => {
 		await expect(page).toHaveTitle('Resume | λstepweaver');
 		await page.goto('/services');
 		expect(await meta(page, 'meta[name="description"]')).toContain('systems integration');
+		await expect(page).toHaveTitle(
+			'Web development & business automation in Michiana | λstepweaver'
+		);
+		await expect(page.getByText('I meet clients in South Bend', { exact: false })).toBeVisible();
 		await page.goto('/contact');
 		await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
 			'href',
