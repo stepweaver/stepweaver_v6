@@ -233,7 +233,9 @@ function withRoutePwa(meta: PageMetadata, pathname: string, status: number): Pag
 function structuredBlocks(data: Record<string, unknown> | null): unknown[] {
 	const structured = asRecord(data?.structuredData);
 	if (!structured) return [];
-	return [structured.website, structured.organization, structured.person].filter((block) => block != null);
+	return [structured.website, structured.organization, structured.person].filter(
+		(block) => block != null
+	);
 }
 
 function writingCanonical(data: Record<string, unknown>): string {

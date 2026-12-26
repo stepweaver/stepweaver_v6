@@ -1,11 +1,7 @@
 <script lang="ts">
 	import ActionLink from '$lib/components/ui/ActionLink.svelte';
 	import { SERVICE_OFFERS } from '$lib/data/service-offers';
-	import {
-	AGENT_OWNERSHIP_NOTE,
-	BUSINESS_SERVICE_AREA_COPY,
-	WHAT_I_DO
-} from '$lib/data/identity';
+	import { AGENT_OWNERSHIP_NOTE, BUSINESS_SERVICE_AREA_COPY, WHAT_I_DO } from '$lib/data/identity';
 </script>
 
 <div class="services">
