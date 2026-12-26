@@ -38,11 +38,13 @@ test('mobile home leads with one profile and keeps one header row', async ({ pag
 
 		const matrix = await profile.locator('.matrix-link').boundingBox();
 		expect(portraitFrame).not.toBeNull();
-		expect(portraitFrame?.x ?? 0).toBeGreaterThanOrEqual((role?.x ?? 0) + (role?.width ?? 0));
+		expect(headline && card ? headline.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
+		expect(role && card ? role.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
+		expect(portraitFrame?.width ?? 0).toBeGreaterThanOrEqual(128);
 		expect((portraitFrame?.y ?? 0) + (portraitFrame?.height ?? 0)).toBeLessThanOrEqual(
 			intro?.y ?? 0
 		);
-		expect(portraitFrame?.y ?? Infinity).toBeLessThan((role?.y ?? 0) + (role?.height ?? 0));
+		expect(portraitFrame?.y ?? 0).toBeGreaterThanOrEqual((role?.y ?? 0) + (role?.height ?? 0));
 		expect(matrix && card ? matrix.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
 		await expect(profile.getByRole('img', { name: 'Stephen Weaver' })).toBeVisible();
 		await expect(profile.getByRole('heading', { name: 'Stephen Weaver' })).toBeVisible();
@@ -89,10 +91,12 @@ test('desktop home places profile details beside the introduction', async ({ pag
 	const details = await profile.locator('.profile-details').boundingBox();
 	const portrait = profile.locator('.hero-copy').getByRole('img', { name: 'Stephen Weaver' });
 	const portraitFrame = await profile.locator('.hero-copy .portrait').boundingBox();
+	const role = await profile.locator('.role').boundingBox();
 	await expect(portrait).toHaveAttribute('src', '/images/stephen-weaver-portrait.webp');
 	await expect(portrait).toBeVisible();
 	await expect(portrait).toHaveJSProperty('naturalWidth', 1024);
 	expect(portraitFrame).not.toBeNull();
+	expect(portraitFrame?.x ?? 0).toBeGreaterThanOrEqual((role?.x ?? 0) + (role?.width ?? 0));
 	expect((portraitFrame?.y ?? 0) + (portraitFrame?.height ?? 0)).toBeLessThanOrEqual(
 		intro?.y ?? 0
 	);

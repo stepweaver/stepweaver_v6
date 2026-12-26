@@ -85,8 +85,8 @@
 	.hero-copy {
 		grid-column: 1 / -1;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) clamp(5rem, 19vw, 9rem);
-		gap: var(--space-sm) var(--space-lg);
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-sm);
 		align-items: start;
 	}
 
@@ -181,7 +181,7 @@
 
 	.portrait {
 		display: block;
-		inline-size: 100%;
+		inline-size: min(100%, 10rem);
 		aspect-ratio: 4 / 5;
 		overflow: hidden;
 	}
@@ -246,6 +246,11 @@
 	}
 
 	@media (width >= 64rem) {
+		.hero-copy {
+			grid-template-columns: minmax(0, 1fr) 10rem;
+			column-gap: var(--space-lg);
+		}
+
 		.operator-card {
 			grid-template-columns: minmax(0, 1.65fr) minmax(22rem, 1fr);
 			column-gap: var(--space-2xl);
