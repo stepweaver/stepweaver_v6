@@ -11,8 +11,19 @@
 			<p class="label eyebrow"><LambdaText text={identity.positioning.eyebrow} /></p>
 			<p class="label"><span class="id-label">Profile ID</span> HMFIC-01</p>
 		</div>
-		<h1>{identity.name}</h1>
-		<p class="role">{identity.title}</p>
+		<div class="identity-copy">
+			<h1>{identity.name}</h1>
+			<p class="role">{identity.title}</p>
+		</div>
+		<div class="portrait">
+			<img
+				src={identity.portrait}
+				alt="Stephen Weaver"
+				width="1024"
+				height="1536"
+				decoding="async"
+			/>
+		</div>
 	</header>
 
 	<div class="intro">
@@ -47,16 +58,6 @@
 			</div>
 		</dl>
 
-		<div class="portrait">
-			<img
-				src={identity.portrait}
-				alt="Stephen Weaver"
-				width="1024"
-				height="1536"
-				decoding="async"
-			/>
-		</div>
-
 		<ul class="tags">
 			{#each OPERATOR_TAGS as tag (tag.label)}
 				<li>
@@ -83,9 +84,18 @@
 
 	.hero-copy {
 		grid-column: 1 / -1;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) clamp(5rem, 19vw, 9rem);
+		gap: var(--space-sm) var(--space-lg);
+		align-items: start;
+	}
+
+	.identity-copy {
+		min-inline-size: 0;
 	}
 
 	.profile-line {
+		grid-column: 1 / -1;
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: space-between;
@@ -109,7 +119,7 @@
 	}
 
 	h1 {
-		margin-block: var(--space-sm) var(--space-xs);
+		margin-block: 0 var(--space-xs);
 		font-size: clamp(1.75rem, 8.75vw, 3.75rem);
 		line-height: var(--line-height-tight);
 		text-transform: uppercase;
@@ -171,7 +181,7 @@
 
 	.portrait {
 		display: block;
-		inline-size: min(100%, 9rem);
+		inline-size: 100%;
 		aspect-ratio: 4 / 5;
 		overflow: hidden;
 	}
@@ -235,23 +245,7 @@
 		}
 	}
 
-	@media (width >= 40rem) {
-		.details {
-			grid-template-columns: minmax(0, 1fr) 9rem;
-			align-items: start;
-		}
-
-		.details :global(.matrix-link),
-		.tags {
-			grid-column: 1 / -1;
-		}
-	}
-
 	@media (width >= 64rem) {
-		.profile-details {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
 		.operator-card {
 			grid-template-columns: minmax(0, 1.65fr) minmax(22rem, 1fr);
 			column-gap: var(--space-2xl);
