@@ -37,7 +37,7 @@ test('mobile home leads with one profile and keeps one header row', async ({ pag
 		const matrix = await profile.locator('.matrix-link').boundingBox();
 		expect(role && card ? role.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
 		expect(matrix && card ? matrix.width : 0).toBeGreaterThan((card?.width ?? 0) * 0.9);
-		await expect(profile.locator('img')).toHaveCount(0);
+		await expect(profile.getByRole('img', { name: 'Stephen Weaver' })).toBeVisible();
 		await expect(profile.getByRole('heading', { name: 'Stephen Weaver' })).toBeVisible();
 		await expect(profile.getByText('HMFIC-01')).toBeVisible();
 	}
@@ -61,7 +61,7 @@ test('mobile home leads with one profile and keeps one header row', async ({ pag
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'skynet');
 	await expect(page.locator('.site-header .scheme-toggle')).toBeEnabled();
 	const profile = page.getByRole('region', { name: 'Operator profile' });
-	await expect(profile.locator('img')).toHaveCount(0);
+	await expect(profile.getByRole('img', { name: 'Stephen Weaver' })).toBeVisible();
 	await expect(profile.getByRole('heading', { name: 'Stephen Weaver' })).toBeVisible();
 	await expect(profile.locator('[data-matrix-cell]')).toHaveCount(6);
 
@@ -80,6 +80,10 @@ test('desktop home places profile details beside the introduction', async ({ pag
 	const profile = page.getByRole('region', { name: 'Operator profile' });
 	const intro = await profile.locator('.intro').boundingBox();
 	const details = await profile.locator('.profile-details').boundingBox();
+	const portrait = profile.getByRole('img', { name: 'Stephen Weaver' });
+	await expect(portrait).toHaveAttribute('src', '/images/stephen-weaver-portrait.webp');
+	await expect(portrait).toBeVisible();
+	await expect(portrait).toHaveJSProperty('naturalWidth', 1024);
 	expect(intro && intro.x + intro.width).toBeLessThan(details?.x ?? 0);
 	expect(intro?.y).toEqual(details?.y);
 	await expect(page.locator('.theme-header').getByLabel('Appearance')).toBeVisible();

@@ -1,5 +1,5 @@
 import { getServiceOffer } from '$lib/data/service-offers';
-import { identity } from '$lib/data/identity';
+import { BUSINESS_DESCRIPTION, identity } from '$lib/data/identity';
 import { pagePwaMetadata, pwaAppForPath, type PagePwaMetadata } from '$lib/pwa/apps';
 import { workPageCopy } from '$lib/projects/work-copy';
 import type { WritingEntry } from '$lib/writing/types';
@@ -7,13 +7,13 @@ import type { WritingEntry } from '$lib/writing/types';
 import { absoluteSiteUrl } from './origin';
 import { articleShareImage, SHARE_CARD, shareImageFor, type ShareImage } from './share-image';
 
-export const SITE_NAME = 'λstepweaver';
+export const SITE_NAME = identity.brand;
 export const SITE_LOCALE = 'en_US';
 export const DEFAULT_IMAGE_ALT = SHARE_CARD.alt;
 export const ARTICLE_DESCRIPTION_FALLBACK = 'A published note by Stephen Weaver on λstepweaver.';
 
 export const HOME_TITLE = `${identity.name} | ${identity.title}`;
-export const HOME_DESCRIPTION = `${identity.name}. ${identity.positioning.short} ${identity.positioning.lede}`;
+export const HOME_DESCRIPTION = BUSINESS_DESCRIPTION;
 
 const PAGE_TITLE_SUFFIX = ` | ${SITE_NAME}`;
 
@@ -34,9 +34,9 @@ const STATIC_PAGES: Record<string, StaticPage> = {
 			'Stephen Weaver, Business Systems Developer and Systems Integration Consultant. Professional background in analysis, integration, automation, and business-facing software.'
 	},
 	'/services': {
-		title: 'Services',
+		title: 'Web development & business automation in Michiana',
 		description:
-			'Business analysis, systems integration, automation, custom software, and applied AI for real operations.'
+			'Web development, systems integration, automation and custom software for businesses in South Bend, Mishawaka, Granger, Elkhart and beyond.'
 	},
 	'/contact': {
 		title: 'Contact',
@@ -233,7 +233,7 @@ function withRoutePwa(meta: PageMetadata, pathname: string, status: number): Pag
 function structuredBlocks(data: Record<string, unknown> | null): unknown[] {
 	const structured = asRecord(data?.structuredData);
 	if (!structured) return [];
-	return [structured.website, structured.person].filter((block) => block != null);
+	return [structured.website, structured.organization, structured.person].filter((block) => block != null);
 }
 
 function writingCanonical(data: Record<string, unknown>): string {

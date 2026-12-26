@@ -6,6 +6,20 @@
 
 export const PRIMARY_TITLE = 'Business Systems Developer & Systems Integration Consultant';
 
+export const BUSINESS_DESCRIPTION =
+	'λstepweaver is Stephen Weaver’s independent, veteran-owned consultancy for web development, business automation and systems integration in Michiana.';
+
+export const BUSINESS_SERVICE_AREAS = [
+	'South Bend, Indiana',
+	'Mishawaka, Indiana',
+	'Granger, Indiana',
+	'Elkhart, Indiana',
+	'Michiana'
+] as const;
+
+export const BUSINESS_SERVICE_AREA_COPY =
+	'I meet clients in South Bend, Mishawaka, Granger, Elkhart and the surrounding Michiana area by appointment, and work remotely with clients elsewhere.';
+
 export const SUPPORTING_LINE =
 	'Business analysis · systems integration · automation · custom software · applied AI';
 
@@ -101,6 +115,8 @@ export const OPERATOR_TAGS = [
 export const identity = {
 	name: 'Stephen Weaver',
 	brand: 'λstepweaver',
+	alternateName: 'stepweaver',
+	portrait: '/images/stephen-weaver-portrait.webp',
 	site: 'stepweaver.dev',
 	title: PRIMARY_TITLE,
 	roles: ['Business Systems Developer', 'Systems Integration Consultant'] as const,

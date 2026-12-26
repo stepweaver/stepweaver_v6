@@ -1,7 +1,11 @@
 <script lang="ts">
 	import ActionLink from '$lib/components/ui/ActionLink.svelte';
 	import { SERVICE_OFFERS } from '$lib/data/service-offers';
-	import { AGENT_OWNERSHIP_NOTE, WHAT_I_DO } from '$lib/data/identity';
+	import {
+	AGENT_OWNERSHIP_NOTE,
+	BUSINESS_SERVICE_AREA_COPY,
+	WHAT_I_DO
+} from '$lib/data/identity';
 </script>
 
 <div class="services">
@@ -13,8 +17,8 @@
 		<div class="lede">
 			<p>
 				I help when a workflow, an integration, or a piece of software is in the way of the work.
-				This is not an agency menu and not a list of unverified case studies.
 			</p>
+			<p>{BUSINESS_SERVICE_AREA_COPY}</p>
 		</div>
 
 		<div class="intro-actions">
@@ -99,6 +103,10 @@
 		color: var(--text-secondary);
 		font-size: var(--font-size-sm);
 		line-height: 1.25rem;
+	}
+
+	.lede p + p {
+		margin-block-start: var(--space-sm);
 	}
 
 	.intro-actions {
