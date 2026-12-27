@@ -63,6 +63,7 @@ export default defineConfig({
 			testMatch: [
 				'**/mobile-form-navigation.e2e.ts',
 				'**/signal-feedback.e2e.ts',
+				'**/image-protection.e2e.ts',
 				'**/edgeless-layout.e2e.ts'
 			],
 			use: {
