@@ -75,18 +75,14 @@ describe('simple shift sharing', () => {
 				'Hours worked: 8.00 hours (8h 00m)',
 				'Begin tour: 8.00',
 				'End tour: 16.50',
-				'Unpaid break: 0.50 hours (0h 30m)',
-				'Out to lunch: 12.00',
-				'Cross Craft: Yes — Rural',
 				'Work performed: Rural',
-				'Rural hours: 8.00 hours (8h 00m)',
-				'City hours: 0.00 hours (0h 00m)',
 				'',
 				'via stepweaver.dev'
 			].join('\n')
 		);
-		expect(result?.text).toContain('Cross Craft: Yes — Rural');
-		expect(result?.text).toContain('Rural hours: 8.00 hours');
+		expect(result?.text).toContain('Work performed: Rural');
+		expect(result?.text).not.toContain('Rural hours:');
+		expect(result?.text).not.toContain('City hours:');
 		expect(result?.text).not.toContain('Notes:');
 		expect(result?.text).not.toContain('/payroll');
 		expect(result?.text).not.toContain('100');
