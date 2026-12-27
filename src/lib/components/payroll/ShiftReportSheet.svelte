@@ -31,7 +31,7 @@
 		onclose: () => void;
 	} = $props();
 
-	let includeNotes = $state(true);
+	let includeNotes = $state(false);
 	let statusMessage = $state('');
 	let sharing = $state(false);
 	const scope = $derived.by((): ReportScope => {

@@ -43,11 +43,8 @@ export function buildShiftShare(input: {
 			const prefix = day.shifts.length > 1 ? `Tour ${index + 1} — ` : '';
 			lines.push(
 				`${prefix}Begin tour: ${shift.beginTour ?? 'Not recorded'}`,
-				`${prefix}End tour: ${shift.endTour ?? 'Not recorded'}`,
-				`${prefix}Unpaid break: ${hours(shift.unpaidBreakUnits)}`
+				`${prefix}End tour: ${shift.endTour ?? 'Not recorded'}`
 			);
-			if (shift.outToLunch) lines.push(`Out to lunch: ${shift.outToLunch}`);
-			if (shift.inFromLunch) lines.push(`In from lunch: ${shift.inFromLunch}`);
 		}
 		const rural = day.shifts.filter((shift) => shift.crossCraft);
 		if (rural.length) {
@@ -55,15 +52,24 @@ export function buildShiftShare(input: {
 				const units = shift.crossCraft?.ruralUnits ?? null;
 				return sum === null || units === null ? null : sum + units;
 			}, 0);
-			const cityTotal = total === null || ruralTotal === null ? null : total - ruralTotal;
-			lines.push(
-				'Cross Craft: Yes — Rural',
-				`Work performed: ${cityTotal === null ? 'Rural (split not confirmed)' : cityTotal === 0 ? 'Rural' : 'Both city and rural'}`,
-				`Rural hours: ${hours(overlap ? null : ruralTotal)}`,
-				`City hours: ${hours(overlap ? null : cityTotal)}`
-			);
+			const cityTotal =
+				overlap || total === null || ruralTotal === null ? null : total - ruralTotal;
+			if (cityTotal === null || cityTotal < 0) {
+				lines.push('Work performed: Rural (split not confirmed)');
+				if (!overlap && cityTotal === null && ruralTotal !== null) {
+					lines.push(`Rural hours: ${hours(ruralTotal)}`);
+				}
+			} else if (cityTotal === 0) {
+				lines.push('Work performed: Rural');
+			} else {
+				lines.push(
+					'Work performed: Both city and rural',
+					`Rural hours: ${hours(ruralTotal)}`,
+					`City hours: ${hours(cityTotal)}`
+				);
+			}
 		} else {
-			lines.push('Work performed: City', 'Cross Craft: Not flagged');
+			lines.push('Work performed: City');
 		}
 		if (includeNotes) {
 			const notes = [

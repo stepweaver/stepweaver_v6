@@ -324,24 +324,81 @@ describe('report privacy and snapshot', () => {
 });
 
 describe('sharing fallback and print layout', () => {
-	it('shares recorded rings, lunch and city/rural hours without pay details', () => {
-		const data = catalog();
-		data.days[0].shifts[0].crossCraft = { ruralUnits: 225, note: null };
-		const shared = buildShiftShare({
+	function sharedDay(data: ReportCatalog, includeNotes = false) {
+		return buildShiftShare({
 			catalog: data,
 			profile: { displayName: 'Alex Carrier', position: 'City Carrier', station: 'Main Office' },
 			activity: [],
 			discrepancies: [],
 			scope: { kind: 'shift', date: '2026-11-16' },
-			includeNotes: false
+			includeNotes
 		});
-		expect(shared?.text).toContain('Begin tour: 8.00');
-		expect(shared?.text).toContain('End tour: 16.50');
-		expect(shared?.text).toContain('Unpaid break: 0.50 hours');
-		expect(shared?.text).toContain('Work performed: Both city and rural');
-		expect(shared?.text).toContain('Rural hours: 2.25 hours');
-		expect(shared?.text).toContain('City hours: 5.75 hours');
-		expect(shared?.text).not.toContain('hourly rate');
+	}
+
+	it('shares recorded rings and the split only for mixed craft work', () => {
+		const data = catalog();
+		data.days[0].shifts[0].crossCraft = { ruralUnits: 225, note: null };
+		data.days[0].shifts[0].inFromLunch = '12.50';
+		const shared = sharedDay(data);
+		expect(shared?.text).toBe(
+			[
+				'Employee Shift Report',
+				'Alex Carrier — City Carrier',
+				'',
+				'Date: 2026-11-16',
+				'Hours worked: 8.00 hours (8h 00m)',
+				'Begin tour: 8.00',
+				'End tour: 16.50',
+				'Work performed: Both city and rural',
+				'Rural hours: 2.25 hours (2h 15m)',
+				'City hours: 5.75 hours (5h 45m)',
+				'',
+				'via stepweaver.dev'
+			].join('\n')
+		);
+	});
+
+	it('does not repeat all-city hours or mention breaks even when recorded', () => {
+		const shared = sharedDay(catalog());
+		expect(shared?.text).toBe(
+			[
+				'Employee Shift Report',
+				'Alex Carrier — City Carrier',
+				'',
+				'Date: 2026-11-16',
+				'Hours worked: 8.00 hours (8h 00m)',
+				'Begin tour: 8.00',
+				'End tour: 16.50',
+				'Work performed: City',
+				'',
+				'via stepweaver.dev'
+			].join('\n')
+		);
+	});
+
+	it('preserves uncertainty instead of inventing a craft split', () => {
+		const data = catalog();
+		data.days[0].shifts[0].crossCraft = { ruralUnits: null, note: null };
+		const shared = sharedDay(data);
+		expect(shared?.text).toContain('Work performed: Rural (split not confirmed)');
+		expect(shared?.text).not.toContain('Rural hours:');
+		expect(shared?.text).not.toContain('City hours:');
+	});
+
+	it('keeps overlapping hours unconfirmed without promising a craft split', () => {
+		const data = catalog();
+		data.days[0].shifts[0].reasons = ['overlapping-shifts'];
+		data.days[0].shifts[0].crossCraft = { ruralUnits: 800, note: null };
+		const shared = sharedDay(data);
+		expect(shared?.text).toContain('Hours worked: Not confirmed');
+		expect(shared?.text).toContain('Work performed: Rural (split not confirmed)');
+		expect(shared?.text).not.toContain('Rural hours:');
+	});
+
+	it('retains notes when explicitly included', () => {
+		const data = catalog();
+		expect(sharedDay(data)?.text).not.toContain('Kept the relay case.');
+		expect(sharedDay(data, true)?.text).toContain('Notes:\n- Kept the relay case.');
 	});
 
 	it('uses the clipboard or a download when native sharing is unavailable', () => {
@@ -363,6 +420,7 @@ describe('sharing fallback and print layout', () => {
 		expect(source).toContain('@media print');
 		expect(source).toContain('#ffffff');
 		expect(source).toContain('white-space: pre-wrap');
+		expect(source).toContain('let includeNotes = $state(false)');
 		expect(source).toContain('navigator.share({ text: preview.text })');
 		expect(source).toContain('overflow-wrap: anywhere');
 		expect(source).not.toContain('includePay');
