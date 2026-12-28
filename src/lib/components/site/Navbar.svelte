@@ -26,7 +26,7 @@
 	}
 
 	function onKey(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || !menuOpen) return;
+		if (event.key !== 'Escape' || !menuOpen || document.querySelector('dialog:modal')) return;
 		if (event.target instanceof Element && event.target.closest('select')) return;
 		menuOpen = false;
 		menuButton?.focus();
@@ -48,7 +48,12 @@
 		</nav>
 
 		<div class="header-tools">
-			<button type="button" class="palette-link" onclick={requestPaletteToggle}>
+			<button
+				type="button"
+				class="palette-link"
+				aria-haspopup="dialog"
+				onclick={requestPaletteToggle}
+			>
 				<SignalLabel text="Search" />
 				<SignalLayers />
 			</button>

@@ -8,6 +8,12 @@
 		-moz-osx-font-smoothing: grayscale;
 	}
 
+	@media (prefers-reduced-motion: reduce) {
+		html {
+			scroll-behavior: auto;
+		}
+	}
+
 	body {
 		min-block-size: 100vh;
 		min-block-size: 100dvb;

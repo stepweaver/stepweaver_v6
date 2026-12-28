@@ -462,7 +462,7 @@ export function summarizeMileage(records: readonly MileageRecord[], today: strin
 	const day = calendarDate(today);
 	if (!day) throw new Error('today is not a calendar date');
 	assertClean(records);
-	const ordered = [...records].sort((a, b) => a.date.localeCompare(b.date));
+	const ordered = records.toSorted((a, b) => a.date.localeCompare(b.date));
 	const totals = sumRecords(ordered);
 	const firstDate = ordered[0]?.date ?? null;
 	const lastDate = ordered.at(-1)?.date ?? null;

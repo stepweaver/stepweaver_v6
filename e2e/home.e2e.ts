@@ -97,9 +97,7 @@ test('desktop home places profile details beside the introduction', async ({ pag
 	await expect(portrait).toHaveJSProperty('naturalWidth', 1024);
 	expect(portraitFrame).not.toBeNull();
 	expect(portraitFrame?.x ?? 0).toBeGreaterThanOrEqual((role?.x ?? 0) + (role?.width ?? 0));
-	expect((portraitFrame?.y ?? 0) + (portraitFrame?.height ?? 0)).toBeLessThanOrEqual(
-		intro?.y ?? 0
-	);
+	expect((portraitFrame?.y ?? 0) + (portraitFrame?.height ?? 0)).toBeLessThanOrEqual(intro?.y ?? 0);
 	expect(intro && intro.x + intro.width).toBeLessThan(details?.x ?? 0);
 	expect(intro?.y).toEqual(details?.y);
 	await expect(page.locator('.theme-header').getByLabel('Appearance')).toBeVisible();
@@ -248,9 +246,11 @@ test('only Veteran links to the unlisted Yankee Samurai reflection', async ({ pa
 	await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
 	const article = page.getByRole('article');
 	await expect(article.getByRole('heading', { level: 1 })).toHaveText('Yankee Samurai');
-	await expect(article.locator('p')).toHaveCount(7);
-	await expect(article.locator('p').first()).toContainText('There is no certificate that says it.');
-	await expect(article.locator('p').last().locator('strong')).toHaveText('that knowledge.');
+	// The December 27 editorial revision changed the body and added publication dates.
+	await expect(article.locator('p').first()).toContainText('I first encountered the term');
+	await expect(article.getByText('It remains a part of who I am.', { exact: true })).toBeVisible();
+	await expect(article.locator('time[datetime="2026-02-27"]')).toBeVisible();
+	await expect(article.locator('time[datetime="2026-12-27"]')).toBeVisible();
 	await article.getByRole('link', { name: /Back to profile/i }).click();
 	await expect(veteran).toBeVisible();
 });
@@ -380,11 +380,14 @@ test('home groups secondary destinations and keeps profile navigation distinct',
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/');
+	await expect(page.locator('[data-ready="true"]')).toHaveCount(1);
 	const explore = page.getByRole('navigation', { name: 'Explore' });
 	for (const name of ['Writing', 'About', 'Contact']) {
 		const link = explore.getByRole('link', { name });
 		await expect(link).toBeVisible();
-		expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+		await expect
+			.poll(async () => (await link.boundingBox())?.height ?? 0)
+			.toBeGreaterThanOrEqual(44);
 	}
 	const profile = page.getByRole('region', { name: 'Operator profile' });
 	await expect(profile.locator('.profile-details').getByRole('link')).toHaveCount(2);

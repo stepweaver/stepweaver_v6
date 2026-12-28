@@ -44,8 +44,7 @@
 						})}
 						src={leadCover}
 						alt=""
-						loading="eager"
-						fetchpriority="high"
+						loading="lazy"
 						decoding="async"
 						referrerpolicy="no-referrer"
 					/>

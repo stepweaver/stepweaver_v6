@@ -413,7 +413,7 @@ function settleWeek(
 	const leave: LeavePiece[] = [];
 	let blocked = false;
 
-	for (const draft of [...drafts].sort((left, right) => left.date.localeCompare(right.date))) {
+	for (const draft of drafts.toSorted((left, right) => left.date.localeCompare(right.date))) {
 		const rule = ruleFor(draft.date, schedule.rules);
 		const rate = rateFor(draft.date, schedule.rates);
 		const shifts = draft.records.filter((record) => record.kind === 'shift');
@@ -489,7 +489,7 @@ function settleWeek(
 				);
 			}
 		} else if (shifts.length > 0) {
-			const ordered = [...measurements].sort((left, right) => {
+			const ordered = measurements.toSorted((left, right) => {
 				const leftStart = clockSpan(left.shift.start, left.shift.end)?.start ?? 0;
 				const rightStart = clockSpan(right.shift.start, right.shift.end)?.start ?? 0;
 				return leftStart - rightStart;

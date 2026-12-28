@@ -64,7 +64,7 @@
 
 	function onKeydown(event: KeyboardEvent) {
 		const typed = inputEl?.value ?? session.input;
-		if (event.isComposing) return;
+		if (event.isComposing || event.keyCode === 229) return;
 		if (
 			writingBusy &&
 			(event.key === 'Enter' ||

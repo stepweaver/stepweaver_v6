@@ -29,7 +29,7 @@
 	let chat = $state(false);
 	let frame = $state({ top: 8, maxHeight: 480 });
 	let inputEl = $state<HTMLInputElement | null>(null);
-	let restoreFocus: HTMLElement | null = null;
+	let dialog: HTMLDialogElement | undefined = $state();
 	let openedAt = '';
 	let writingSearch = $state<PaletteWritingRequest>({ phase: 'empty' });
 	let writingToken = 0;
@@ -98,13 +98,10 @@
 		visual?.addEventListener('resize', sync);
 		visual?.addEventListener('scroll', sync);
 		window.addEventListener('resize', sync);
-		const previous = document.documentElement.style.overflow;
-		document.documentElement.style.overflow = 'hidden';
 		return () => {
 			visual?.removeEventListener('resize', sync);
 			visual?.removeEventListener('scroll', sync);
 			window.removeEventListener('resize', sync);
-			document.documentElement.style.overflow = previous;
 		};
 	});
 
@@ -126,26 +123,61 @@
 	}
 
 	function openPalette() {
-		restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		openedAt = path;
 		query = '';
 		selected = 0;
 		open = true;
 		ensureWriting();
-		void tick().then(() => inputEl?.focus());
+		void tick().then(() => {
+			if (!open || !dialog || dialog.open) return;
+			dialog.showModal();
+			inputEl?.focus({ preventScroll: true });
+		});
 	}
 
-	function closePalette(keepFocus = false) {
-		const target = keepFocus ? null : restoreFocus;
-		restoreFocus = null;
+	function resetPalette() {
 		open = false;
 		query = '';
 		selected = 0;
-		if (!target || target === document.body || target === document.documentElement) return;
-		void tick().then(() => {
-			if (target.isConnected) target.focus();
-		});
 	}
+
+	function closePalette() {
+		dialog?.close();
+		resetPalette();
+	}
+
+	// Safari versions without closedby support need a backdrop light-dismiss fallback.
+	// Only treat a pointer gesture that begins and ends outside the dialog as dismissal.
+	$effect(() => {
+		if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+		const element = dialog;
+
+		function outside(event: MouseEvent) {
+			if (event.target !== element) return false;
+			const rect = element.getBoundingClientRect();
+			return (
+				event.clientX < rect.left ||
+				event.clientX > rect.right ||
+				event.clientY < rect.top ||
+				event.clientY > rect.bottom
+			);
+		}
+
+		let backdropPress = false;
+		const onPointerDown = (event: PointerEvent) => {
+			backdropPress = outside(event);
+		};
+		const onClick = (event: MouseEvent) => {
+			if (backdropPress && outside(event)) closePalette();
+			backdropPress = false;
+		};
+		element.addEventListener('pointerdown', onPointerDown);
+		element.addEventListener('click', onClick);
+		return () => {
+			element.removeEventListener('pointerdown', onPointerDown);
+			element.removeEventListener('click', onClick);
+		};
+	});
 
 	function togglePalette() {
 		if (open) closePalette();
@@ -165,7 +197,7 @@
 		if (!entry) return;
 		if (entry.action.kind === 'ask') {
 			const draft = entry.action.draft;
-			closePalette(true);
+			closePalette();
 			openSharedChatDraft(draft);
 			return;
 		}
@@ -189,13 +221,14 @@
 	}
 
 	function onInputKey(event: KeyboardEvent) {
+		if (event.isComposing || event.keyCode === 229) return;
 		if (event.key === 'ArrowDown') {
 			event.preventDefault();
 			move(1);
 		} else if (event.key === 'ArrowUp') {
 			event.preventDefault();
 			move(-1);
-		} else if (isEnter(event) && !event.isComposing) {
+		} else if (isEnter(event)) {
 			event.preventDefault();
 			run(flat[selected]);
 		}
@@ -212,28 +245,15 @@
 		});
 		const stopToggle = onPaletteToggle(togglePalette);
 		const onKey = (event: KeyboardEvent) => {
-			if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+			if (
+				!event.isComposing &&
+				(event.ctrlKey || event.metaKey) &&
+				event.key.toLowerCase() === 'k'
+			) {
 				event.preventDefault();
 				event.stopPropagation();
 				togglePalette();
 				return;
-			}
-			if (event.key === 'Escape' && open) {
-				event.preventDefault();
-				event.stopPropagation();
-				closePalette();
-				return;
-			}
-			if (!open || event.target === inputEl) return;
-			if (event.key === 'ArrowDown') {
-				event.preventDefault();
-				move(1);
-			} else if (event.key === 'ArrowUp') {
-				event.preventDefault();
-				move(-1);
-			} else if (isEnter(event)) {
-				event.preventDefault();
-				run(flat[selected]);
 			}
 		};
 		window.addEventListener('keydown', onKey, true);
@@ -245,23 +265,32 @@
 	});
 </script>
 
-<button type="button" class="palette-trigger" aria-expanded={open} onclick={togglePalette}>
+<button
+	type="button"
+	class="palette-trigger"
+	aria-haspopup="dialog"
+	aria-expanded={open}
+	onclick={togglePalette}
+>
 	<SignalLabel text="Ctrl+K" />
 	<SignalLayers />
 </button>
 
 {#if open}
-	<button
-		type="button"
-		class="backdrop"
-		aria-label="Close command palette"
-		onclick={() => closePalette()}
-	></button>
-	<div
+	<dialog
 		class="palette"
-		role="dialog"
-		aria-modal="true"
+		bind:this={dialog}
 		aria-label="Command palette"
+		closedby="any"
+		oncancel={(event) => {
+			// Let native Escape/back gestures request dismissal, but synchronize
+			// state in the same turn so an immediate Ctrl+K can reopen it.
+			event.preventDefault();
+			closePalette();
+		}}
+		onclose={(event) => {
+			if (event.currentTarget === dialog && !dialog.open) resetPalette();
+		}}
 		style:top="{frame.top}px"
 		style:max-height="{frame.maxHeight}px"
 	>
@@ -284,7 +313,9 @@
 				oninput={onQueryInput}
 				onkeydown={onInputKey}
 			/>
-			<span class="hint">Esc</span>
+			<button type="button" class="hint" aria-label="Close command palette" onclick={closePalette}
+				>Esc ×</button
+			>
 		</div>
 		<div class="results">
 			{#if localCount === 0}
@@ -328,7 +359,7 @@
 			<span>enter open</span>
 			<span>esc close</span>
 		</div>
-	</div>
+	</dialog>
 {/if}
 
 <style>
@@ -354,28 +385,35 @@
 		}
 	}
 
-	.backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: 10000;
+	.palette::backdrop {
 		pointer-events: auto;
 		background: rgb(0 0 0 / 0.62);
-		cursor: default;
+		overflow: hidden;
+		overscroll-behavior: contain;
 	}
 
-	.palette {
+	.palette[open] {
 		position: fixed;
+		inset: auto;
 		inset-inline-start: 50%;
-		z-index: 10001;
+		margin: 0;
+		padding: 0;
 		pointer-events: auto;
 		display: flex;
 		flex-direction: column;
 		inline-size: min(40rem, calc(100vw - 1rem));
+		max-inline-size: calc(100vw - 1rem);
 		overflow: hidden;
+		overscroll-behavior: contain;
 		transform: translateX(-50%);
 		border: 1px solid color-mix(in oklch, var(--neon) 45%, transparent);
 		background: var(--canvas);
 		color: var(--text);
+	}
+
+	.hint {
+		min-block-size: var(--touch-target);
+		padding-inline: var(--space-xs);
 	}
 
 	.field {

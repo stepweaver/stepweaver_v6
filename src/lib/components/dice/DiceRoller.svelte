@@ -211,13 +211,13 @@
 	}
 
 	function onShortcut(event: KeyboardEvent) {
+		if (document.querySelector('dialog:modal')) return;
 		const target = event.target;
 		if (target instanceof HTMLElement) {
 			const tag = target.tagName;
 			if (tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable) return;
 		}
 		if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
-		if (event.key === 'Escape' && document.querySelector('.palette')) return;
 		const key = event.key.toLowerCase();
 		if (key === 'enter') {
 			event.preventDefault();
@@ -248,7 +248,7 @@
 	}
 
 	function onNotationKey(event: KeyboardEvent) {
-		if (event.key === 'Enter') {
+		if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
 			event.preventDefault();
 			void rollPool();
 		}

@@ -93,7 +93,7 @@
 	<a class="skip-link" href="#main">Skip to main content</a>
 	<Navbar />
 
-	<main id="main" bind:this={main}>
+	<main id="main" tabindex="-1" bind:this={main}>
 		{@render children()}
 	</main>
 

@@ -40,7 +40,7 @@
 
 	function onKey(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || !open) return;
-		if (document.querySelector('.palette')) return;
+		if (document.querySelector('dialog:modal')) return;
 		event.preventDefault();
 		minimize();
 	}

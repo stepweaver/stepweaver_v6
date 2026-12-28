@@ -173,7 +173,7 @@ function homeCard(post: WritingEntry): HomeWritingCard {
 
 /** Newest featured published note, else the newest published note. Recent posts exclude that lead. */
 export function homeWriting(posts: WritingEntry[], recentCount = 3): HomeWritingView {
-	const sorted = [...posts].sort(byPublishDate);
+	const sorted = posts.toSorted(byPublishDate);
 	const featured = sorted.filter((post) => post.featured);
 	const lead = featured[0] ?? sorted[0] ?? null;
 	const recent = lead ? sorted.filter((post) => post.id !== lead.id).slice(0, recentCount) : [];

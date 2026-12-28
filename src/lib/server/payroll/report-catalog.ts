@@ -138,7 +138,7 @@ export function buildReportCatalog(
 		const period = uspsPayPeriod(week.weekStart);
 		let running = 0;
 		let sawNet = false;
-		const weekDays = [...week.days].sort((left, right) => left.date.localeCompare(right.date));
+		const weekDays = week.days.toSorted((left, right) => left.date.localeCompare(right.date));
 		const grouped = new Map<string, SettledDay[]>();
 		for (const day of weekDays) {
 			const list = grouped.get(day.date);
@@ -164,7 +164,7 @@ export function buildReportCatalog(
 					settled.flatMap((day) => day.reasons.filter((reason) => reason === 'overlapping-shifts'))
 				)
 			];
-			const facts = [...shifts]
+			const facts = shifts
 				.sort(
 					(left, right) =>
 						(parseClock(left.start ?? '') ?? 9999) - (parseClock(right.start ?? '') ?? 9999)

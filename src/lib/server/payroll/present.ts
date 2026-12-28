@@ -913,8 +913,8 @@ function presentPaySettings(projection: EarningsProjection): PayrollView['paySet
 		rule: split
 			? 'Straight time and rural compensation estimates use the posted regular hourly pay. Overtime, penalty, and Sunday premium divide the full-time annual salary by 2,080 and round the line total, not the hourly premium. The displayed contractual premium basis is rounded for reference. Work on December 25 adds half the straight-time rate for up to 8.00 hours. Other holidays do not add holiday-worked pay.'
 			: null,
-		rates: [...rates]
-			.sort((left, right) => left.effective.localeCompare(right.effective))
+		rates: rates
+			.toSorted((left, right) => left.effective.localeCompare(right.effective))
 			.map((rate) => {
 				const premiumBasis =
 					rate.annualSalaryCents !== undefined

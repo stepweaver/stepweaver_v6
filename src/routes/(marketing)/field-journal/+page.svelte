@@ -113,16 +113,13 @@
 					{formatMiles(goalMiles - entry.totalMiles)} miles remaining · {goalProgress.toFixed(1)}%
 				{/if}
 			</p>
-			<div
+			<progress
 				class="track"
-				role="progressbar"
 				aria-labelledby="distance-goal"
-				aria-valuemin={0}
-				aria-valuemax={goalMiles}
-				aria-valuenow={Math.min(goalMiles, entry.totalMiles)}
-			>
-				<div class="fill" style:inline-size="{goalProgress}%"></div>
-			</div>
+				max={goalMiles}
+				value={Math.min(goalMiles, entry.totalMiles)}
+				aria-valuetext="{formatMiles(entry.totalMiles)} of {formatMiles(goalMiles)} miles recorded"
+			></progress>
 		</section>
 
 		<dl class="stats">
@@ -171,21 +168,15 @@
 							entry.milestone.nextMiles
 						)}.
 					</p>
-					<div
+					<progress
 						class="track"
-						role="progressbar"
-						aria-valuemin={entry.milestone.previousMiles}
-						aria-valuemax={entry.milestone.nextMiles}
-						aria-valuenow={entry.milestone.recordedMiles}
+						aria-labelledby="next-distance"
+						max={entry.milestone.nextMiles - entry.milestone.previousMiles}
+						value={entry.milestone.recordedMiles - entry.milestone.previousMiles}
 						aria-valuetext="{formatMiles(
 							entry.milestone.milesRemaining ?? 0
 						)} miles to {formatMiles(entry.milestone.nextMiles)}"
-					>
-						<div
-							class="fill"
-							style:inline-size="{Math.max(0, Math.min(100, entry.milestone.progress * 100))}%"
-						></div>
-					</div>
+					></progress>
 				{/if}
 			</section>
 		{/if}
@@ -327,15 +318,31 @@
 	}
 
 	.track {
+		appearance: none;
+		display: block;
+		inline-size: 100%;
 		max-inline-size: 24rem;
 		block-size: 0.55rem;
+		accent-color: var(--neon);
+		border-radius: 0;
 		margin-top: var(--space-md);
 		border: 1px solid var(--border);
 		background: color-mix(in oklab, var(--border) 25%, transparent);
 	}
 
-	.fill {
-		block-size: 100%;
+	.track::-webkit-progress-bar {
+		background: transparent;
+	}
+	.track::-webkit-progress-value {
 		background: var(--neon);
+	}
+	.track::-moz-progress-bar {
+		background: var(--neon);
+	}
+
+	@media (forced-colors: active) {
+		.track {
+			appearance: auto;
+		}
 	}
 </style>

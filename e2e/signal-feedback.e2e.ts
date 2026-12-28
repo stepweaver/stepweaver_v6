@@ -48,7 +48,8 @@ test('a mobile tap acknowledges activation and opens search immediately', async 
 	await page.goto('/');
 	await expect(page.locator('[data-ready="true"]')).toHaveCount(1);
 
-	const search = page.getByRole('button', { name: 'Search' });
+	const search = page.locator('.palette-link');
+	await expect(search).toHaveAccessibleName('Search');
 	const palette = page.getByRole('dialog', { name: 'Command palette' });
 	await observeSignal(search);
 	await search.tap();
@@ -62,7 +63,6 @@ test('a mobile tap acknowledges activation and opens search immediately', async 
 	);
 	await expect(search).toHaveAttribute('data-test-tail', '820');
 	await expect(search).toHaveAttribute('data-test-stationary', 'true');
-	await expect(search).toHaveAccessibleName('Search');
 	await expect(palette).toBeVisible();
 
 	await page.keyboard.press('Escape');
@@ -83,7 +83,8 @@ test('reduced motion keeps acknowledgment without chromatic distortion', async (
 	await page.goto('/');
 	await expect(page.locator('[data-ready="true"]')).toHaveCount(1);
 
-	const search = page.getByRole('button', { name: 'Search' });
+	const search = page.locator('.palette-link');
+	await expect(search).toHaveAccessibleName('Search');
 	await observeSignal(search);
 	await search.tap();
 	await expect(search).toHaveAttribute('data-test-signal', 'received');

@@ -517,7 +517,6 @@ export function buildShiftReport(input: {
 			? input.activity
 					.filter((entry) => entry.shiftDate === day.date)
 					.filter((entry) => input.activityIncluded?.get(entry.id) ?? entry.includeInReport)
-					.slice()
 					.sort((left, right) => activitySortKey(left).localeCompare(activitySortKey(right)))
 					.map((entry) => ({
 						category: entry.category ? ACTIVITY_CATEGORY_LABEL[entry.category] : null,

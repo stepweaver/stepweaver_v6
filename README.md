@@ -96,3 +96,5 @@ CI on every push and pull request installs from the lockfile, then runs `pnpm ve
 - [Design system](docs/DESIGN_SYSTEM.md) — edgeless layout, shared gutters, and functional boundaries
 - [Architecture](docs/ARCHITECTURE.md) — routes, data, publication rules, and service boundaries
 - [Operations](docs/OPERATIONS.md) — configuration, deployment, and troubleshooting
+
+- [Modern Web Guidance audit](docs/MODERN_WEB_GUIDANCE.md) — browser-native platform decisions and follow-up checks

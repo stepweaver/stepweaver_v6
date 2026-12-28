@@ -21,6 +21,7 @@
 				alt="Stephen Weaver"
 				width="1024"
 				height="1536"
+				fetchpriority="high"
 				decoding="async"
 			/>
 		</div>
