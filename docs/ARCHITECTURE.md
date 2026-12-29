@@ -62,7 +62,7 @@ Chat loads writing context with the same non-blocking option. Public project car
 
 Global CSS is `src/app.css`, layered as reset, tokens, theme, base, typography, components, utilities. Feature styling stays in component `<style>` blocks. There is no Tailwind configuration in this tree.
 
-Themes are `data-theme` values from `src/lib/theme/themes.ts`: dark, light, and the novelty palettes copied into `src/lib/styles/themes.css`. `static/theme-init.js` applies the stored theme before paint. The signature background is two canvases (circuit traces and λ). It stops the animation loop when `prefers-reduced-motion` matches. The operator portrait uses `pixarMe-256.png`. The Skynet portrait is requested only while that theme is active.
+Themes are `data-theme` values from `src/lib/theme/themes.ts`: dark, light, and the novelty palettes copied into `src/lib/styles/themes.css`. `static/theme-init.js` applies the stored theme before paint. The signature background is two canvases (circuit traces and λ). It stops the animation loop when `prefers-reduced-motion` matches. The operator portrait uses `stephen-weaver-portrait.webp` except in Skynet mode, when it switches to the square `skynet-portrait.webp` without the headshot crop. The Skynet portrait is requested only while that theme is active.
 
 ## Identity and résumé
 

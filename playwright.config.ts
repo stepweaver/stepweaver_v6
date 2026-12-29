@@ -65,6 +65,7 @@ export default defineConfig({
 				'**/modern-web-guidance.e2e.ts',
 				'**/signal-feedback.e2e.ts',
 				'**/image-protection.e2e.ts',
+				'**/skynet-portrait.e2e.ts',
 				'**/edgeless-layout.e2e.ts'
 			],
 			use: {

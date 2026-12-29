@@ -98,6 +98,7 @@ test('desktop palette opens with the keyboard and applies a theme locally', asyn
 	await page.getByRole('combobox', { name: 'Search' }).fill('skynet');
 	await page.keyboard.press('Enter');
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'skynet');
+	await expect(page.getByRole('img', { name: 'λstepweaver Skynet endoskeleton' })).toBeVisible();
 	await expect(dialog).toBeHidden();
 	await expect(page).toHaveURL(/\/$/);
 });

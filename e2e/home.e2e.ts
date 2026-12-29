@@ -66,11 +66,12 @@ test('mobile home leads with one profile and keeps one header row', async ({ pag
 	await expect(appearance).toBeFocused();
 	await appearance.selectOption('skynet');
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'skynet');
+	await expect(page.getByRole('img', { name: 'λstepweaver Skynet endoskeleton' })).toBeVisible();
 	await page.reload();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'skynet');
 	await expect(page.locator('.site-header .scheme-toggle')).toBeEnabled();
 	const profile = page.getByRole('region', { name: 'Operator profile' });
-	await expect(profile.getByRole('img', { name: 'Stephen Weaver' })).toBeVisible();
+	await expect(profile.getByRole('img', { name: 'λstepweaver Skynet endoskeleton' })).toBeVisible();
 	await expect(profile.getByRole('heading', { name: 'Stephen Weaver' })).toBeVisible();
 	await expect(profile.locator('[data-matrix-cell]')).toHaveCount(6);
 
