@@ -1,8 +1,25 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import MatrixLink from '$lib/components/home/MatrixLink.svelte';
 	import LambdaText from '$lib/components/site/LambdaText.svelte';
 	import ActionLink from '$lib/components/ui/ActionLink.svelte';
 	import { identity, OPERATOR_CHAPTER, OPERATOR_TAGS } from '$lib/data/identity';
+	import { currentTheme } from '$lib/theme/apply-theme';
+
+	let skynet = $state(false);
+
+	onMount(() => {
+		const sync = () => {
+			skynet = currentTheme() === 'skynet';
+		};
+		sync();
+		const observer = new MutationObserver(sync);
+		observer.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ['data-theme']
+		});
+		return () => observer.disconnect();
+	});
 </script>
 
 <section class="operator-card" data-snow-surface="operator-card" aria-label="Operator profile">
@@ -15,12 +32,12 @@
 			<h1>{identity.name}</h1>
 			<p class="role">{identity.title}</p>
 		</div>
-		<div class="portrait">
+		<div class="portrait" class:skynet>
 			<img
-				src={identity.portrait}
-				alt="Stephen Weaver"
-				width="1024"
-				height="1536"
+				src={skynet ? '/images/skynet-portrait.webp' : identity.portrait}
+				alt={skynet ? 'λstepweaver Skynet endoskeleton' : 'Stephen Weaver'}
+				width={skynet ? 640 : 1024}
+				height={skynet ? 640 : 1536}
 				fetchpriority="high"
 				decoding="async"
 			/>
@@ -195,6 +212,15 @@
 		object-position: center top;
 		transform: scale(1.65);
 		transform-origin: 43% top;
+	}
+
+	.portrait.skynet {
+		aspect-ratio: 1;
+	}
+
+	.portrait.skynet img {
+		object-position: center;
+		transform: none;
 	}
 
 	.chapter {
