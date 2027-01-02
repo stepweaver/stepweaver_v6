@@ -204,3 +204,25 @@ test('paid leave can be recorded without a tour or alongside work', async ({ pag
 	await expect(leave).toHaveValue('2');
 	await expect(page.getByRole('button', { name: 'Add tour', exact: true })).toBeEnabled();
 });
+
+test('private audit exports a CSV and remains usable on narrow screens', async ({ page }) => {
+	const closed = await page.request.get('/payroll/__data.json');
+	expect(await closed.text()).not.toContain('auditCsv');
+	await page.goto('/payroll');
+	await signIn(page);
+	await page.getByRole('link', { name: 'Earnings' }).click();
+	const audit = page
+		.locator('details')
+		.filter({ has: page.locator('summary', { hasText: 'Pay period audit' }) });
+	await audit.locator('summary').click();
+	await expect(audit.getByRole('columnheader', { name: 'Journal gross' })).toBeVisible();
+	await expect(audit.getByRole('columnheader', { name: 'Official gross' })).toBeVisible();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(audit.getByRole('button', { name: 'Export audit CSV' })).toBeVisible();
+	const download = page.waitForEvent('download');
+	await audit.getByRole('button', { name: 'Export audit CSV' }).click();
+	expect((await download).suggestedFilename()).toBe('pay-period-audit.csv');
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+		true
+	);
+});
