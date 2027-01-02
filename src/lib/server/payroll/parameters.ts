@@ -16,8 +16,7 @@
  * - ELM 434.131 and Article 8.4: overtime after 8.00 hours in a service day
  *   or 40.00 paid hours in a service week, at 3/2 of the basic hourly rate.
  * - Article 8.4.C and 8.4.E: penalty overtime at 2/1 after 10.00 hours in a
- *   service day or 56.00 hours in a service week, except hours worked in
- *   December.
+ *   service day or 56.00 hours in a service week, except during the announced four-service-week exclusion.
  * - Article 8.4.G, effective 2025-07-01: 5/2 after 12.00 hours in a service
  *   day or 60.00 hours in a service week. December still suppresses the 2/1
  *   penalty. The 5/2 rate stays, because 8.4.C names penalty overtime only.
@@ -211,11 +210,20 @@ export function straightFraction(): Fraction {
 	return STRAIGHT;
 }
 
+/** Announced USPS penalty exclusion windows. Unannounced years retain the
+ * historical December estimate; do not treat those dates as audited. */
+export function penaltyExcluded(date: string): boolean {
+	const year = date.slice(0, 4);
+	if (year === '2025') return date >= '2025-11-29' && date <= '2025-12-26';
+	if (year === '2026') return date >= '2026-11-28' && date <= '2026-12-25';
+	return date.slice(5, 7) === '12';
+}
+
 export function multiplierFor(
 	index: number,
 	rule: PremiumRule,
 	scope: 'day' | 'week',
-	month: number
+	date: string
 ): Fraction {
 	const straight = scope === 'day' ? rule.dailyStraightUnits : rule.weeklyStraightUnits;
 	const penaltyAfter = scope === 'day' ? rule.dailyPenaltyAfterUnits : rule.weeklyPenaltyAfterUnits;
@@ -223,7 +231,7 @@ export function multiplierFor(
 		scope === 'day' ? rule.dailyExtendedAfterUnits : rule.weeklyExtendedAfterUnits;
 	if (index < straight) return STRAIGHT;
 	if (rule.extendedPremium && index >= extendedAfter) return rule.extended;
-	if (!rule.penaltyExclusionMonths.includes(month) && index >= penaltyAfter) return rule.penalty;
+	if (!penaltyExcluded(date) && index >= penaltyAfter) return rule.penalty;
 	return rule.overtime;
 }
 

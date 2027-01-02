@@ -61,6 +61,22 @@
 	const primaryPayMetrics = $derived(payClassMetrics(weekly?.totals ?? []));
 	const extraPayTotals = $derived(secondaryPayTotals(weekly?.totals ?? []));
 
+	function auditMoney(value: number | null): string {
+		return value === null
+			? '—'
+			: new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value / 100);
+	}
+
+	function downloadPayAudit() {
+		if (!view) return;
+		const url = URL.createObjectURL(new Blob([view.auditCsv], { type: 'text/csv;charset=utf-8' }));
+		const link = document.createElement('a');
+		link.href = url;
+		link.download = 'pay-period-audit.csv';
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+	}
+
 	function bar(cents: number, peak: number): number {
 		if (cents <= 0) return 0;
 		return Math.max(2, (cents / peak) * 120);
@@ -1006,6 +1022,50 @@
 							<span class="total-unit">projected annual gross</span>
 						</p>
 					{/if}
+
+					<details class="panel earnings-details">
+						<summary>Pay period audit ({view.audit.length})</summary>
+						<p class="meta">
+							Compare independent journal estimates with imported statements. Positive differences
+							indicate possible shortages, not confirmed underpayment. Actual FLSA is separate;
+							rural grievance estimates are excluded. Blank values mean missing or non-independent
+							data; confirm clock rings, leave and unrecorded days.
+						</p>
+						<button type="button" onclick={downloadPayAudit} disabled={view.audit.length === 0}
+							>Export audit CSV</button
+						>
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard-scrollable data table) -->
+						<div
+							class="table-scroll"
+							tabindex="0"
+							role="region"
+							aria-label="Pay period audit table"
+						>
+							<table class="week-table">
+								<thead
+									><tr
+										><th scope="col">Period</th><th scope="col">Journal gross</th><th scope="col"
+											>Official gross</th
+										><th scope="col">FLSA</th><th scope="col">Difference</th><th scope="col"
+											>Status</th
+										></tr
+									></thead
+								>
+								<tbody>
+									{#each view.audit as period (period.key)}
+										<tr>
+											<th scope="row">{period.key}<br />{period.start} – {period.end}</th>
+											<td>{auditMoney(period.expected)}</td>
+											<td>{auditMoney(period.reported)}</td>
+											<td>{auditMoney(period.flsa)}</td>
+											<td><strong>{auditMoney(period.delta)}</strong></td>
+											<td>{period.status}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+					</details>
 
 					{#if view.official}
 						<details class="panel earnings-details">

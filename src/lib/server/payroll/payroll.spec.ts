@@ -859,7 +859,8 @@ describe('weekly premiums and projection', () => {
 		expect(projection.projectedAnnualGrossCents).toBe(12_600 * 52);
 		expect(projection.averageMonthlyGrossCents).toBe(roundDiv(12_600 * 52, 12));
 		expect(projection.projectionChangeCents).toBe(12_600 * 52 - 25_200 * 52);
-		expect(projection.currentWeek?.grossCents).toBe(47_510);
+		// November 28 starts the announced 2026 penalty exclusion.
+		expect(projection.currentWeek?.grossCents).toBe(44_360);
 		expect(projection.calendarYearForecastCents).not.toBe(
 			(projection.cumulativeGrossCents ?? 0) + (projection.currentWeek?.grossCents ?? 0)
 		);

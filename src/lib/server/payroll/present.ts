@@ -1,3 +1,4 @@
+import { payAuditCsv, type AuditPeriod } from './audit';
 import type { CategoryUnits, DayPayKind, SettledDay, TimelineRecord } from './earnings';
 import type { EarningsProjection } from './project';
 import { addCalendarDays } from '$lib/journal/mileage';
@@ -18,7 +19,7 @@ import {
 	serviceWeekStart,
 	uspsPayPeriod
 } from './clock';
-import { CARRIER_PAY_RULES, roundDiv, ruleFor } from './parameters';
+import { CARRIER_PAY_RULES, penaltyExcluded, roundDiv, ruleFor } from './parameters';
 import { measureShift } from './shift';
 
 export type TimelineSegment = {
@@ -133,6 +134,8 @@ export type ChartPoint = {
 };
 
 export type PayrollView = {
+	audit: AuditPeriod[];
+	auditCsv: string;
 	annual: string | null;
 	weeklyAverage: string | null;
 	monthlyAverage: string | null;
@@ -746,8 +749,10 @@ export function presentProjection(
 	const progressUnits = selected.paidUnits ?? (partialTotals ? partialUnits : 0);
 	const thresholds = [4000, 5600, 6000];
 	const nextThreshold = thresholds.find((value) => progressUnits < value);
-	const decemberPenaltyExcluded = selectedStart.slice(5, 7) === '12';
+	const decemberPenaltyExcluded = penaltyExcluded(selectedStart);
 	return {
+		audit: projection.audit,
+		auditCsv: payAuditCsv(projection.audit),
 		annual:
 			projection.projectedAnnualGrossCents === null
 				? null
