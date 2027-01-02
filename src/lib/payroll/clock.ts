@@ -5,11 +5,10 @@ export const UNITS_PER_DAY = 2400;
 
 /**
  * USPS pay period 01 / 2026 opens Saturday 2025-12-13.
- * Each year in this calendar carries 27 biweekly periods (54 service weeks).
+ * Nominal paydays recur every 14 days. A Friday January 1 payday is moved
+ * to December 31, as in the USPS 2026 calendar.
  */
 const USPS_PP1_START = '2025-12-13';
-const USPS_PP1_YEAR = 2026;
-const USPS_WEEKS_PER_YEAR = 54;
 
 export type Range = {
 	start: number;
@@ -142,21 +141,15 @@ export function uspsPayPeriod(isoDate: string): UspsPayPeriod {
 	const delta = Math.round(
 		(Date.parse(`${weekStart}T00:00:00Z`) - Date.parse(`${USPS_PP1_START}T00:00:00Z`)) / dayMs
 	);
-	let absolute = Math.floor(delta / 7);
-	let year = USPS_PP1_YEAR;
-	while (absolute < 0) {
-		absolute += USPS_WEEKS_PER_YEAR;
-		year -= 1;
-	}
-	while (absolute >= USPS_WEEKS_PER_YEAR) {
-		absolute -= USPS_WEEKS_PER_YEAR;
-		year += 1;
-	}
-	return {
-		year,
-		payPeriod: Math.floor(absolute / 2) + 1,
-		week: absolute % 2 === 0 ? 1 : 2
-	};
+	const absolute = Math.floor(delta / 7);
+	const periodOffset = Math.floor(absolute / 2);
+	const payday = addCalendarDays(USPS_PP1_START, periodOffset * 14 + 20);
+	const payYear = (date: string) =>
+		Number((date.endsWith('-01-01') ? addCalendarDays(date, -1) : date).slice(0, 4));
+	const year = payYear(payday);
+	let payPeriod = 1;
+	while (payYear(addCalendarDays(payday, -14 * payPeriod)) === year) payPeriod += 1;
+	return { year, payPeriod, week: absolute % 2 === 0 ? 1 : 2 };
 }
 
 export function serviceWeekEnd(weekStart: string): string {

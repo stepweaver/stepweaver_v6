@@ -1,3 +1,4 @@
+import { buildPayAudit, type AuditPeriod } from './audit';
 import { daysInclusive, serviceWeekStart } from './clock';
 import {
 	emptyAmazonTally,
@@ -32,6 +33,7 @@ export type WeekPoint = {
 };
 
 export type EarningsProjection = {
+	audit: AuditPeriod[];
 	completedWeeks: number;
 	cumulativeGrossCents: number | null;
 	verifiedGrossCents: number;
@@ -210,6 +212,7 @@ export function projectEarnings(
 			: yearToDate + roundDiv(averageWeeklyGrossCents * remainingDays, 7);
 
 	return {
+		audit: buildPayAudit(weeks, official),
 		completedWeeks,
 		cumulativeGrossCents: completedWeeks === 0 ? null : gross,
 		verifiedGrossCents,

@@ -641,8 +641,8 @@ function settleWeek(
 		let amazonUnits = 0;
 		day.tour.forEach((unit, index) => {
 			let fraction = higherFraction(
-				multiplierFor(dayOffset + index, day.rule, 'day', day.month),
-				multiplierFor(weekCursor, day.rule, 'week', day.month)
+				multiplierFor(dayOffset + index, day.rule, 'day', day.date),
+				multiplierFor(weekCursor, day.rule, 'week', day.date)
 			);
 			addCategory(categories, fraction, 1);
 			addCategory(dayCategories, fraction, 1);
